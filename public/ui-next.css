@@ -1505,6 +1505,9 @@ html.ui-next .board-zoom-label { color: var(--text); }
   html.ui-next body[data-nx-editor] nav.tabs .status-badge { width: 40px; margin: auto 0 6px; padding: 0; gap: 0; justify-content: center; font-size: 0; }
 }
 
+/* вводные подсказки редакторов — только в разделе «?» / инструкции; прячем явно, а не через :first-child */
+html.ui-next body[data-nx-editor] #tab-board p.hint[data-i18n="boardHint"],
+html.ui-next body[data-nx-editor] #tab-board p.hint[data-i18n="schemeHint"] { display: none; }
 html.ui-next body[data-nx-editor] #tab-board.active { gap: 8px; }
 html.ui-next body[data-nx-editor] #boardModeTimetable,
 html.ui-next body[data-nx-editor] #boardModeScheme:not([style*="none"]) { display: block; flex: none; order: 1; }

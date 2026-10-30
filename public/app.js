@@ -2858,32 +2858,57 @@ function nxFoldHints() {
   });
 }
 // Каркас редакторов (вкладка «Редактор»): меню сворачивается до значков, сверху строка документа,
-// ниже ряд [левая панель табло] | холст | инспектор. Контейнеры #nxEd* — цели nxMove для панелей
-// обоих редакторов; сами узлы возвращает nxRestoreAll (в начале syncNextLayout)
+// ниже ряд [левая панель табло] | холст | инспектор. Контейнеры #nxEd* — цели переносов для панелей
+// обоих редакторов. Переносы редакторов НЕ входят в общий цикл nxMove/nxRestoreAll (он срабатывает
+// на каждый resize и updateNextPageTitle): перенос холста сбрасывает прокрутку и фокус полей, поэтому
+// узлы остаются на месте, пока режим не сменится или ui-next не выключат
+const NX_ED_MOVES = {
+  // режим -> [[селектор узла, id контейнера-цели], ...]; следующие задачи дописывают сюда свои панели
+  boards: [["#boardModeTimetable .board-canvas-outer", "nxEdCanvas"]],
+  scheme: [["#boardModeScheme .scheme-layout", "nxEdCanvas"], ["#schemeProps", "nxEdInspector"]]
+};
+let _nxEdMode = null;
+const _nxEdMoved = [];
 let _nxEdFiring = false;
+function nxEdRestore() {
+  while (_nxEdMoved.length) {
+    const { node, mark } = _nxEdMoved.pop();
+    if (mark.parentNode) { mark.parentNode.insertBefore(node, mark); mark.remove(); }
+  }
+}
 function nxEditorShell(mode) {
+  mode = mode || null;
   const body = document.body;
   if (mode) body.dataset.nxEditor = mode; else delete body.dataset.nxEditor;
   // свёрнутое меню: подписи скрыты визуально, но остаются в DOM; подсказка — в title
   document.querySelectorAll("nav.tabs .tab-btn").forEach((b) => {
     if (mode) {
       const label = (b.querySelector(".tab-label") || b).textContent.trim();
-      if (label) { b.title = label; b.dataset.nxTitled = "1"; }
+      if (label && b.title !== label) { b.title = label; b.dataset.nxTitled = "1"; }
     } else if (b.dataset.nxTitled) {
       b.removeAttribute("title");
       delete b.dataset.nxTitled;
     }
   });
-  if (!mode) return;
-  if (mode === "boards") {
-    nxMove(document.querySelector("#boardModeTimetable .board-canvas-outer"), document.getElementById("nxEdCanvas"));
-  } else {
-    nxMove(document.querySelector("#boardModeScheme .scheme-layout"), document.getElementById("nxEdCanvas"));
-    nxMove(document.getElementById("schemeProps"), document.getElementById("nxEdInspector"));
+  let moved = false;
+  if (mode !== _nxEdMode) {
+    if (_nxEdMoved.length) { nxEdRestore(); moved = true; }
+    _nxEdMode = mode;
   }
-  // холст поменял размер: редакторы подстраивают вид под resize (событие не должно снова
-  // запускать syncNextLayout — иначе оно будет вызывать само себя)
-  requestAnimationFrame(() => {
+  if (!mode) return;
+  // идемпотентно: узел уже в своей цели — не трогаем (иначе сбросится scrollTop холста и фокус инспектора)
+  (NX_ED_MOVES[mode] || []).forEach(([sel, targetId]) => {
+    const node = document.querySelector(sel), target = document.getElementById(targetId);
+    if (!node || !target || node.parentNode === target) return;
+    const mark = document.createComment("nx-ed");
+    node.parentNode.insertBefore(mark, node);
+    _nxEdMoved.push({ node, mark });
+    target.appendChild(node);
+    moved = true;
+  });
+  // холст поменял размер: редакторы подстраивают вид под resize — только если что-то реально
+  // переехало (событие не должно снова запускать syncNextLayout, иначе оно будет вызывать само себя)
+  if (moved) requestAnimationFrame(() => {
     _nxEdFiring = true;
     try { window.dispatchEvent(new Event("resize")); } finally { _nxEdFiring = false; }
   });
