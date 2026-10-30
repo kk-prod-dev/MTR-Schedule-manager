@@ -1249,6 +1249,14 @@ td.tt-has-conflict { background: rgba(245,158,11,0.1) !important; white-space: n
 #schemeSvg { display: block; width: 100%; height: 100%; cursor: default; user-select: none; }
 #schemeSvg[data-tool="line"], #schemeSvg[data-tool="station"] { cursor: crosshair; }
 #schemeSvg[data-tool="transfer"] { cursor: pointer; }
+#schemeSvg[data-tool="terrain"] { cursor: crosshair; }
+.scheme-terrain-row { display: flex; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 6px; cursor: pointer; }
+.scheme-terrain-row.active { background: var(--panel2); outline: 1px solid var(--accent); }
+.scheme-terrain-row.is-hidden .scheme-terrain-name { opacity: 0.5; }
+.scheme-terrain-row input[type="color"] { width: 26px; height: 22px; padding: 0; border: none; background: none; flex: none; }
+.scheme-terrain-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.scheme-terrain-row .icon-btn { flex: none; }
+.scheme-btn-row .secondary-btn.active { outline: 2px solid var(--accent); outline-offset: -2px; }
 #schemeSvg.panning { cursor: grabbing; }
 #schemeSvg[data-tool="select"] .sc-station,
 #schemeSvg[data-tool="select"] .sc-label,

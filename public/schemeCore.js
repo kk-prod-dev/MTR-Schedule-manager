@@ -20,6 +20,7 @@
 //                mtrStationId?, mtrName? }],
 //    transfers:[{ id, stationIds }],
 //    legend:{ show, x, y, title },
+//    terrain:{ cell, layers:[{ id, name, kind, color, opacity, hidden, smooth, border, rle }] },
 //    mtrMeta? }
 // offset линии — номер «дорожки» в пучке: смещение в пикселях =
 // offset × (ширина + зазор) влево от НАПРАВЛЕНИЯ полилинии.
@@ -110,6 +111,314 @@ const SchemeCore = (function () {
     if (type === "icon") { sh.fill = colorNone(s.fill, "#334155"); sh.stroke = "none"; if (!sh.icon) sh.icon = sh.img ? "img" : "park"; }
     if (type !== "line" && type !== "text") { sh.w = Math.max(2, Math.abs(sh.w)); sh.h = Math.max(2, Math.abs(sh.h)); }
     return sh;
+  }
+
+  // ------------------------------------------------------------
+  // Рельеф: вода, парки и т.п. — закрашенные клетки сетки ПОД линиями
+  // ------------------------------------------------------------
+  // terrain = { cell, layers:[{ id, name, kind, color, opacity, hidden, smooth,
+  //             border:{ color, width, dash }, rle }] }
+  // cell — размер клетки в пикселях схемы (по умолчанию = сетка проекта);
+  // клетка (x, y) — квадрат [x·cell, (x+1)·cell) × [y·cell, (y+1)·cell).
+  // Порядок слоёв = порядок отрисовки (первый — самый нижний).
+  //
+  // Клетки хранятся строкой RLE (и в проекте, и в публикации): строки сетки
+  // через «;», в строке числа base36 через «,»: Δy от предыдущей строки
+  // (у первой — сам y), x начала первого отрезка, его длина, затем пары
+  // (промежуток, длина). Пример: "a,-3,5,2,4" — строка y=10: x −3…1 и 4…7.
+  //
+  // Виды слоёв — реестр TERRAIN_KINDS: цвет и контур по умолчанию, сглаживание.
+  // Сюда же позже добавится «zone» (тарифные зоны: полупрозрачная заливка +
+  // внешний контур настраиваемого цвета/толщины/штриха) — контур уже есть в
+  // модели (border), рисуется для любого вида, если width > 0.
+  const TERRAIN_KINDS = {
+    water: { color: "#bcdcf2", smooth: 1, border: { color: "", width: 0, dash: "solid" } },
+    park: { color: "#cfe8c2", smooth: 1, border: { color: "", width: 0, dash: "solid" } },
+    custom: { color: "#f1e2c4", smooth: 1, border: { color: "", width: 0, dash: "solid" } },
+  };
+  const TERRAIN_KIND_LIST = Object.keys(TERRAIN_KINDS);
+  // мягкая палитра для своих слоёв (песок, сирень, персик, мята, камень…)
+  const TERRAIN_PALETTE = ["#bcdcf2", "#cfe8c2", "#f1e2c4", "#e5d6ef", "#f6d5cc", "#d3eee6", "#e2e2dc", "#f7eab0"];
+  const TERRAIN_DASHES = ["solid", "dashed", "dotted"];
+  const TERRAIN_MAX_LAYERS = 32;
+  const TERRAIN_MAX_CELLS = 250000;   // на всю схему
+  const TERRAIN_RANGE = 100000;       // |x|, |y| клетки
+  const TERRAIN_RLE_MAX = 4000000;    // длина строки до разбора
+
+  // числовой ключ клетки/узла (без строк — их сотни тысяч)
+  const T_OFF = TERRAIN_RANGE + 2, T_SPAN = 2 * T_OFF + 1;
+  const cellKey = (x, y) => (y + T_OFF) * T_SPAN + (x + T_OFF);
+  const cellX = (k) => (k % T_SPAN) - T_OFF;
+  const cellY = (k) => Math.floor(k / T_SPAN) - T_OFF;
+
+  // RLE → [{ y, runs:[[x0, len]…] }] по возрастанию y, отрезки слиты; budget —
+  // сколько клеток ещё можно принять ({ left })
+  function decodeRows(rle, budget) {
+    const rows = new Map();
+    if (typeof rle !== "string" || !rle || rle.length > TERRAIN_RLE_MAX) return [];
+    let y = 0;
+    let first = true;
+    for (const part of rle.split(";")) {
+      if (!part) continue;
+      const v = part.split(",").map((s) => parseInt(s, 36));
+      if (!v.length || !Number.isFinite(v[0])) break;
+      y = first ? v[0] : y + v[0];
+      first = false;
+      if (Math.abs(y) > TERRAIN_RANGE) continue;
+      let x = v[1];
+      if (!Number.isFinite(x)) continue;
+      const runs = rows.get(y) || [];
+      for (let i = 2; i < v.length; i += 2) {
+        const n = v[i];
+        if (!Number.isFinite(n) || n <= 0) break;
+        const a = Math.max(-TERRAIN_RANGE, x), b = Math.min(TERRAIN_RANGE + 1, x + n);
+        if (b > a) runs.push([a, b - a]);
+        x += n;
+        const gap = v[i + 1];
+        if (gap == null) break;
+        if (!Number.isFinite(gap) || gap <= 0) break;
+        x += gap;
+      }
+      if (runs.length) rows.set(y, runs);
+    }
+    const out = [];
+    for (const yy of [...rows.keys()].sort((a, b) => a - b)) {
+      const rs = rows.get(yy).sort((a, b) => a[0] - b[0]);
+      const merged = [];
+      for (const [a, n] of rs) {
+        const last = merged[merged.length - 1];
+        if (last && a <= last[0] + last[1]) last[1] = Math.max(last[1], a + n - last[0]);
+        else merged.push([a, n]);
+      }
+      const runs = [];
+      for (const r of merged) {
+        if (budget && budget.left <= 0) break;
+        if (budget) { r[1] = Math.min(r[1], budget.left); budget.left -= r[1]; }
+        runs.push(r);
+      }
+      if (runs.length) out.push({ y: yy, runs });
+      if (budget && budget.left <= 0) break;
+    }
+    return out;
+  }
+
+  function encodeRows(rows) {
+    const b36 = (n) => n.toString(36);
+    let prevY = null;
+    const parts = [];
+    for (const r of rows) {
+      if (!r.runs.length) continue;
+      const v = [b36(prevY == null ? r.y : r.y - prevY), b36(r.runs[0][0]), b36(r.runs[0][1])];
+      for (let i = 1; i < r.runs.length; i++) {
+        const p = r.runs[i - 1];
+        v.push(b36(r.runs[i][0] - (p[0] + p[1])), b36(r.runs[i][1]));
+      }
+      parts.push(v.join(","));
+      prevY = r.y;
+    }
+    return parts.join(";");
+  }
+
+  // Множество клеток (числовые ключи) ⇄ RLE — для кисти редактора и отрисовки
+  function cellsOf(rle) {
+    const set = new Set();
+    for (const r of decodeRows(rle)) for (const [a, n] of r.runs) for (let x = a; x < a + n; x++) set.add(cellKey(x, r.y));
+    return set;
+  }
+  function encodeCells(set) {
+    const byY = new Map();
+    for (const k of set) {
+      const y = cellY(k);
+      if (!byY.has(y)) byY.set(y, []);
+      byY.get(y).push(cellX(k));
+    }
+    const rows = [];
+    for (const y of [...byY.keys()].sort((a, b) => a - b)) {
+      const xs = byY.get(y).sort((a, b) => a - b);
+      const runs = [];
+      for (const x of xs) {
+        const last = runs[runs.length - 1];
+        if (last && x === last[0] + last[1]) last[1]++;
+        else if (!last || x >= last[0] + last[1]) runs.push([x, 1]);
+      }
+      rows.push({ y, runs });
+    }
+    return encodeRows(rows);
+  }
+  function countCells(rle) {
+    let n = 0;
+    for (const r of decodeRows(rle)) for (const run of r.runs) n += run[1];
+    return n;
+  }
+
+  function normalizeTerrain(src, grid) {
+    src = src && typeof src === "object" ? src : {};
+    const budget = { left: TERRAIN_MAX_CELLS };
+    const layers = (Array.isArray(src.layers) ? src.layers : []).slice(0, TERRAIN_MAX_LAYERS).map((l, i) => {
+      l = l && typeof l === "object" ? l : {};
+      const kind = oneOf(l.kind, TERRAIN_KIND_LIST, "custom");
+      const def = TERRAIN_KINDS[kind];
+      const b = l.border && typeof l.border === "object" ? l.border : {};
+      return {
+        id: str(l.id, 80) || "te-" + Math.random().toString(36).slice(2, 9),
+        name: str(l.name, 80),
+        kind,
+        color: color(l.color, def.color),
+        opacity: clamp(l.opacity, 0.05, 1, 1),
+        hidden: !!l.hidden,
+        smooth: clamp(l.smooth, 0, 1, def.smooth),
+        border: {
+          color: colorOpt(b.color) || def.border.color,
+          width: clamp(b.width, 0, 20, def.border.width),
+          dash: oneOf(b.dash, TERRAIN_DASHES, def.border.dash),
+        },
+        rle: encodeRows(decodeRows(l.rle, budget)),
+      };
+    });
+    return { cell: clamp(src.cell, 1, 1000, grid), layers };
+  }
+
+  // Габариты слоя в пикселях схемы (или null)
+  function terrainBounds(t) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const l of (t && t.layers) || []) {
+      for (const r of decodeRows(l.rle)) {
+        minY = Math.min(minY, r.y); maxY = Math.max(maxY, r.y + 1);
+        minX = Math.min(minX, r.runs[0][0]);
+        const last = r.runs[r.runs.length - 1];
+        maxX = Math.max(maxX, last[0] + last[1]);
+      }
+    }
+    if (minX === Infinity) return null;
+    const c = t.cell;
+    return { minX: minX * c, minY: minY * c, maxX: maxX * c, maxY: maxY * c };
+  }
+
+  /**
+   * Контуры закрашенных клеток → путь SVG. Граница обходится по рёбрам клеток
+   * (снаружи по часовой, дырки — против), в «седле» (клетки касаются углом)
+   * поворачиваем к своей клетке, так что касающиеся углом клетки — разные
+   * контуры. smooth > 0: берём середины единичных рёбер (лесенка 1:1
+   * становится ровной диагональю, угол — фаской) и скругляем углы
+   * квадратичными дугами радиусом smooth·1.2 клетки (не больше половины
+   * соседних отрезков). smooth = 0 — точный контур клеток (для зон).
+   */
+  function terrainPath(rle, cell, smooth) {
+    const set = cellsOf(rle);
+    if (!set.size) return "";
+    // рёбра: узел-начало → направления (0 →, 1 ↓, 2 ←, 3 ↑)
+    const out = new Map();
+    const add = (vx, vy, d) => {
+      const k = cellKey(vx, vy);
+      const a = out.get(k);
+      if (a) a.push(d); else out.set(k, [d]);
+    };
+    for (const k of set) {
+      const x = cellX(k), y = cellY(k);
+      if (!set.has(cellKey(x, y - 1))) add(x, y, 0);
+      if (!set.has(cellKey(x + 1, y))) add(x + 1, y, 1);
+      if (!set.has(cellKey(x, y + 1))) add(x + 1, y + 1, 2);
+      if (!set.has(cellKey(x - 1, y))) add(x, y + 1, 3);
+    }
+    const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
+    const loops = [];
+    for (const [startK, dirs] of out) {
+      while (dirs.length) {
+        let d = dirs.pop();
+        let vx = cellX(startK), vy = cellY(startK);
+        const loop = [[vx, vy, d]];
+        for (let guard = 0; guard < 4 * set.size + 8; guard++) {
+          vx += DX[d]; vy += DY[d];
+          const k = cellKey(vx, vy);
+          const opts = out.get(k);
+          if (k === startK || !opts || !opts.length) break; // контур замкнулся
+          // поворот к своей клетке (вправо), прямо, влево
+          let pick = -1;
+          for (const nd of [(d + 1) % 4, d, (d + 3) % 4]) { const i = opts.indexOf(nd); if (i >= 0) { pick = i; break; } }
+          if (pick < 0) break;
+          d = opts.splice(pick, 1)[0];
+          loop.push([vx, vy, d]);
+        }
+        if (loop.length >= 4) loops.push(loop);
+      }
+    }
+    const f = (v) => Math.round(v * 100) / 100;
+    const parts = [];
+    for (const loop of loops) {
+      // точки контура в пикселях: углы клеток или середины рёбер
+      let pts = smooth > 0
+        ? loop.map(([x, y, d]) => ({ x: (x + DX[d] / 2) * cell, y: (y + DY[d] / 2) * cell }))
+        : loop.map(([x, y]) => ({ x: x * cell, y: y * cell }));
+      // лишние точки на прямых
+      const keep = [];
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[(i - 1 + pts.length) % pts.length], b = pts[i], c = pts[(i + 1) % pts.length];
+        if (Math.abs((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)) > 1e-6) keep.push(b);
+      }
+      pts = keep;
+      const n = pts.length;
+      if (n < 3) continue;
+      if (!(smooth > 0)) {
+        parts.push("M" + pts.map((q) => f(q.x) + " " + f(q.y)).join("L") + "Z");
+        continue;
+      }
+      const R = smooth * 1.2 * cell;
+      const seg = [];
+      for (let i = 0; i < n; i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        seg.push(Math.hypot(b.x - a.x, b.y - a.y));
+      }
+      // для угла i: точки входа и выхода дуги
+      const cut = (i) => {
+        const v = pts[i], pv = pts[(i - 1 + n) % n], nx = pts[(i + 1) % n];
+        const lin = seg[(i - 1 + n) % n], lout = seg[i];
+        const r = Math.min(R, lin / 2, lout / 2);
+        return {
+          a: { x: v.x + ((pv.x - v.x) / lin) * r, y: v.y + ((pv.y - v.y) / lin) * r },
+          b: { x: v.x + ((nx.x - v.x) / lout) * r, y: v.y + ((nx.y - v.y) / lout) * r },
+          v,
+        };
+      };
+      const cuts = pts.map((_, i) => cut(i));
+      let d = "M" + f(cuts[0].b.x) + " " + f(cuts[0].b.y);
+      for (let i = 1; i <= n; i++) {
+        const c = cuts[i % n];
+        d += "L" + f(c.a.x) + " " + f(c.a.y) + "Q" + f(c.v.x) + " " + f(c.v.y) + " " + f(c.b.x) + " " + f(c.b.y);
+      }
+      parts.push(d + "Z");
+    }
+    return parts.join("");
+  }
+
+  // контуры дорогие на больших слоях, а сцена перерисовывается на каждое
+  // движение мыши — кэш по (rle, клетка, сглаживание)
+  const terrainCache = new Map();
+  function terrainPathCached(l, cell) {
+    const key = cell + "|" + l.smooth + "|" + l.rle;
+    let d = terrainCache.get(key);
+    if (d == null) {
+      d = terrainPath(l.rle, cell, l.smooth);
+      terrainCache.set(key, d);
+      if (terrainCache.size > 96) terrainCache.delete(terrainCache.keys().next().value);
+    }
+    return d;
+  }
+
+  function drawTerrain(g, p) {
+    const t = p.terrain;
+    if (!t || !t.layers.length) return;
+    for (const l of t.layers) {
+      if (l.hidden || !l.rle) continue;
+      const d = terrainPathCached(l, t.cell);
+      if (!d) continue;
+      const lg = el("g", { class: "sc-terrain-layer", "data-terrain": l.kind, opacity: l.opacity < 1 ? l.opacity : null }, g);
+      el("path", { d, fill: l.color, "fill-rule": "evenodd", stroke: "none" }, lg);
+      const bw = l.border.width;
+      if (bw > 0 && l.border.color) {
+        const dash = l.border.dash === "dashed" ? `${bw * 3} ${bw * 2}` : l.border.dash === "dotted" ? `0.1 ${bw * 2}` : null;
+        el("path", { d, fill: "none", stroke: l.border.color, "stroke-width": bw, "stroke-dasharray": dash, "stroke-linecap": "round", "stroke-linejoin": "round" }, lg);
+      }
+    }
   }
 
   function emptyProject() {
@@ -224,6 +533,8 @@ const SchemeCore = (function () {
       if (cm && axis(cm.x) && axis(cm.y)) p.mtrMeta.cmp = { x: axis(cm.x), y: axis(cm.y) };
 
     }
+    // нет рельефа (старые схемы) = пустой
+    p.terrain = normalizeTerrain(src.terrain, p.grid);
     return p;
   }
 
@@ -233,7 +544,7 @@ const SchemeCore = (function () {
   function toPublished(p) {
     p = visibleProject(p);
     const r = (v) => Math.round(v);
-    return {
+    const out = {
       v: VERSION,
       t: p.title,
       s: [p.style.lineWidth, p.style.labelSize, p.style.bg, p.style.labelColor, p.style.cornerRadius, p.style.laneGap,
@@ -248,6 +559,13 @@ const SchemeCore = (function () {
       tr: p.transfers.map((t) => (t.style ? [t.stationIds, t.style] : t.stationIds)),
       lg: [p.legend.show ? 1 : 0, r(p.legend.x), r(p.legend.y), p.legend.title],
     };
+    // рельеф (только видимые слои; нет слоёв — поля нет вовсе):
+    // te = [клетка, [[вид, имя, цвет, прозрачность, сглаживание, цвет контура, толщина, штрих, rle]…]]
+    const te = (p.terrain ? p.terrain.layers : []).filter((l) => !l.hidden && l.rle);
+    if (te.length) {
+      out.te = [p.terrain.cell, te.map((l) => [l.kind, l.name, l.color, l.opacity, l.smooth, l.border.color, l.border.width, l.border.dash, l.rle])];
+    }
+    return out;
   }
 
   function fromPublished(c) {
@@ -287,6 +605,13 @@ const SchemeCore = (function () {
       }),
       transfers: arr(c.tr).map((x, i) => (Array.isArray(x[0]) ? { id: "tr-" + i, stationIds: x[0], style: x[1] } : { id: "tr-" + i, stationIds: x })),
       legend: { show: lg[0] !== 0, x: lg[1], y: lg[2], title: lg[3] },
+      terrain: Array.isArray(c.te) ? {
+        cell: c.te[0],
+        layers: arr(c.te[1]).map((x, i) => {
+          x = arr(x);
+          return { id: "te-" + i, kind: x[0], name: x[1], color: x[2], opacity: x[3], smooth: x[4], border: { color: x[5], width: x[6], dash: x[7] }, rle: x[8] };
+        }),
+      } : null,
     });
   }
 
@@ -2205,6 +2530,8 @@ const SchemeCore = (function () {
     const trModeOf = new Map();
     for (const t of p.transfers) if (t.stationIds.length > 1) for (const id of t.stationIds) trModeOf.set(id, transferStyleOf(p, t));
 
+    // рельеф — самый нижний слой, мышь его не ловит (выделение и сдвиг как раньше)
+    drawTerrain(el("g", { class: "sc-terrain", "pointer-events": "none" }, root), p);
     const gShapesBack = el("g", { class: "sc-shapes-back" }, root);
     const gLive = el("g", { class: "sc-live" }, root);
     const gGlow = el("g", { class: "sc-glow", "pointer-events": "none" }, root);
@@ -2324,6 +2651,8 @@ const SchemeCore = (function () {
     p.stations.forEach((s) => add(s.x, s.y));
     p.lines.forEach((l) => l.points.forEach((q) => add(q.x, q.y)));
     p.shapes.forEach((sh) => { const b = shapeBox(sh); add(b.x, b.y); add(b.x + b.w, b.y + b.h); });
+    const tb = terrainBounds({ cell: p.terrain ? p.terrain.cell : 0, layers: p.terrain ? p.terrain.layers.filter((l) => !l.hidden) : [] });
+    if (tb) { add(tb.minX, tb.minY); add(tb.maxX, tb.maxY); }
     if (minX === Infinity) return null;
     return { minX, minY, maxX, maxY };
   }
@@ -2382,6 +2711,8 @@ const SchemeCore = (function () {
     VERSION, NS, END_STYLES, STATION_STYLES, TRANSFER_STYLES, LABEL_POS, LABEL_ANGLES, RICON_SHAPES, RICON_POS, DASHES, SHAPE_DASHES, SHAPE_TYPES, DIRS,
     TEXT_FONTS, normalize, emptyProject, toPublished, fromPublished,
     render, bounds, toSvgElement, toSvgString, toPngBlob,
+    TERRAIN_KINDS, TERRAIN_KIND_LIST, TERRAIN_PALETTE, TERRAIN_DASHES, TERRAIN_MAX_LAYERS, TERRAIN_MAX_CELLS, TERRAIN_RANGE,
+    cellKey, cellX, cellY, cellsOf, encodeCells, countCells, terrainPath, terrainBounds, normalizeTerrain,
     nearestOnPolyline, offsetPolylineVar, smoothLanes, shareCornerRadii, roundedPath, computePitch, visibleProject, vertexDisplayPoints, el, normalizeShape, shapeBox,
   };
 })();

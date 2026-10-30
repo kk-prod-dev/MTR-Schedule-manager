@@ -69,6 +69,9 @@ const NetworkScheme = (function () {
   let marquee = null;        // { x0, y0, x1, y1, add }
   let guides = [];           // направляющие привязки при перетаскивании [{ x1, y1, x2, y2 }]
   let lastDrawn = null;      // результат последнего C().render (позиции подписей)
+  // инструмент «Рельеф»: активный слой, ластик, диаметр кисти в клетках
+  const terrainPick = { layerId: null, erase: false, size: 2 };
+  let terrainRaf = 0;
 
   function tt(key, vars) { return typeof t === "function" ? t(key, vars) : key; }
   const isMtr = (id, p) => typeof id === "string" && id.startsWith(p);
@@ -1554,6 +1557,14 @@ const NetworkScheme = (function () {
     if (hoverPt && (tool === "line" || tool === "station")) {
       mk("circle", { cx: hoverPt.x, cy: hoverPt.y, r: 4 / z, class: "sc-cursor" }, g);
     }
+    if (hoverPt && tool === "terrain") {
+      const c = project.terrain.cell;
+      const er = terrainPick.erase || (drag && drag.type === "terrain" && drag.erase);
+      mk("circle", {
+        cx: hoverPt.x, cy: hoverPt.y, r: Math.max(c * 0.5, (terrainPick.size * c) / 2), fill: er ? "rgba(239,68,68,0.08)" : "rgba(14,165,233,0.10)",
+        stroke: er ? "#ef4444" : "#0ea5e9", "stroke-width": 1.5 / z, "stroke-dasharray": (4 / z) + " " + (3 / z), "pointer-events": "none",
+      }, g);
+    }
   }
 
   // ------------------------------------------------------------
@@ -1608,6 +1619,7 @@ const NetworkScheme = (function () {
     const w = toWorld(e);
     const hit = hitOf(e);
 
+    if (tool === "terrain") { startTerrainPaint(e, w); return; }
     if (tool === "line") {
       const p = drawPoint(w);
       if (!drawing) drawing = { points: [], color: PALETTE[project.lines.length % PALETTE.length] };
@@ -1677,6 +1689,174 @@ const NetworkScheme = (function () {
     if (hit.kind === "station") startDrag(e, "station", hit.id);
     else if (hit.kind === "legend") startDrag(e, "legend", "legend");
     else if (hit.kind === "shape") startDrag(e, "shape", hit.id);
+  }
+
+  // ---- Рельеф: кисть по клеткам ----
+  function terrainLayer() {
+    const t = project.terrain;
+    let l = t.layers.find((x) => x.id === terrainPick.layerId);
+    if (!l && t.layers.length) { l = t.layers[t.layers.length - 1]; terrainPick.layerId = l.id; }
+    return l || null;
+  }
+  // новый слой (без записи в историю — это делает вызывающий)
+  function createTerrainLayer(kind) {
+    const t = project.terrain;
+    if (t.layers.length >= C().TERRAIN_MAX_LAYERS) { setStatus(tt("schemeTerrainLayerLimit")); return null; }
+    // первый слой — клетка по текущей сетке
+    if (!t.layers.length) t.cell = project.grid;
+    const def = C().TERRAIN_KINDS[kind] || C().TERRAIN_KINDS.custom;
+    const same = t.layers.filter((l) => l.kind === kind).length;
+    let color = def.color;
+    if (kind === "custom") {
+      const used = new Set(t.layers.map((l) => l.color));
+      color = C().TERRAIN_PALETTE.find((c) => !used.has(c)) || C().TERRAIN_PALETTE[t.layers.length % C().TERRAIN_PALETTE.length];
+    }
+    const l = {
+      id: "te-" + uid(), name: tt("schemeTerrainKind_" + kind) + (same ? " " + (same + 1) : ""), kind, color,
+      opacity: 1, hidden: false, smooth: def.smooth, border: Object.assign({}, def.border), rle: "",
+    };
+    t.layers.push(l);
+    terrainPick.layerId = l.id;
+    return l;
+  }
+  function addTerrainLayer(kind) {
+    const snap = JSON.stringify(project);
+    if (!createTerrainLayer(kind)) return;
+    undoStack.push(snap);
+    if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+    redoStack = [];
+    changed();
+  }
+  function moveTerrainLayer(l, d) {
+    const arr = project.terrain.layers, i = arr.indexOf(l), j = i + d;
+    if (i < 0 || j < 0 || j >= arr.length) return;
+    pushHistory();
+    arr.splice(i, 1);
+    arr.splice(j, 0, l);
+    changed();
+  }
+  function deleteTerrainLayer(l) {
+    pushHistory();
+    project.terrain.layers = project.terrain.layers.filter((x) => x !== l);
+    if (terrainPick.layerId === l.id) terrainPick.layerId = null;
+    changed();
+  }
+  // клетки под кистью: круг диаметром size клеток с центром в точке мыши
+  function brushCells(w) {
+    const c = project.terrain.cell, n = terrainPick.size, r = (n * c) / 2;
+    const x0 = Math.floor(w.x / c), y0 = Math.floor(w.y / c);
+    const out = [[x0, y0]];
+    const k = Math.ceil(n / 2) + 1;
+    for (let dy = -k; dy <= k; dy++) {
+      for (let dx = -k; dx <= k; dx++) {
+        if (!dx && !dy) continue;
+        const x = x0 + dx, y = y0 + dy;
+        if (Math.hypot((x + 0.5) * c - w.x, (y + 0.5) * c - w.y) <= r) out.push([x, y]);
+      }
+    }
+    return out;
+  }
+  function startTerrainPaint(e, w) {
+    const erase = terrainPick.erase || e.shiftKey;
+    const snap = JSON.stringify(project);
+    let l = terrainLayer();
+    if (!l) {
+      if (erase) return;
+      l = createTerrainLayer("water");
+      if (!l) return;
+    }
+    l.hidden = false;
+    let others = 0;
+    for (const x of project.terrain.layers) if (x !== l) others += C().countCells(x.rle);
+    drag = { type: "terrain", layerId: l.id, set: C().cellsOf(l.rle), erase, snapshot: snap, moved: false, lastW: w, others, dirty: false, limited: false };
+    paintTerrain(drag, w, w);
+    renderProps();
+  }
+  // мазок от a до b (с шагом в полклетки, чтобы быстрое движение не оставляло дыр)
+  function paintTerrain(d, a, b) {
+    const C_ = C(), c = project.terrain.cell, R = C_.TERRAIN_RANGE;
+    const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (c / 2)));
+    let ch = false;
+    for (let i = 0; i <= steps; i++) {
+      const p = { x: a.x + ((b.x - a.x) * i) / steps, y: a.y + ((b.y - a.y) * i) / steps };
+      for (const [x, y] of brushCells(p)) {
+        if (Math.abs(x) > R || Math.abs(y) > R) continue;
+        const k = C_.cellKey(x, y);
+        if (d.erase) { if (d.set.delete(k)) ch = true; continue; }
+        if (d.set.has(k)) continue;
+        if (d.set.size + d.others >= C_.TERRAIN_MAX_CELLS) {
+          if (!d.limited) { d.limited = true; setStatus(tt("schemeTerrainLimit")); }
+          continue;
+        }
+        d.set.add(k);
+        ch = true;
+      }
+    }
+    if (!ch) return;
+    if (!d.moved) pushDragHistory(d);
+    d.dirty = true;
+    // перекодирование и перерисовка — раз в кадр
+    if (!terrainRaf) terrainRaf = requestAnimationFrame(() => { terrainRaf = 0; flushTerrain(d); render(); });
+  }
+  function flushTerrain(d) {
+    if (!d.dirty) return;
+    const l = project.terrain.layers.find((x) => x.id === d.layerId);
+    if (l) l.rle = C().encodeCells(d.set);
+    d.dirty = false;
+  }
+
+  function terrainFields() {
+    const C_ = C(), t = project.terrain;
+    const out = [h("div", { class: "scheme-props-title", text: tt("schemePropTerrain") })];
+    const modeBtn = (erase, key) => h("button", {
+      type: "button", class: "secondary-btn" + (terrainPick.erase === erase ? " active" : ""), text: tt(key),
+      onclick: () => { terrainPick.erase = erase; renderProps(); renderOverlay(); },
+    });
+    out.push(h("div", { class: "scheme-btn-row" }, [modeBtn(false, "schemeTerrainBrush"), modeBtn(true, "schemeTerrainErase")]));
+    // размер кисти — настройка инструмента, не правка схемы (без истории)
+    const sizeOut = h("span", { class: "scheme-offset-val", text: String(terrainPick.size) });
+    const sizeInp = h("input", { type: "range", min: 1, max: 12, step: 1, value: terrainPick.size });
+    sizeInp.addEventListener("input", () => { terrainPick.size = Number(sizeInp.value) || 1; sizeOut.textContent = sizeInp.value; renderOverlay(); });
+    out.push(field("schemeTerrainSize", h("span", { class: "scheme-slider" }, [sizeInp, sizeOut])));
+    out.push(h("div", { class: "scheme-props-title", text: tt("schemeTerrainLayers") }));
+    const active = terrainLayer();
+    if (!t.layers.length) out.push(h("p", { class: "hint small", text: tt("schemeTerrainEmpty") }));
+    // сверху — верхний слой (рисуется последним)
+    [...t.layers].reverse().forEach((l) => {
+      const i = t.layers.indexOf(l);
+      out.push(h("div", {
+        class: "scheme-terrain-row" + (l === active ? " active" : "") + (l.hidden ? " is-hidden" : ""),
+        onclick: (e) => { if (e.target.closest("button,input")) return; terrainPick.layerId = l.id; renderProps(); },
+      }, [
+        h("button", {
+          type: "button", class: "icon-btn scheme-eye" + (l.hidden ? " off" : ""), title: tt("schemeTerrainToggle"),
+          onclick: () => { pushHistory(); l.hidden = !l.hidden; changed(); },
+        }, [eyeIcon(!!l.hidden)]),
+        bindEdit(h("input", { type: "color", value: l.color, title: tt("schemeFieldColor") }), (v) => { l.color = v; }),
+        h("span", { class: "scheme-terrain-name", text: l.name || tt("schemeTerrainKind_" + l.kind), title: l.name }),
+        h("button", { type: "button", class: "icon-btn", text: "▲", title: tt("schemeTerrainUp"), disabled: i === t.layers.length - 1, onclick: () => moveTerrainLayer(l, 1) }),
+        h("button", { type: "button", class: "icon-btn", text: "▼", title: tt("schemeTerrainDown"), disabled: i === 0, onclick: () => moveTerrainLayer(l, -1) }),
+        h("button", { type: "button", class: "icon-btn", text: "×", title: tt("schemeTerrainDelete"), onclick: () => deleteTerrainLayer(l) }),
+      ]));
+    });
+    out.push(h("div", { class: "scheme-btn-row" }, C_.TERRAIN_KIND_LIST.map((k) => button("schemeTerrainAdd_" + k, () => addTerrainLayer(k)))));
+    if (active) {
+      const l = active;
+      out.push(
+        h("div", { class: "scheme-props-title", text: tt("schemeTerrainLayer") }),
+        field("schemeFieldName", textInput(l.name, (v) => { l.name = v.slice(0, 80); })),
+        field("schemeTerrainKind", selectInput(l.kind, C_.TERRAIN_KIND_LIST.map((k) => [k, tt("schemeTerrainKind_" + k)]), (v) => { l.kind = v; })),
+        field("schemeFieldColor", colorInput(l.color, (v) => { l.color = v; })),
+        field("schemeFieldOpacity", slider(l.opacity, 0.05, 1, 0.05, (v) => { l.opacity = v; })),
+        field("schemeTerrainSmooth", slider(l.smooth, 0, 1, 0.1, (v) => { l.smooth = v; })),
+        field("schemeTerrainBorder", optColor(l.border.color, "#64748b", (v) => { l.border.color = v; if (v && !l.border.width) l.border.width = 1.5; })),
+        field("schemeTerrainBorderW", slider(l.border.width, 0, 10, 0.5, (v) => { l.border.width = v; })),
+        field("schemeFieldDash", selectInput(l.border.dash, C_.TERRAIN_DASHES.map((d) => [d, tt("schemeDash_" + d)]), (v) => { l.border.dash = v; })),
+        h("p", { class: "hint small", text: tt("schemeTerrainCells", { n: C_.countCells(l.rle), max: C_.TERRAIN_MAX_CELLS }) }),
+      );
+    }
+    out.push(h("p", { class: "hint small", text: tt("schemeTerrainLabelHint") }));
+    return out;
   }
 
   function startPan(e) {
@@ -2008,8 +2188,11 @@ const NetworkScheme = (function () {
     project.stations.forEach((s) => cells.push(s.x / g, s.y / g));
     project.lines.forEach((l) => l.points.forEach((q) => cells.push(q.x / g, q.y / g)));
     const exact = cells.every((c) => Math.abs(c * f - Math.round(c * f)) < 1e-6);
-    if (!exact) { setStatus(tt("schemeMapScaleLimit")); return; }
+    const tc = project.terrain.cell * f;
+    if (!exact || tc < 1 || tc > 1000) { setStatus(tt("schemeMapScaleLimit")); return; }
     pushHistory();
+    // рельеф: клетки остаются теми же, меняется их размер
+    project.terrain.cell = tc;
     project.stations.forEach((s) => { s.x = Math.round(s.x * f / g) * g; s.y = Math.round(s.y * f / g) * g; });
     project.lines.forEach((l) => { l.points = l.points.map((q) => ({ x: Math.round(q.x * f / g) * g, y: Math.round(q.y * f / g) * g })); });
     project.shapes.forEach((sh) => { sh.x *= f; sh.y *= f; sh.w *= f; sh.h *= f; });
@@ -2066,6 +2249,7 @@ const NetworkScheme = (function () {
     const w = toWorld(e);
     if (drag) {
       if (drag.type === "marquee") { marquee.x1 = w.x; marquee.y1 = w.y; renderOverlay(); return; }
+      if (drag.type === "terrain") { paintTerrain(drag, drag.lastW, w); drag.lastW = w; hoverPt = w; renderOverlay(); return; }
       if (drag.type === "shapeCreate") { updateShapeCreate(drag, w, e); return; }
       if (drag.type === "shapeHandle") {
         if (!drag.moved) pushDragHistory(drag);
@@ -2126,6 +2310,9 @@ const NetworkScheme = (function () {
     if (tool === "line" || tool === "station") {
       hoverPt = tool === "line" ? drawPoint(w) : { x: snap(w.x), y: snap(w.y) };
       renderOverlay();
+    } else if (tool === "terrain") {
+      hoverPt = w;
+      renderOverlay();
     }
   }
 
@@ -2137,6 +2324,11 @@ const NetworkScheme = (function () {
     el.svg.classList.remove("panning");
     if (d.type === "marquee") { finishMarquee(); return; }
     if (d.type === "shapeCreate") { finishShapeCreate(d); return; }
+    if (d.type === "terrain") {
+      if (terrainRaf) { cancelAnimationFrame(terrainRaf); terrainRaf = 0; }
+      flushTerrain(d);
+      if (d.moved) render();
+    }
     if (d.moved || d.type === "pan") { renderProps(); scheduleSave(); }
   }
 
@@ -2483,6 +2675,8 @@ const NetworkScheme = (function () {
     tool = name;
     transferFirst = null;
     hoverPt = null;
+    // кисть рельефа ничего не выделяет — панель справа показывает слои
+    if (name === "terrain") clearSelection();
     el.toolBtns.forEach((b) => b.classList.toggle("active", b.dataset.tool === name));
     el.svg.dataset.tool = name;
     el.toolHint.textContent = tt("schemeToolHint_" + name);
@@ -3043,6 +3237,10 @@ const NetworkScheme = (function () {
       }
       if (st.mtrStationId) box.append(button("schemeOpenSchedule", () => openStation(st.mtrStationId)));
       box.append(button("schemeDelete", deleteSelection, "secondary-btn danger"));
+      return;
+    }
+    if (tool === "terrain" && !sel && !group) {
+      box.append(...terrainFields());
       return;
     }
     if (tool === "icon" && !sel && !group) {
@@ -3714,7 +3912,7 @@ const NetworkScheme = (function () {
       clearSelection(); transferFirst = null; setTool("select"); renderOverlay(); renderProps(); return;
     }
     if (k === "enter" && drawing) { finishLine(); return; }
-    const tools = { v: "select", l: "line", s: "station", t: "transfer", r: "rect", o: "ellipse", d: "shapeline", a: "text", i: "icon" };
+    const tools = { v: "select", l: "line", s: "station", t: "transfer", r: "rect", o: "ellipse", d: "shapeline", a: "text", i: "icon", b: "terrain" };
     if (tools[k]) setTool(tools[k]);
   }
 
