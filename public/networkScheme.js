@@ -2635,8 +2635,44 @@ const NetworkScheme = (function () {
 
   // Подпись и блок номеров маршрутов двигаются мышью; здесь — сброс сдвига
   // и «показывать номера» (блок есть только у станций, где кончаются линии)
+  // Значки маршрутов у названия: только по явному действию пользователя
+  const riconDefaults = { shape: "circle", size: 1, pos: "e" };
+  const riconShapeOpts = () => C().RICON_SHAPES.map((x) => [x, tt("schemeRiconShape_" + x)]);
+  const riconPosOpts = () => C().RICON_POS.map((x) => [x, tt("schemeLabelPos_" + x)]);
+  function setAllRicons(on) {
+    pushHistory();
+    for (const s of project.stations) {
+      s.ricons.on = on;
+      if (on) { s.ricons.shape = riconDefaults.shape; s.ricons.size = riconDefaults.size; s.ricons.pos = riconDefaults.pos; }
+    }
+    changed();
+  }
+  function riconAllFields() {
+    return [
+      h("div", { class: "scheme-props-title", text: tt("schemePropRicons") }),
+      h("p", { class: "hint small", text: tt("schemeRiconAllHint") }),
+      field("schemeFieldRiconShape", selectInput(riconDefaults.shape, riconShapeOpts(), (v) => { riconDefaults.shape = v; })),
+      field("schemeFieldRiconSize", slider(riconDefaults.size, 0.5, 3, 0.1, (v) => { riconDefaults.size = v; })),
+      field("schemeFieldRiconPos", selectInput(riconDefaults.pos, riconPosOpts(), (v) => { riconDefaults.pos = v; })),
+      h("div", { class: "scheme-btn-row" }, [
+        button("schemeRiconShowAll", () => setAllRicons(true)),
+        button("schemeRiconHideAll", () => setAllRicons(false)),
+      ]),
+    ];
+  }
+  function riconStationFields(st) {
+    const rc = st.ricons;
+    if (!rc.on) return [h("div", { class: "scheme-btn-row" }, [button("schemeRiconShow", () => { pushHistory(); rc.on = true; changed(); })])];
+    return [
+      field("schemeFieldRiconShape", selectInput(rc.shape, riconShapeOpts(), (v) => { rc.shape = v; })),
+      field("schemeFieldRiconSize", slider(rc.size, 0.5, 3, 0.1, (v) => { rc.size = v; })),
+      field("schemeFieldRiconPos", selectInput(rc.pos, riconPosOpts(), (v) => { rc.pos = v; })),
+      h("div", { class: "scheme-btn-row" }, [button("schemeRiconHide", () => { pushHistory(); rc.on = false; changed(); })]),
+    ];
+  }
+
   function stationExtraFields(st) {
-    const rows = [];
+    const rows = [...riconStationFields(st)];
     const reset = (key, fn) => button(key, () => { pushHistory(); fn(); changed(); });
     if (st.label.dx || st.label.dy) rows.push(h("div", { class: "scheme-btn-row" }, [reset("schemeLabelReset", () => { st.label.dx = 0; st.label.dy = 0; })]));
     const isEnd = project.lines.some((l) => st.lineIds.includes(l.id) && l.points.length > 1
@@ -3095,6 +3131,7 @@ const NetworkScheme = (function () {
       field("schemeFieldLabelColor", colorInput(st.labelColor, (v) => { st.labelColor = v; })),
       field("schemeFieldLabelAuto", checkInput(st.labelAuto, (v) => { st.labelAuto = v; })),
       field("schemeFieldBg", colorInput(st.bg, (v) => { st.bg = v; })),
+      ...riconAllFields(),
       title("schemePropLegend"),
       field("schemeFieldShowLegend", checkInput(project.legend.show, (v) => { project.legend.show = v; })),
       field("schemeFieldLegendTitle", textInput(project.legend.title, (v) => { project.legend.title = v; })),

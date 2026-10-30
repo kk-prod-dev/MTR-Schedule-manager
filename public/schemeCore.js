@@ -46,6 +46,9 @@ const SchemeCore = (function () {
   const STATION_STYLES = ["auto", "tick", "circle", "pill", "square", "diamond", "stump"];
   const LABEL_POS = ["auto", "n", "ne", "e", "se", "s", "sw", "w", "nw"];
   const LABEL_ANGLES = [0, -45, 45, -90, 90];
+  // Значки маршрутов у названия станции (по желанию): форма и положение
+  const RICON_SHAPES = ["circle", "square", "rect"];
+  const RICON_POS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
   const DIRS = {
     n: [0, -1], ne: [1, -1], e: [1, 0], se: [1, 1],
     s: [0, 1], sw: [-1, 1], w: [-1, 0], nw: [-1, -1],
@@ -165,6 +168,11 @@ const SchemeCore = (function () {
           },
           // блок номеров маршрутов на конечной: сдвиг и «не показывать»
           badge: { dx: clamp(s.badge && s.badge.dx, -2000, 2000, 0), dy: clamp(s.badge && s.badge.dy, -2000, 2000, 0), hide: !!(s.badge && s.badge.hide) },
+          // значки маршрутов у названия: по умолчанию выключены, включает сам пользователь
+          ricons: {
+            on: !!(s.ricons && s.ricons.on), shape: oneOf(s.ricons && s.ricons.shape, RICON_SHAPES, "circle"),
+            size: clamp(s.ricons && s.ricons.size, 0.5, 3, 1), pos: oneOf(s.ricons && s.ricons.pos, RICON_POS, "e"),
+          },
           lineIds: idList(s.lineIds),
           passLineIds: idList(s.passLineIds),
           fill: colorOpt(s.fill),
@@ -215,7 +223,8 @@ const SchemeCore = (function () {
       l: p.lines.map((l) => [l.id, l.name, l.number, l.color, l.width, l.dash, l.offset, l.points.flatMap((q) => [r(q.x), r(q.y)]), l.lanes || null, l.group || ""]),
       st: p.stations.map((s) => [s.id, s.name, s.sub, r(s.x), r(s.y), s.style, s.label.pos, s.label.angle, s.lineIds,
         s.passLineIds, s.fill, s.stroke, s.strokeW, s.size, s.labelSize, s.labelColor,
-        r(s.label.dx), r(s.label.dy), r(s.badge.dx), r(s.badge.dy), s.badge.hide ? 1 : 0, s.transferStyle || ""]),
+        r(s.label.dx), r(s.label.dy), r(s.badge.dx), r(s.badge.dy), s.badge.hide ? 1 : 0, s.transferStyle || "",
+        s.ricons.on ? 1 : 0, s.ricons.shape, s.ricons.size, s.ricons.pos]),
       sh: p.shapes.map((x) => [x.type, x.x, x.y, x.w, x.h, x.fill, x.stroke, x.strokeW, x.opacity, x.dash, x.rx, x.rot, x.layer, x.text, x.fontSize, x.bold ? 1 : 0, x.align, x.icon || "", x.variant || 0, x.plate || "none", x.plateColor || "", x.img || ""]),
       tr: p.transfers.map((t) => (t.style ? [t.stationIds, t.style] : t.stationIds)),
       lg: [p.legend.show ? 1 : 0, r(p.legend.x), r(p.legend.y), p.legend.title],
@@ -253,6 +262,7 @@ const SchemeCore = (function () {
           id: x[0], name: x[1], sub: x[2], x: x[3], y: x[4], style: x[5], label: { pos: x[6], angle: x[7], dx: x[16], dy: x[17] }, lineIds: x[8],
           passLineIds: x[9], fill: x[10], stroke: x[11], strokeW: x[12], size: x[13], labelSize: x[14], labelColor: x[15],
           badge: { dx: x[18], dy: x[19], hide: x[20] === 1 }, transferStyle: x[21],
+          ricons: { on: x[22] === 1, shape: x[23], size: x[24], pos: x[25] },
         };
       }),
       transfers: arr(c.tr).map((x, i) => (Array.isArray(x[0]) ? { id: "tr-" + i, stationIds: x[0], style: x[1] } : { id: "tr-" + i, stationIds: x })),
@@ -1560,6 +1570,7 @@ const SchemeCore = (function () {
    */
   function placeLabels(p, entries, offsetPts, badges) {
     const lines = new Hash(), boxes = new Hash();
+    const lineById = new Map(p.lines.map((l) => [l.id, l]));
     for (const line of p.lines) {
       const pts = offsetPts.get(line.id);
       if (!pts) continue;
@@ -1576,15 +1587,26 @@ const SchemeCore = (function () {
     const result = new Map(), placedObj = new Map(), costOf = new Map();
     const fixed = (e) => e.st.label.pos !== "auto";
     const dirs = (e) => (fixed(e) ? DIRS[e.st.label.pos] : labelDir(e.st, e.geo));
-    const put = (e, lay) => { result.set(e.st.id, lay); placedObj.set(e.st.id, boxes.addBox(lay.box, W_LABEL, "L")); };
+    // значки маршрутов — часть блока подписи: те же препятствия, что у текста
+    const withIcons = (e, lay) => {
+      const list = routeIconList(p, e.st, lineById);
+      if (list.length) lay.icons = layoutRouteIcons(p, e.st, list, lay);
+      return lay;
+    };
+    const put = (e, lay) => {
+      result.set(e.st.id, lay);
+      const objs = [boxes.addBox(lay.box, W_LABEL, "L")];
+      if (lay.icons) objs.push(boxes.addBox(lay.icons.box, W_LABEL, "L"));
+      placedObj.set(e.st.id, objs);
+    };
     for (const e of entries) {
       if (!(e.st.name || e.st.sub)) continue;
-      if (fixed(e) || !p.style.labelAuto) put(e, labelLayout(p, e.st, e.geo, e.mk.reach, dirs(e), e.st.label.angle));
+      if (fixed(e) || !p.style.labelAuto) put(e, withIcons(e, labelLayout(p, e.st, e.geo, e.mk.reach, dirs(e), e.st.label.angle)));
     }
-    const cost = (e, box) => {
+    const cost = (e, box, own) => {
       let c = 0;
       boxes.query(box, (o) => {
-        if (o.tag === e.st.id) return; // собственный значок
+        if (o.tag === e.st.id && !own) return; // собственный значок (для значков маршрутов он — препятствие)
         if (obbOverlap(box, o.box)) c += o.w;
       });
       const hit = new Set();
@@ -1601,8 +1623,8 @@ const SchemeCore = (function () {
       let best = null;
       for (const [ld, ang, f, pen] of cands) {
         if (best && pen >= best.cst) continue;
-        const lay = labelLayout(p, e.st, e.geo, e.mk.reach, ld, ang, f);
-        const cst = cost(e, lay.box) + pen;
+        const lay = withIcons(e, labelLayout(p, e.st, e.geo, e.mk.reach, ld, ang, f));
+        const cst = cost(e, lay.box) + (lay.icons ? cost(e, lay.icons.box, true) : 0) + pen;
         if (!best || cst < best.cst) best = { cst, lay };
         if (cst === 0) break;
       }
@@ -1618,7 +1640,7 @@ const SchemeCore = (function () {
     // второй проход: теперь известны все соседи, в том числе размещённые позже
     for (const e of todo) {
       if (costOf.get(e.st.id) < W_LINE) continue;
-      placedObj.get(e.st.id).dead = true;
+      for (const o of placedObj.get(e.st.id)) o.dead = true;
       put(e, choose(e).lay);
     }
     return result;
@@ -1642,6 +1664,68 @@ const SchemeCore = (function () {
       }, tg);
       t.textContent = txt;
     });
+  }
+
+  // ---- Значки маршрутов у названия станции (включаются вручную) ----
+  // Номерные линии станции; одинаковые номер+цвет — один раз
+  function routeIconList(p, st, lineById) {
+    const rc = st.ricons;
+    if (!rc || !rc.on) return [];
+    const seen = new Set(), list = [];
+    for (const id of st.lineIds || []) {
+      const l = lineById.get(id);
+      if (!l || !l.number) continue;
+      const key = l.number + "|" + l.color;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(l);
+    }
+    return list;
+  }
+  /**
+   * Раскладка значков относительно габарита подписи (в системе подписи, с её
+   * наклоном): N/S и углы — ряд, E/W — столбец. Сами значки не вращаются
+   * (текст читаем), габарит блока — прямоугольник по осям.
+   */
+  function layoutRouteIcons(p, st, list, lay) {
+    const rc = st.ricons, b = lay.box;
+    const h = lay.size * 1.1 * rc.size, gap = h * 0.2, m = lay.size * 0.25;
+    const items = list.map((l) => {
+      const n = String(l.number), nl = Math.max(1, n.length);
+      let w = h, fs = h * 0.6;
+      if (rc.shape === "rect") { fs = h * 0.6; w = Math.max(h * 1.3, nl * fs * 0.62 + h * 0.5); }
+      else fs = Math.min(h * 0.6, (w * (rc.shape === "circle" ? 0.68 : 0.84)) / (nl * 0.62));
+      return { line: l, w, h, fs };
+    });
+    const col = rc.pos === "e" || rc.pos === "w";
+    const W = col ? Math.max(...items.map((i) => i.w)) : items.reduce((s2, i) => s2 + i.w, 0) + gap * (items.length - 1);
+    const H = col ? items.reduce((s2, i) => s2 + i.h, 0) + gap * (items.length - 1) : h;
+    const sx = rc.pos.includes("e") ? 1 : rc.pos.includes("w") ? -1 : 0;
+    const sy = rc.pos.includes("n") ? -1 : rc.pos.includes("s") ? 1 : 0;
+    const ox = sx * (b.hw + m + W / 2), oy = sy * (b.hh + m + H / 2);
+    let x0 = ox - W / 2, y0 = oy - H / 2;
+    let ax0 = Infinity, ay0 = Infinity, ax1 = -Infinity, ay1 = -Infinity;
+    for (const it of items) {
+      const lx = col ? ox : x0 + it.w / 2, ly = col ? y0 + it.h / 2 : oy;
+      it.x = b.cx + lx * b.ca - ly * b.sa;
+      it.y = b.cy + lx * b.sa + ly * b.ca;
+      if (col) y0 += it.h + gap; else x0 += it.w + gap;
+      ax0 = Math.min(ax0, it.x - it.w / 2); ax1 = Math.max(ax1, it.x + it.w / 2);
+      ay0 = Math.min(ay0, it.y - it.h / 2); ay1 = Math.max(ay1, it.y + it.h / 2);
+    }
+    return { items, shape: rc.shape, box: { cx: (ax0 + ax1) / 2, cy: (ay0 + ay1) / 2, ca: 1, sa: 0, hw: (ax1 - ax0) / 2, hh: (ay1 - ay0) / 2 } };
+  }
+  function drawRouteIcons(g, st, ic) {
+    const gr = el("g", { class: "sc-ricons", "data-kind": "label", "data-id": st.id }, g);
+    for (const it of ic.items) {
+      const col = it.line.color;
+      const rx = ic.shape === "circle" ? Math.min(it.w, it.h) / 2 : ic.shape === "rect" ? it.h * 0.3 : it.h * 0.12;
+      el("rect", { x: it.x - it.w / 2, y: it.y - it.h / 2, width: it.w, height: it.h, rx, fill: col }, gr);
+      const t = el("text", {
+        x: it.x, y: it.y + it.fs * 0.36, "text-anchor": "middle", "font-size": it.fs, "font-weight": 700, fill: textColorOn(col),
+      }, gr);
+      t.textContent = it.line.number;
+    }
   }
 
   const badgeWidth = (label, size) => Math.max(size * 1.5, label.length * size * 0.62 + size * 0.8);
@@ -2077,6 +2161,7 @@ const SchemeCore = (function () {
       const ld = lay ? [lay.ax - geo.c.x, lay.ay - geo.c.y] : labelDir(st, geo);
       drawMarker(gMarks, p, st, geo, style, ld);
       if (lay) drawLabel(gLabels, p, st, lay);
+      if (lay && lay.icons) drawRouteIcons(gLabels, st, lay.icons);
       // Линии, проходящие станцию без остановки (экспресс), — поверх значка,
       // но строго в его контуре (чуть внутри обводки): раньше кусок брался
       // с запасом и торчал за край, а на большом значке пересадки виднелись
@@ -2171,7 +2256,7 @@ const SchemeCore = (function () {
   }
 
   return {
-    VERSION, NS, STATION_STYLES, TRANSFER_STYLES, LABEL_POS, LABEL_ANGLES, DASHES, SHAPE_DASHES, SHAPE_TYPES, DIRS,
+    VERSION, NS, STATION_STYLES, TRANSFER_STYLES, LABEL_POS, LABEL_ANGLES, RICON_SHAPES, RICON_POS, DASHES, SHAPE_DASHES, SHAPE_TYPES, DIRS,
     normalize, emptyProject, toPublished, fromPublished,
     render, bounds, toSvgElement, toSvgString, toPngBlob,
     nearestOnPolyline, offsetPolylineVar, smoothLanes, shareCornerRadii, roundedPath, computePitch, visibleProject, vertexDisplayPoints, el, normalizeShape, shapeBox,
