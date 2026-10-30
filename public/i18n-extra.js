@@ -621,6 +621,17 @@
       schemeAlign_middle: "Mitte",
 
       schemeAlign_end: "Rechts",
+      schemeFieldItalic: "Kursiv",
+      schemeFieldFont: "Schriftart",
+      schemeFieldLineH: "Zeilenabstand",
+      schemeFieldLetterSp: "Zeichenabstand",
+      schemeFieldOutline: "Konturfarbe",
+      schemeFieldOutlineW: "Konturbreite",
+      schemeFont_default: "Wie die Karte",
+      schemeFont_sans: "Serifenlos",
+      schemeFont_serif: "Serif",
+      schemeFont_mono: "Monospace",
+      schemeFont_pixel: "Pixel (Minecraft)",
 
       schemeLayer_back: "Unter den Linien",
 
@@ -1518,6 +1529,17 @@
       schemeAlign_middle: "Centre",
 
       schemeAlign_end: "Droite",
+      schemeFieldItalic: "Italique",
+      schemeFieldFont: "Police",
+      schemeFieldLineH: "Interligne",
+      schemeFieldLetterSp: "Espacement des lettres",
+      schemeFieldOutline: "Couleur du contour",
+      schemeFieldOutlineW: "Épaisseur du contour",
+      schemeFont_default: "Comme la carte",
+      schemeFont_sans: "Sans empattement",
+      schemeFont_serif: "Avec empattement",
+      schemeFont_mono: "Chasse fixe",
+      schemeFont_pixel: "Pixel (Minecraft)",
 
       schemeLayer_back: "Sous les lignes",
 
@@ -2415,6 +2437,17 @@
       schemeAlign_middle: "Do środka",
 
       schemeAlign_end: "Do prawej",
+      schemeFieldItalic: "Kursywa",
+      schemeFieldFont: "Czcionka",
+      schemeFieldLineH: "Interlinia",
+      schemeFieldLetterSp: "Odstęp między literami",
+      schemeFieldOutline: "Kolor obrysu",
+      schemeFieldOutlineW: "Grubość obrysu",
+      schemeFont_default: "Jak mapa",
+      schemeFont_sans: "Bezszeryfowa",
+      schemeFont_serif: "Szeryfowa",
+      schemeFont_mono: "Stałej szerokości",
+      schemeFont_pixel: "Piksele (Minecraft)",
 
       schemeLayer_back: "Pod liniami",
 
@@ -3312,6 +3345,17 @@
       schemeAlign_middle: "Centro",
 
       schemeAlign_end: "Direita",
+      schemeFieldItalic: "Itálico",
+      schemeFieldFont: "Fonte",
+      schemeFieldLineH: "Espaçamento de linhas",
+      schemeFieldLetterSp: "Espaçamento de letras",
+      schemeFieldOutline: "Cor do contorno",
+      schemeFieldOutlineW: "Espessura do contorno",
+      schemeFont_default: "Como o mapa",
+      schemeFont_sans: "Sem serifa",
+      schemeFont_serif: "Com serifa",
+      schemeFont_mono: "Monoespaçada",
+      schemeFont_pixel: "Pixel (Minecraft)",
 
       schemeLayer_back: "Abaixo das linhas",
 
@@ -4209,6 +4253,17 @@
       schemeAlign_middle: "Na střed",
 
       schemeAlign_end: "Vpravo",
+      schemeFieldItalic: "Kurzíva",
+      schemeFieldFont: "Písmo",
+      schemeFieldLineH: "Řádkování",
+      schemeFieldLetterSp: "Mezery mezi písmeny",
+      schemeFieldOutline: "Barva obrysu",
+      schemeFieldOutlineW: "Šířka obrysu",
+      schemeFont_default: "Jako mapa",
+      schemeFont_sans: "Bezpatkové",
+      schemeFont_serif: "Patkové",
+      schemeFont_mono: "Neproporcionální",
+      schemeFont_pixel: "Pixelové (Minecraft)",
 
       schemeLayer_back: "Pod linkami",
 

@@ -66,6 +66,12 @@ const SchemeCore = (function () {
   // цвет заливки/обводки фигуры: "none" = без заливки
   const colorNone = (v, d) => (v === "none" || v === "" ? "none" : color(v, d));
 
+  // Шрифты текстовых блоков (ключ -> CSS font-family); "" = как у карты
+  const TEXT_FONTS = {
+    "": "", sans: "Arial, Helvetica, sans-serif", serif: "Georgia, 'Times New Roman', serif",
+    mono: "Consolas, 'Courier New', monospace", pixel: "Minecraft, Monocraft, monospace",
+  };
+
   function normalizeShape(s) {
     s = s && typeof s === "object" ? s : {};
     const type = oneOf(s.type, SHAPE_TYPES, "rect");
@@ -82,9 +88,13 @@ const SchemeCore = (function () {
       rx: clamp(s.rx, 0, 500, 0),
       rot: clamp(s.rot, -360, 360, 0),
       layer: oneOf(s.layer, ["back", "front"], "back"),
-      text: str(s.text, 500),
+      text: str(s.text, type === "text" ? 3000 : 500),
       fontSize: clamp(s.fontSize, 6, 200, 16),
       bold: !!s.bold,
+      italic: !!s.italic,
+      font: oneOf(s.font, Object.keys(TEXT_FONTS), ""),
+      lineH: clamp(s.lineH, 0.8, 4, 1.2),
+      letterSp: clamp(s.letterSp, -5, 60, 0),
       align: oneOf(s.align, ["start", "middle", "end"], "start"),
       icon: str(s.icon, 24),
       variant: Math.max(0, Math.min(2, Math.round(num(s.variant, 0)))),
@@ -216,7 +226,7 @@ const SchemeCore = (function () {
       st: p.stations.map((s) => [s.id, s.name, s.sub, r(s.x), r(s.y), s.style, s.label.pos, s.label.angle, s.lineIds,
         s.passLineIds, s.fill, s.stroke, s.strokeW, s.size, s.labelSize, s.labelColor,
         r(s.label.dx), r(s.label.dy), r(s.badge.dx), r(s.badge.dy), s.badge.hide ? 1 : 0, s.transferStyle || ""]),
-      sh: p.shapes.map((x) => [x.type, x.x, x.y, x.w, x.h, x.fill, x.stroke, x.strokeW, x.opacity, x.dash, x.rx, x.rot, x.layer, x.text, x.fontSize, x.bold ? 1 : 0, x.align, x.icon || "", x.variant || 0, x.plate || "none", x.plateColor || "", x.img || ""]),
+      sh: p.shapes.map((x) => [x.type, x.x, x.y, x.w, x.h, x.fill, x.stroke, x.strokeW, x.opacity, x.dash, x.rx, x.rot, x.layer, x.text, x.fontSize, x.bold ? 1 : 0, x.align, x.icon || "", x.variant || 0, x.plate || "none", x.plateColor || "", x.img || "", x.italic ? 1 : 0, x.font || "", x.lineH, x.letterSp]),
       tr: p.transfers.map((t) => (t.style ? [t.stationIds, t.style] : t.stationIds)),
       lg: [p.legend.show ? 1 : 0, r(p.legend.x), r(p.legend.y), p.legend.title],
     };
@@ -237,7 +247,7 @@ const SchemeCore = (function () {
         x = arr(x);
         return {
           id: "sh-" + i, type: x[0], x: x[1], y: x[2], w: x[3], h: x[4], fill: x[5], stroke: x[6], strokeW: x[7], opacity: x[8],
-          dash: x[9], rx: x[10], rot: x[11], layer: x[12], text: x[13], fontSize: x[14], bold: x[15] === 1, align: x[16], icon: x[17], variant: x[18], plate: x[19], plateColor: x[20], img: x[21],
+          dash: x[9], rx: x[10], rot: x[11], layer: x[12], text: x[13], fontSize: x[14], bold: x[15] === 1, align: x[16], icon: x[17], variant: x[18], plate: x[19], plateColor: x[20], img: x[21], italic: x[22] === 1, font: x[23], lineH: x[24], letterSp: x[25],
         };
       }),
       lines: arr(c.l).map((l) => {
@@ -1888,8 +1898,9 @@ const SchemeCore = (function () {
   function shapeBox(sh) {
     if (sh.type === "text") {
       const lines = (sh.text || " ").split("\n");
-      const w = Math.max(...lines.map((l) => l.length), 1) * sh.fontSize * 0.58;
-      const h = lines.length * sh.fontSize * 1.2;
+      const cw = sh.font === "mono" || sh.font === "pixel" ? 0.62 : 0.58;
+      const w = Math.max(...lines.map((l) => l.length * (sh.fontSize * cw + (sh.letterSp || 0))), sh.fontSize * cw);
+      const h = (lines.length - 1) * sh.fontSize * (sh.lineH || 1.2) + sh.fontSize * 1.2;
       const x = sh.align === "middle" ? sh.x - w / 2 : sh.align === "end" ? sh.x - w : sh.x;
       return { x, y: sh.y, w, h };
     }
@@ -1933,14 +1944,18 @@ const SchemeCore = (function () {
     } else {
       el("rect", { x: b.x, y: b.y, width: b.w, height: b.h, fill: "transparent" }, root);
       const lines = (sh.text || "").split("\n");
+      // один <text>, строки — <tspan> (многострочный блок)
+      const ff = TEXT_FONTS[sh.font] || null;
+      const t = el("text", {
+        x: sh.x, y: sh.y + sh.fontSize * 0.95, "text-anchor": sh.align, "font-size": sh.fontSize,
+        "font-weight": sh.bold ? 700 : 400, "font-style": sh.italic ? "italic" : null, "font-family": ff,
+        "letter-spacing": sh.letterSp ? sh.letterSp : null, fill: sh.fill === "none" ? "#111827" : sh.fill,
+        stroke: sh.stroke === "none" ? null : sh.stroke, "stroke-width": sh.stroke === "none" ? null : sh.strokeW,
+        "paint-order": "stroke", "stroke-linejoin": "round",
+      }, root);
       lines.forEach((ln, i) => {
-        const t = el("text", {
-          x: sh.x, y: sh.y + sh.fontSize * (0.95 + 1.2 * i), "text-anchor": sh.align, "font-size": sh.fontSize,
-          "font-weight": sh.bold ? 700 : 400, fill: sh.fill === "none" ? "#111827" : sh.fill,
-          stroke: sh.stroke === "none" ? null : sh.stroke, "stroke-width": sh.stroke === "none" ? null : sh.strokeW,
-          "paint-order": "stroke", "stroke-linejoin": "round",
-        }, root);
-        t.textContent = ln;
+        const ts = el("tspan", { x: sh.x, y: sh.y + sh.fontSize * (0.95 + (sh.lineH || 1.2) * i) }, t);
+        ts.textContent = ln;
       });
     }
   }
@@ -2172,7 +2187,7 @@ const SchemeCore = (function () {
 
   return {
     VERSION, NS, STATION_STYLES, TRANSFER_STYLES, LABEL_POS, LABEL_ANGLES, DASHES, SHAPE_DASHES, SHAPE_TYPES, DIRS,
-    normalize, emptyProject, toPublished, fromPublished,
+    TEXT_FONTS, normalize, emptyProject, toPublished, fromPublished,
     render, bounds, toSvgElement, toSvgString, toPngBlob,
     nearestOnPolyline, offsetPolylineVar, smoothLanes, shareCornerRadii, roundedPath, computePitch, visibleProject, vertexDisplayPoints, el, normalizeShape, shapeBox,
   };
