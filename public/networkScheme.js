@@ -1453,6 +1453,54 @@ const NetworkScheme = (function () {
     return geo ? geo.c : st;
   }
 
+  // Блок номеров маршрутов станции: по одному <g data-kind="badge" data-line> на линию.
+  // Рамку считаем по их DOM-габариту (getBBox в системе слоя сцены = системе оверлея),
+  // а не по раскладке: она у каждого блока своя (ряд/поперёк, ручной сдвиг)
+  function badgeNodes(stId) {
+    if (!el.scene) return [];
+    return Array.from(el.scene.querySelectorAll('[data-kind="badge"]')).filter((n) => n.getAttribute("data-id") === stId);
+  }
+  function badgeBox(stId) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const n of badgeNodes(stId)) {
+      let b;
+      try { b = n.getBBox(); } catch (e) { continue; }
+      x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height);
+    }
+    return x0 === Infinity ? null : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  // Линии блока в порядке показа (по бейджам сцены, только существующие)
+  function badgeLines(stId) {
+    const out = [];
+    for (const n of badgeNodes(stId)) {
+      const l = project.lines.find((x) => x.id === n.getAttribute("data-line"));
+      if (l && !out.includes(l)) out.push(l);
+    }
+    return out;
+  }
+  // Номер линии: бейджи рисуются из line.number, поэтому правка меняет его везде
+  // (на других концах линии, в легенде); объединённые линии показывают один номер
+  function setLineNumber(line, v) {
+    line.number = v;
+    if (line.group) groupOf(line).forEach((l) => { l.number = v; });
+  }
+  function editBadgeNumber() {
+    if (!sel || sel.kind !== "badge") return;
+    const lines = badgeLines(sel.id);
+    const line = lines.find((l) => l.id === sel.lineId) || lines[0];
+    if (!line) return;
+    askText(tt("schemeAskBadgeNumber"), line.number, (v) => { pushHistory(); setLineNumber(line, v); changed(); });
+  }
+  // «Удалить» у блока номеров — скрыть; вернуть можно в свойствах станции
+  function hideBadgeBlock(stId) {
+    const st = project.stations.find((s) => s.id === stId);
+    if (!st) return;
+    pushHistory();
+    st.badge.hide = true;
+    sel = { kind: "station", id: stId };
+    changed();
+  }
+
   // выделенная линия вместе с объединёнными с ней — для подсветки
   function highlightSet() {
     if (!sel || sel.kind !== "line") return null;
@@ -1559,6 +1607,13 @@ const NetworkScheme = (function () {
       const sh = project.shapes.find((x) => x.id === sel.id);
       if (sh && tool === "select") drawShapeHandles(g, sh);
     }
+    if (sel && sel.kind === "badge") {
+      const bb = badgeBox(sel.id);
+      if (bb) {
+        const pd = 3 / z;
+        mk("rect", { x: bb.x - pd, y: bb.y - pd, width: bb.w + pd * 2, height: bb.h + pd * 2, rx: 3 / z, class: "sc-shape-box", "stroke-width": 1.5 / z }, g);
+      }
+    }
     if (sel && sel.kind === "transfer") {
       const tr = project.transfers.find((x) => x.id === sel.id);
       if (tr) tr.stationIds.forEach((id) => {
@@ -1604,6 +1659,7 @@ const NetworkScheme = (function () {
     return {
       kind: node.getAttribute("data-kind"), id: node.getAttribute("data-id"), idx: Number(node.getAttribute("data-idx")),
       x: Number(node.getAttribute("data-x")), y: Number(node.getAttribute("data-y")), h: node.getAttribute("data-h"),
+      line: node.getAttribute("data-line"),
     };
   }
   const stationAt = (p, tol) => project.stations.find((s) => Math.hypot(s.x - p.x, s.y - p.y) <= tol);
@@ -1697,8 +1753,16 @@ const NetworkScheme = (function () {
       renderProps();
       return;
     }
-    if (hit.kind === "label" || hit.kind === "badge") {
-      // подпись и блок номеров двигаются сами по себе, выделяется станция
+    if (hit.kind === "badge") {
+      // блок номеров — отдельный объект: выделяется он сам (рамка, свои свойства), тянется как раньше
+      sel = { kind: "badge", id: hit.id, lineId: hit.line || null };
+      renderOverlay();
+      renderProps();
+      startDrag(e, "badge", hit.id);
+      return;
+    }
+    if (hit.kind === "label") {
+      // подпись двигается сама по себе, выделяется станция
       sel = { kind: "station", id: hit.id };
       renderOverlay();
       renderProps();
@@ -2235,6 +2299,7 @@ const NetworkScheme = (function () {
   }
 
   function renameSelection() {
+    if (sel && sel.kind === "badge") { editBadgeNumber(); return; }
     if (sel && sel.kind === "station") {
       const st = project.stations.find((s) => s.id === sel.id);
       if (st) askText(tt("schemeAskStation"), st.name, (v) => { pushHistory(); st.name = v; changed(); });
@@ -2252,6 +2317,7 @@ const NetworkScheme = (function () {
     if (tool === "line") { finishLine(); return; }
     if (!hit || tool !== "select") return;
     if (hit.kind === "label") { sel = { kind: "station", id: hit.id }; group = null; renameSelection(); return; }
+    if (hit.kind === "badge") { sel = { kind: "badge", id: hit.id, lineId: hit.line || null }; group = null; renderOverlay(); renderProps(); editBadgeNumber(); return; }
     if (hit.kind === "station") {
       const st = project.stations.find((s) => s.id === hit.id);
       if (!st) return;
@@ -2477,6 +2543,7 @@ const NetworkScheme = (function () {
       return;
     }
     if (!sel) return;
+    if (sel.kind === "badge") { hideBadgeBlock(sel.id); return; }
     pushHistory();
     if (sel.kind === "station") {
       project.stations = project.stations.filter((s) => s.id !== sel.id);
@@ -3049,6 +3116,30 @@ const NetworkScheme = (function () {
       }
       if (st.mtrStationId) box.append(button("schemeOpenSchedule", () => openStation(st.mtrStationId)));
       box.append(button("schemeDelete", deleteSelection, "secondary-btn danger"));
+      return;
+    }
+    if (sel && sel.kind === "badge") {
+      const st = project.stations.find((s) => s.id === sel.id);
+      if (!st) { sel = null; return renderProps(); }
+      box.append(title("schemePropBadge"));
+      for (const line of badgeLines(st.id)) {
+        // правка номера — line.number (+ объединённые): меняются все бейджи линии на карте и в легенде
+        const chip = h("span", { class: "scheme-badge-chip", text: line.number || "" });
+        const col = /^#[0-9a-fA-F]{6}$/.test(line.color) ? line.color : "#888888";
+        const lum = (0.299 * parseInt(col.slice(1, 3), 16) + 0.587 * parseInt(col.slice(3, 5), 16) + 0.114 * parseInt(col.slice(5, 7), 16)) / 255;
+        Object.assign(chip.style, { background: col, color: lum > 0.6 ? "#111827" : "#ffffff", padding: "2px 8px", borderRadius: "5px", fontWeight: "700", minWidth: "28px", textAlign: "center", flex: "none" });
+        const row = h("label", { class: "scheme-field scheme-badge-row" }, [
+          chip,
+          textInput(line.number, (v) => { setLineNumber(line, v); chip.textContent = v; }),
+        ]);
+        Object.assign(row.style, { flexDirection: "row", alignItems: "center", gap: "8px" });
+        box.append(row);
+      }
+      if (st.badge.dx || st.badge.dy) box.append(button("schemeBadgeReset", () => { pushHistory(); st.badge.dx = 0; st.badge.dy = 0; changed(); }));
+      box.append(
+        button("schemeBadgeHide", () => hideBadgeBlock(st.id)),
+        button("schemeBadgeSelectStation", () => { sel = { kind: "station", id: st.id }; renderOverlay(); renderProps(); }),
+      );
       return;
     }
     if (tool === "icon" && !sel && !group) {

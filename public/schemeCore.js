@@ -1755,7 +1755,9 @@ const SchemeCore = (function () {
     if (!label) return;
     const h = size * 1.5;
     const w = badgeWidth(label, size);
-    const bg = el("g", { class: "sc-badge", "data-kind": stId ? "badge" : null, "data-id": stId || null }, g);
+    const bg = el("g", {
+      class: "sc-badge", "data-kind": stId ? "badge" : null, "data-id": stId || null, "data-line": stId && line.id ? line.id : null,
+    }, g);
     el("rect", { x: x - w / 2, y: y - h / 2, width: w, height: h, rx: h * 0.3, fill: line.color }, bg);
     const t = el("text", {
       x, y: y + size * 0.36, "text-anchor": "middle", "font-size": size, "font-weight": 700, fill: textColorOn(line.color),
