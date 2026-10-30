@@ -59,6 +59,9 @@ const NetworkScheme = (function () {
   let transferFirst = null;  // id станции — инструмент «пересадка»
   let drag = null;
   let hoverPt = null;
+  const NODE_HOVER_PX = 48; // радиус (экранные px), в котором показываются общие углы
+  let nodeHover = null;     // курсор в мировых координатах (только режим «выделение»)
+  let nodeKey = "";         // набор углов, с которым нарисован оверлей
   let undoStack = [], redoStack = [];
   let saveTimer = null;
   let liveData = null, liveTimer = null;
@@ -1458,6 +1461,40 @@ const NetworkScheme = (function () {
     return new Set(project.lines.filter((l) => l === ln || (ln.group && l.group === ln.group)).map((l) => l.id));
   }
 
+  // Общие углы линий (вершины не в станциях): Map pkey → {x, y}
+  function cornerNodes() {
+    const stKeys = new Set(project.stations.map((st) => pkey(st)));
+    const nodes = new Map();
+    for (const l of project.lines) {
+      for (const p of l.points) {
+        const k = pkey(p);
+        if (!stKeys.has(k) && !nodes.has(k)) nodes.set(k, { x: p.x, y: p.y });
+      }
+    }
+    return nodes;
+  }
+
+  // Какие углы показывать сейчас. Без выделения линии все углы сразу не рисуем —
+  // на крупном масштабе они выглядят как «оставшиеся» точки снятой линии. Видны:
+  // углы в NODE_HOVER_PX от курсора, выделенный угол и узлы группы.
+  // key — состав набора, по нему mousemove решает, нужна ли перерисовка.
+  function visibleNodes() {
+    const none = { list: [], key: "" };
+    if (tool !== "select" || project.view.zoom * project.grid < 9) return none;
+    if (sel && sel.kind === "line") return none;
+    if (drag && drag.type !== "node") return none;
+    const all = cornerNodes();
+    const out = new Map();
+    if (nodeHover) {
+      const r = NODE_HOVER_PX / project.view.zoom;
+      for (const [k, n] of all) if (Math.hypot(n.x - nodeHover.x, n.y - nodeHover.y) <= r) out.set(k, n);
+    }
+    if (sel && sel.kind === "node") out.set(pkey(sel), { x: sel.x, y: sel.y });
+    if (group) for (const k of group.nodes) if (all.has(k)) out.set(k, all.get(k));
+    const list = [...out.values()];
+    return { list, key: [...out.keys()].sort().join("|") };
+  }
+
   // ключ подсветки, с которым нарисована сцена: выделение меняется без render()
   // (только renderOverlay), и подсветка то не появлялась, то «залипала»
   let hlKey = "";
@@ -1482,6 +1519,7 @@ const NetworkScheme = (function () {
     const stKeys = new Set(project.stations.map((st) => pkey(st)));
     const selLine = sel && sel.kind === "line" ? project.lines.find((l) => l.id === sel.id) : null;
     if (tool === "select" && selLine) {
+      nodeKey = "";
       const disp = C().vertexDisplayPoints(project, selLine);
       selLine.points.forEach((q, i) => {
         if (stKeys.has(pkey(q))) return;
@@ -1492,15 +1530,11 @@ const NetworkScheme = (function () {
           "data-kind": "vertex", "data-id": selLine.id, "data-idx": i, "stroke-width": 1.5 / z,
         }, g);
       });
-    } else if (tool === "select" && z * project.grid >= 9) {
-      const nodes = new Map();
-      for (const l of project.lines) {
-        for (const p of l.points) {
-          const k = pkey(p);
-          if (!stKeys.has(k) && !nodes.has(k)) nodes.set(k, { x: p.x, y: p.y });
-        }
-      }
-      for (const n of nodes.values()) {
+    } else {
+      // общие углы — только рядом с курсором, выделенный и узлы группы
+      const vis = visibleNodes();
+      nodeKey = vis.key;
+      for (const n of vis.list) {
         const active = (sel && sel.kind === "node" && sel.x === n.x && sel.y === n.y) || (group && group.nodes.has(pkey(n)));
         mk("rect", {
           x: n.x - s / 2, y: n.y - s / 2, width: s, height: s, rx: 1.5 / z,
@@ -2076,6 +2110,9 @@ const NetworkScheme = (function () {
       return;
     }
     const w = toWorld(e);
+    // углы по наведению: пока тянем угол — следим за курсором без отдельной
+    // перерисовки (её делает render()); без drag — только если набор углов изменился
+    nodeHover = drag || (el.svg.contains(e.target) && tool === "select") ? w : null;
     if (drag) {
       if (drag.type === "marquee") { marquee.x1 = w.x; marquee.y1 = w.y; renderOverlay(); return; }
       if (drag.type === "shapeCreate") { updateShapeCreate(drag, w, e); return; }
@@ -2138,7 +2175,7 @@ const NetworkScheme = (function () {
     if (tool === "line" || tool === "station") {
       hoverPt = tool === "line" ? drawPoint(w) : { x: snap(w.x), y: snap(w.y) };
       renderOverlay();
-    }
+    } else if (tool === "select" && visibleNodes().key !== nodeKey) renderOverlay();
   }
 
   function onMouseUp() {
@@ -2495,6 +2532,7 @@ const NetworkScheme = (function () {
     tool = name;
     transferFirst = null;
     hoverPt = null;
+    nodeHover = null;
     el.toolBtns.forEach((b) => b.classList.toggle("active", b.dataset.tool === name));
     el.svg.dataset.tool = name;
     el.toolHint.textContent = tt("schemeToolHint_" + name);
@@ -3725,7 +3763,7 @@ const NetworkScheme = (function () {
     window.addEventListener("mouseup", onMouseUp);
     el.svg.addEventListener("wheel", onWheel, { passive: false });
     el.svg.addEventListener("dblclick", onDblClick);
-    el.svg.addEventListener("mouseleave", () => { hoverPt = null; renderOverlay(); });
+    el.svg.addEventListener("mouseleave", () => { hoverPt = null; nodeHover = null; renderOverlay(); });
     document.addEventListener("keydown", onKey);
     document.addEventListener("keyup", onKeyUp);
     el.svg.addEventListener("contextmenu", (e) => e.preventDefault());
