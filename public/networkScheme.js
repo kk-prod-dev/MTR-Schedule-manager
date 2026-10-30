@@ -3428,7 +3428,8 @@ const NetworkScheme = (function () {
     const types = new Set(ui.types || []);
     if (!types.size) { setStatus(tt("schemeNoTypes")); return null; }
     const next = buildFromMtr(data, types, project, { alignTol: ui.alignTol, compress: ui.compress, minGap: ui.minGap });
-    return { next, diff: next.stats.hadMtr ? diffProjects(project, next.project) : null };
+    // base — схема, с которой сравнивали: если она успела смениться (undo, другая схема), применять результат нельзя
+    return { next, diff: next.stats.hadMtr ? diffProjects(project, next.project) : null, base: project };
   }
 
   function applyBuilt(next) {
@@ -3461,7 +3462,9 @@ const NetworkScheme = (function () {
   // nxEditorShell (app.js, NX_ED_MOVES.scheme); здесь только поведение
   // ------------------------------------------------------------
   const nextUi = () => typeof window.isNextUi === "function" && window.isNextUi();
-  const pop = { el: null, btn: null, go: null, cancel: null, built: null, busy: false, project: null };
+  // seq — «поколение» окна (меняется при открытии/закрытии): результат сборки, начатой раньше, игнорируется;
+  // run — номер последнего запуска, только он возвращает кнопке рабочий вид
+  const pop = { el: null, btn: null, go: null, cancel: null, built: null, busy: false, project: null, seq: 0, run: 0 };
   const popOpen = () => !!(pop.el && pop.el.classList.contains("open"));
   const POP_ROW_KEY = {
     "lines+": "nxBuildLinesAdd", "lines−": "nxBuildLinesDel", "lines≈": "nxBuildLinesRen",
@@ -3519,11 +3522,14 @@ const NetworkScheme = (function () {
     pop.el.classList.remove("open");
     if (pop.btn) pop.btn.setAttribute("aria-expanded", "false");
     pop.built = null;
+    pop.seq++;
   }
 
   function openPop() {
     if (!pop.el || !nextUi() || !visible()) return;
     pop.project = project;
+    pop.seq++; pop.run++;
+    pop.busy = false; pop.go.disabled = false;
     showPopPreview(null);
     popMsg("");
     pop.cancel.textContent = tt("schemeAskCancel");
@@ -3537,21 +3543,30 @@ const NetworkScheme = (function () {
 
   async function popGo() {
     if (pop.busy) return;
-    if (pop.built) { const b = pop.built; closePop(); applyBuilt(b.next); return; }
+    const seq = pop.seq, run = ++pop.run;
     pop.busy = true; pop.go.disabled = true;
-    popMsg(tt("schemeGenerating"));
     try {
+      if (pop.built) {
+        const built = pop.built;
+        // схема изменилась после предпросмотра (undo и т.п.) — он больше не соответствует
+        if (built.base !== project) { showPopPreview(null); popMsg(tt("nxBuildStale")); return; }
+        closePop();
+        applyBuilt(built.next);
+        return;
+      }
+      popMsg(tt("schemeGenerating"));
       const built = await buildPreview();
-      if (!popOpen()) return; // окно закрыли, пока строилось, — это отмена
+      if (seq !== pop.seq) return; // окно закрыли (и, возможно, открыли заново), пока строилось — результат устарел
       if (!built) { popMsg(tt("schemeNoTypes")); return; }
       if (built.diff && built.diff.total) { popMsg(""); showPopPreview(built); return; }
       closePop();
       applyBuilt(built.next);
     } catch (e) {
       console.error("NetworkScheme.popGo failed:", e);
-      popMsg(tt("schemeGenerateError") + ": " + e.message);
+      if (seq === pop.seq) popMsg(tt("schemeGenerateError") + ": " + e.message);
+      setStatus(tt("schemeGenerateError") + ": " + e.message);
     } finally {
-      pop.busy = false; pop.go.disabled = false;
+      if (run === pop.run) { pop.busy = false; pop.go.disabled = false; }
     }
   }
 
@@ -3950,6 +3965,8 @@ const NetworkScheme = (function () {
 
   function onKey(e) {
     if (!visible()) return;
+    // фокус в окне «Построить из MTR» (кнопки, сегменты): горячие клавиши холста не трогаем
+    if (popOpen() && pop.el.contains(e.target)) return;
     const tag = (e.target && e.target.tagName) || "";
     if (/INPUT|TEXTAREA|SELECT/.test(tag)) {
       // Esc в поле правой панели: снять фокус и дальше — снять выделение
