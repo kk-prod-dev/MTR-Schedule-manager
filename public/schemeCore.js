@@ -43,6 +43,8 @@ const SchemeCore = (function () {
   const TRANSFER_STYLES = ["bar", "capsule", "dumbbell", "dumbbell2", "curve", "dashed", "none", "london", "moscow", "square", "hub"];
   // стили, где значки станций пересадки рисует сама пересадка
   const OWN_MARKER_TRANSFERS = ["capsule", "hub"];
+  // Конечная: вид маркера конца линии (badge = блок номеров, как раньше)
+  const END_STYLES = ["badge", "drop", "drophollow", "loop", "arrow", "arrowrev", "arrowcircle"];
   const STATION_STYLES = ["auto", "tick", "circle", "pill", "square", "diamond", "stump"];
   const LABEL_POS = ["auto", "n", "ne", "e", "se", "s", "sw", "w", "nw"];
   const LABEL_ANGLES = [0, -45, 45, -90, 90];
@@ -124,6 +126,9 @@ const SchemeCore = (function () {
         labelAuto: style.labelAuto !== false,
         transferScale: clamp(style.transferScale, 0.2, 4, 1),
         transferStyle: oneOf(style.transferStyle, TRANSFER_STYLES, "bar"),
+        endStyle: oneOf(style.endStyle, END_STYLES, "badge"),
+        endSize: clamp(style.endSize, 0.5, 4, 1),
+        endOutline: !!style.endOutline,
       },
       shapes: (Array.isArray(src.shapes) ? src.shapes : []).slice(0, 3000).map(normalizeShape),
       lines: (Array.isArray(src.lines) ? src.lines : []).slice(0, 2000).map((l) => {
@@ -175,6 +180,9 @@ const SchemeCore = (function () {
           labelColor: colorOpt(s.labelColor),
           // вид пересадки именно у этой станции ("" = как задано для всей схемы)
           transferStyle: TRANSFER_STYLES.includes(s.transferStyle) ? s.transferStyle : "",
+          // маркер конца линии именно у этой станции ("" = как на схеме)
+          endStyle: END_STYLES.includes(s.endStyle) ? s.endStyle : "",
+          endSize: s.endSize == null || s.endSize === "" ? null : clamp(s.endSize, 0.5, 4, 1),
         };
         if (s.mtrStationId) st.mtrStationId = str(s.mtrStationId, 80);
         if (s.mtrName != null) st.mtrName = str(s.mtrName);
@@ -211,11 +219,12 @@ const SchemeCore = (function () {
       v: VERSION,
       t: p.title,
       s: [p.style.lineWidth, p.style.labelSize, p.style.bg, p.style.labelColor, p.style.cornerRadius, p.style.laneGap,
-        p.style.stationScale, p.style.stationFill, p.style.stationStroke, p.style.labelAuto ? 1 : 0, p.style.transferScale, p.style.transferStyle],
+        p.style.stationScale, p.style.stationFill, p.style.stationStroke, p.style.labelAuto ? 1 : 0, p.style.transferScale, p.style.transferStyle,
+        p.style.endStyle, p.style.endSize, p.style.endOutline ? 1 : 0],
       l: p.lines.map((l) => [l.id, l.name, l.number, l.color, l.width, l.dash, l.offset, l.points.flatMap((q) => [r(q.x), r(q.y)]), l.lanes || null, l.group || ""]),
       st: p.stations.map((s) => [s.id, s.name, s.sub, r(s.x), r(s.y), s.style, s.label.pos, s.label.angle, s.lineIds,
         s.passLineIds, s.fill, s.stroke, s.strokeW, s.size, s.labelSize, s.labelColor,
-        r(s.label.dx), r(s.label.dy), r(s.badge.dx), r(s.badge.dy), s.badge.hide ? 1 : 0, s.transferStyle || ""]),
+        r(s.label.dx), r(s.label.dy), r(s.badge.dx), r(s.badge.dy), s.badge.hide ? 1 : 0, s.transferStyle || "", s.endStyle || "", s.endSize == null ? null : s.endSize]),
       sh: p.shapes.map((x) => [x.type, x.x, x.y, x.w, x.h, x.fill, x.stroke, x.strokeW, x.opacity, x.dash, x.rx, x.rot, x.layer, x.text, x.fontSize, x.bold ? 1 : 0, x.align, x.icon || "", x.variant || 0, x.plate || "none", x.plateColor || "", x.img || ""]),
       tr: p.transfers.map((t) => (t.style ? [t.stationIds, t.style] : t.stationIds)),
       lg: [p.legend.show ? 1 : 0, r(p.legend.x), r(p.legend.y), p.legend.title],
@@ -232,6 +241,7 @@ const SchemeCore = (function () {
       style: {
         lineWidth: s[0], labelSize: s[1], bg: s[2], labelColor: s[3], cornerRadius: s[4], laneGap: s[5],
         stationScale: s[6], stationFill: s[7], stationStroke: s[8], labelAuto: s[9] !== 0, transferScale: s[10], transferStyle: s[11],
+        endStyle: s[12], endSize: s[13], endOutline: s[14] === 1,
       },
       shapes: arr(c.sh).map((x, i) => {
         x = arr(x);
@@ -252,7 +262,7 @@ const SchemeCore = (function () {
         return {
           id: x[0], name: x[1], sub: x[2], x: x[3], y: x[4], style: x[5], label: { pos: x[6], angle: x[7], dx: x[16], dy: x[17] }, lineIds: x[8],
           passLineIds: x[9], fill: x[10], stroke: x[11], strokeW: x[12], size: x[13], labelSize: x[14], labelColor: x[15],
-          badge: { dx: x[18], dy: x[19], hide: x[20] === 1 }, transferStyle: x[21],
+          badge: { dx: x[18], dy: x[19], hide: x[20] === 1 }, transferStyle: x[21], endStyle: x[22], endSize: x[23],
         };
       }),
       transfers: arr(c.tr).map((x, i) => (Array.isArray(x[0]) ? { id: "tr-" + i, stationIds: x[0], style: x[1] } : { id: "tr-" + i, stationIds: x })),
@@ -1674,7 +1684,7 @@ const SchemeCore = (function () {
    * концы линий смотрели в разные стороны, он ложился поверх пучка и соседних
    * станций. st.badge: ручной сдвиг (перетаскивание) и «не показывать»
    */
-  function layoutEndBadges(p, st, geo, mk, offsetPts) {
+  function layoutEndBadges(p, st, geo, mk, offsetPts, extra) {
     const res = [];
     if (st.badge && st.badge.hide) return res;
     const size = p.style.labelSize * 0.85;
@@ -1700,7 +1710,7 @@ const SchemeCore = (function () {
     const c = geo.c;
     const place = (out) => {
       const r = [];
-      const reach = Math.max(mk.reach(out), geo.maxW) + size * 0.5;
+      const reach = Math.max(mk.reach(out), geo.maxW) + size * 0.5 + (extra || 0) * Math.max(0, out.x * out0.x + out.y * out0.y);
       const add = (x, y, l, w) => r.push({ x, y, line: l, size, stId: st.id, box: { cx: x, cy: y, ca: 1, sa: 0, hw: w / 2, hh: h / 2 } });
       if (Math.abs(out.x) >= Math.abs(out.y)) {
         // ряд вдоль линии наружу
@@ -1761,6 +1771,98 @@ const SchemeCore = (function () {
       x, y: y + size * 0.36, "text-anchor": "middle", "font-size": size, "font-weight": 700, fill: textColorOn(line.color),
     }, bg);
     t.textContent = label;
+  }
+
+  // ------------------------------------------------------------
+  // Маркер конца линии (style.endStyle / station.endStyle): капля, кольцо,
+  // стрелки. Стоит на самом конце НАРИСОВАННОЙ (со смещением полосы) линии,
+  // повёрнут вдоль последнего отрезка; если значок станции короче, линия
+  // дотягивается до его края коротким отрезком. Номера рисует блок номеров.
+  // ------------------------------------------------------------
+  const endStyleOf = (p, st) => st.endStyle || p.style.endStyle;
+  const endSizeOf = (p, st) => (st.endSize == null ? p.style.endSize : st.endSize);
+
+  // Контур в локальных координатах: x — наружу от линии, начало — основание
+  function endShapeGeom(kind, R, sw) {
+    const circ = (cx, r) => `M${cx - r} 0A${r} ${r} 0 1 0 ${cx + r} 0A${r} ${r} 0 1 0 ${cx - r} 0Z`;
+    if (kind === "drop" || kind === "drophollow") {
+      const L = R * 2.2, d = Math.sqrt(L * L - R * R), th = Math.asin(R / L);
+      const tx = d * Math.cos(th), ty = d * Math.sin(th);
+      return { d: `M0 0L${tx} ${-ty}A${R} ${R} 0 1 1 ${tx} ${ty}Z`, length: L + R, hollow: kind === "drophollow" };
+    }
+    if (kind === "loop") return { d: circ(R, Math.max(0.5, R - sw / 2)), length: 2 * R, hollow: true };
+    if (kind === "arrow") { const L = R * 1.6; return { d: `M0 ${-R}L${L} 0L0 ${R}Z`, length: L, hollow: false }; }
+    if (kind === "arrowrev") { const L = R * 1.6; return { d: `M${L} ${-R}L0 0L${L} ${R}Z`, length: L, hollow: false }; }
+    // arrowcircle: кольцо со стрелкой внутри
+    const r = Math.max(0.5, R - sw / 2);
+    return { d: circ(R, r), inner: `M${R - r * 0.45} ${-r * 0.55}L${R + r * 0.6} 0L${R - r * 0.45} ${r * 0.55}Z`, length: 2 * R, hollow: true };
+  }
+
+  function layoutEndShapes(p, st, geo, mk, offsetPts) {
+    const kind = endStyleOf(p, st);
+    if (kind === "badge" || !offsetPts) return [];
+    const k = endSizeOf(p, st);
+    const res = [], seen = new Set();
+    for (const it of geo.ends) {
+      const pts = it.line.points, op = offsetPts.get(it.line.id);
+      if (!op || op.length < 2) continue;
+      const ends = [];
+      if (pts[0].x === st.x && pts[0].y === st.y) ends.push(0);
+      if (pts.length > 1 && pts[pts.length - 1].x === st.x && pts[pts.length - 1].y === st.y) ends.push(1);
+      for (const which of ends) {
+        const q = which ? op[op.length - 1] : op[0];
+        let j = which ? op.length - 2 : 1, nb = op[j];
+        while (j > 0 && j < op.length - 1 && Math.hypot(q.x - nb.x, q.y - nb.y) < 0.01) { j += which ? -1 : 1; nb = op[j]; }
+        const out = unit(sub(q, nb));
+        const key = Math.round(q.x) + "," + Math.round(q.y) + "|" + it.line.color;
+        if (seen.has(key)) continue; // объединённые линии с одной трассой — один маркер
+        seen.add(key);
+        res.push({ line: it.line, q: { x: q.x, y: q.y }, out });
+      }
+    }
+    // соседние полосы одного пучка: маркер не шире шага между концами
+    for (const a of res) {
+      let cap = Infinity;
+      for (const b of res) {
+        if (a === b || a.out.x * b.out.x + a.out.y * b.out.y < 0.9) continue;
+        const dv = sub(b.q, a.q);
+        const across = Math.abs(dv.x * a.out.y - dv.y * a.out.x);
+        if (across > 0.5) cap = Math.min(cap, across);
+      }
+      const w = lineWidthOf(p, a.line);
+      const D = Math.min(w * 2.2 * k, Math.max(w * 1.2, cap));
+      const R = D / 2, sw = Math.max(2, Math.min(R * 0.9, w * 0.55));
+      const g = endShapeGeom(kind, R, sw);
+      // от конца линии до края значка станции (линия дотягивается отрезком)
+      const gap = Math.max(0, mk.reach(a.out) - ((a.q.x - geo.c.x) * a.out.x + (a.q.y - geo.c.y) * a.out.y) - 0.5);
+      a.kind = kind; a.R = R; a.sw = sw; a.geom = g; a.gap = gap; a.w = w;
+      a.base = { x: a.q.x + a.out.x * gap, y: a.q.y + a.out.y * gap };
+      a.ext = gap + g.length;
+      const mid = a.ext / 2;
+      a.box = { cx: a.q.x + a.out.x * mid, cy: a.q.y + a.out.y * mid, ca: a.out.x, sa: a.out.y, hw: a.ext / 2, hh: Math.max(R, w / 2) };
+    }
+    return res;
+  }
+
+  function drawEndShape(g, p, st, e) {
+    const gr = el("g", { class: "sc-endshape", "data-kind": "station", "data-id": st.id }, g);
+    const color = e.line.color;
+    if (e.gap > 0.5) {
+      el("path", { d: `M${e.q.x} ${e.q.y}L${e.base.x} ${e.base.y}`, stroke: color, "stroke-width": e.w, fill: "none" }, gr);
+    }
+    const ang = Math.atan2(e.out.y, e.out.x) * 180 / Math.PI;
+    const sg = el("g", { transform: `translate(${e.base.x} ${e.base.y}) rotate(${ang})` }, gr);
+    const ow = p.style.endOutline ? Math.max(1.2, e.w * 0.22) : 0;
+    const hollow = e.geom.hollow;
+    if (ow) {
+      // подложка-обводка снаружи: контур той же формы, чуть толще
+      el("path", { d: e.geom.d, fill: p.style.stationStroke, stroke: p.style.stationStroke, "stroke-width": (hollow ? e.sw : 0) + ow * 2, "stroke-linejoin": "round" }, sg);
+    }
+    el("path", {
+      d: e.geom.d, fill: hollow ? p.style.bg : color, stroke: hollow ? color : "none",
+      "stroke-width": hollow ? e.sw : 0, "stroke-linejoin": "round",
+    }, sg);
+    if (e.geom.inner) el("path", { d: e.geom.inner, fill: color, stroke: color, "stroke-width": 0.5, "stroke-linejoin": "round" }, sg);
   }
 
   // Пересадка: способ обозначения (style.transferStyle или свой у каждой).
@@ -2067,9 +2169,14 @@ const SchemeCore = (function () {
       const style = resolveStyle(st, geo, seqs, p.style.cornerRadius * 1.3, st.transferStyle || p.style.transferStyle, trModeOf.get(st.id));
       entries.push({ st, geo, style, mk: markerBox(p, st, geo, style) });
     }
-    const badges = new Map();
-    for (const e of entries) if (e.geo.ends.length) badges.set(e.st.id, layoutEndBadges(p, e.st, e.geo, e.mk, offsetPts));
-    const labels = placeLabels(p, entries, offsetPts, [...badges.values()].flat());
+    const badges = new Map(), endShapes = new Map();
+    for (const e of entries) {
+      if (!e.geo.ends.length) continue;
+      const es = layoutEndShapes(p, e.st, e.geo, e.mk, offsetPts);
+      if (es.length) endShapes.set(e.st.id, es);
+      badges.set(e.st.id, layoutEndBadges(p, e.st, e.geo, e.mk, offsetPts, es.reduce((m, x) => Math.max(m, x.ext), 0)));
+    }
+    const labels = placeLabels(p, entries, offsetPts, [...badges.values(), ...endShapes.values()].flat());
     const clipBase = "sc-pass-" + (++renderSeq) + "-";
     entries.forEach(({ st, geo, style, mk }, si) => {
       const lay = labels.get(st.id);
@@ -2096,6 +2203,7 @@ const SchemeCore = (function () {
           if (part.length > 1) drawLinePath(pg, p, line, part);
         }
       }
+      for (const sh of endShapes.get(st.id) || []) drawEndShape(gBadges, p, st, sh);
       for (const b of badges.get(st.id) || []) drawBadge(gBadges, b.x, b.y, b.line, b.size, st.id);
       if (live && live.conflictStations && st.mtrStationId && live.conflictStations.has(st.mtrStationId)) {
         const cg = el("g", { "data-kind": "station", "data-id": st.id, class: "sc-live-conflict" }, gLive);
@@ -2106,7 +2214,7 @@ const SchemeCore = (function () {
     const anchors = new Map(entries.map((e) => [e.st.id, { x: e.mk.box.cx, y: e.mk.box.cy }]));
     for (const tr of p.transfers) drawTransfer(gTransfers, p, tr, stById, anchors, geos);
     drawLegend(gLegend, p);
-    return { geos, offsetPts, labels };
+    return { geos, offsetPts, labels, endShapes };
   }
 
   // Габариты содержимого (для «вписать в экран» и экспорта)
@@ -2171,7 +2279,7 @@ const SchemeCore = (function () {
   }
 
   return {
-    VERSION, NS, STATION_STYLES, TRANSFER_STYLES, LABEL_POS, LABEL_ANGLES, DASHES, SHAPE_DASHES, SHAPE_TYPES, DIRS,
+    VERSION, NS, END_STYLES, STATION_STYLES, TRANSFER_STYLES, LABEL_POS, LABEL_ANGLES, DASHES, SHAPE_DASHES, SHAPE_TYPES, DIRS,
     normalize, emptyProject, toPublished, fromPublished,
     render, bounds, toSvgElement, toSvgString, toPngBlob,
     nearestOnPolyline, offsetPolylineVar, smoothLanes, shareCornerRadii, roundedPath, computePitch, visibleProject, vertexDisplayPoints, el, normalizeShape, shapeBox,
