@@ -2643,6 +2643,8 @@ const NetworkScheme = (function () {
       && [l.points[0], l.points[l.points.length - 1]].some((q) => q.x === st.x && q.y === st.y));
     if (isEnd) {
       rows.push(field("schemeFieldBadgeShow", checkInput(!st.badge.hide, (v) => { st.badge.hide = !v; })));
+      rows.push(field("schemeFieldEndStyle", selectInput(st.endStyle || "", [["", tt("schemeEndStyle_default")], ...C().END_STYLES.map((x) => [x, tt("schemeEndStyle_" + x)])], (v) => { st.endStyle = v; })));
+      rows.push(field("schemeFieldEndSize", optNum(st.endSize, 0.5, 4, 0.1, (v) => { st.endSize = v; }, "auto")));
       if (st.badge.dx || st.badge.dy) rows.push(h("div", { class: "scheme-btn-row" }, [reset("schemeBadgeReset", () => { st.badge.dx = 0; st.badge.dy = 0; })]));
     }
     return rows;
@@ -3095,6 +3097,9 @@ const NetworkScheme = (function () {
       field("schemeFieldStationScale", slider(st.stationScale, 0.3, 3, 0.1, (v) => { st.stationScale = v; })),
       field("schemeFieldTransferStyle", selectInput(st.transferStyle, C().TRANSFER_STYLES.map((x) => [x, tt("schemeTrStyle_" + x)]), (v) => { st.transferStyle = v; })),
       field("schemeFieldTransferScale", slider(st.transferScale, 0.2, 3, 0.1, (v) => { st.transferScale = v; })),
+      field("schemeFieldEndStyle", selectInput(st.endStyle, C().END_STYLES.map((x) => [x, tt("schemeEndStyle_" + x)]), (v) => { st.endStyle = v; })),
+      field("schemeFieldEndSize", slider(st.endSize, 0.5, 3, 0.1, (v) => { st.endSize = v; })),
+      field("schemeFieldEndOutline", checkInput(st.endOutline, (v) => { st.endOutline = v; })),
       field("schemeFieldStationFill", colorInput(st.stationFill, (v) => { st.stationFill = v; })),
       field("schemeFieldStationStroke", colorInput(st.stationStroke, (v) => { st.stationStroke = v; })),
       field("schemeFieldLabelSize", numInput(st.labelSize, 6, 48, (v) => { st.labelSize = Math.max(6, Math.min(48, Number(v) || 12)); })),
