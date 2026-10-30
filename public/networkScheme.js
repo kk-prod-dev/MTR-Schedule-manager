@@ -3678,6 +3678,257 @@ const NetworkScheme = (function () {
 
   function onKeyUp(e) { if (e.code === "Space") spaceDown = false; }
 
+  // ------------------------------------------------------------
+  // Контекстное меню (ПКМ без сдвига) — весь код меню в этом блоке.
+  // Пункты вызывают те же функции, что кнопки панели и горячие клавиши.
+  // Только DOM-API: имена станций и линий приходят с сервера MTR.
+  // ------------------------------------------------------------
+  const CTX_CLICK_PX = 4;
+  let ctxDown = null;        // { x, y, hit, w } — нажатие правой кнопки
+  let ctxStack = [];         // открытые меню: [корневое, подменю, …]
+
+  function ctxClose() {
+    ctxStack.forEach((m) => m.remove());
+    ctxStack = [];
+  }
+
+  // Элемент под курсором становится выделением (как в большинстве редакторов).
+  // На пустом месте выделение остаётся: «вставить стиль» берёт его как цель.
+  function ctxApplySelection(hit) {
+    if (!hit) return;
+    const k = hit.kind;
+    if (k === "station" || k === "label" || k === "badge") {
+      if (group && group.stations.has(hit.id)) sel = { kind: "group" };
+      else { group = null; sel = { kind: "station", id: hit.id }; }
+    } else if (k === "vertex") { group = null; sel = { kind: "line", id: hit.id, vidx: hit.idx }; }
+    else if (k === "node") { group = null; sel = { kind: "node", x: hit.x, y: hit.y }; }
+    else if (k === "line" || k === "shape" || k === "transfer") { group = null; sel = { kind: k, id: hit.id }; }
+    else if (k === "legend") { group = null; sel = { kind: "legend", id: "legend" }; }
+    renderOverlay();
+    renderProps();
+  }
+
+  function ctxItemsFor(hit, w) {
+    const it = (labelKey, run, o) => Object.assign({ label: tt(labelKey), run }, o || {});
+    const SEP = { sep: true };
+    const items = [];
+    const k = hit && (hit.kind === "label" || hit.kind === "badge" ? "station" : hit.kind);
+    const st = k === "station" ? project.stations.find((s) => s.id === hit.id) : null;
+    if (st) {
+      const inGroup = !!(group && group.stations.has(st.id));
+      const many = inGroup ? [...group.stations].map((id) => project.stations.find((s) => s.id === id)).filter(Boolean) : [st];
+      const setAll = (fn) => () => { pushHistory(); many.forEach(fn); changed(); };
+      if (!inGroup) items.push(it("schemeCtxRename", renameSelection, { hint: "F2" }));
+      items.push({
+        label: tt("schemeFieldStationStyle"),
+        sub: C().STATION_STYLES.map((s) => ({ label: tt("schemeStStyle_" + s), checked: st.style === s, run: setAll((o) => { o.style = s; }) })),
+      });
+      const subPos = C().LABEL_POS.map((s) => ({ label: tt("schemeLabelPos_" + s), checked: st.label.pos === s, run: setAll((o) => { o.label.pos = s; }) }));
+      if (st.label.dx || st.label.dy) subPos.push(SEP, it("schemeLabelReset", setAll((o) => { o.label.dx = 0; o.label.dy = 0; })));
+      items.push({ label: tt("schemeFieldLabelPos"), sub: subPos });
+      const isEnd = project.lines.some((l) => st.lineIds.includes(l.id) && l.points.length > 1
+        && [l.points[0], l.points[l.points.length - 1]].some((q) => q.x === st.x && q.y === st.y));
+      const hideBadge = !st.badge.hide;
+      if (isEnd) items.push(it(st.badge.hide ? "schemeCtxBadgeShow" : "schemeCtxBadgeHide", setAll((o) => { o.badge.hide = hideBadge; })));
+      if (inGroup && group.stations.size >= 2) items.push(it("schemeAlignLine", alignGroupInLine));
+      items.push(SEP);
+      items.push(it("schemeCopyStyle", copyStyle));
+      items.push(it("schemePasteStyle", pasteStyle, { disabled: !styleClip || styleClip.kind !== "station" }));
+      if (!inGroup && st.mtrStationId) { items.push(SEP); items.push(it("schemeOpenSchedule", () => openStation(st.mtrStationId))); }
+      items.push(SEP);
+      items.push(it(many.length > 1 ? "schemeDeleteGroup" : "schemeDelete", deleteSelection, { danger: true }));
+      return items;
+    }
+    if (k === "line") {
+      const l = project.lines.find((x) => x.id === hit.id);
+      if (!l) return items;
+      items.push(it("schemeCtxRename", renameSelection, { hint: "F2" }));
+      items.push(it("schemeCtxColor", () => { const inp = el.props && el.props.querySelector('input[type="color"]'); if (inp) inp.click(); }));
+      items.push(it("schemeCtxAddVertex", () => insertVertex(l.id, w)));
+      items.push(SEP);
+      items.push(it(l.hidden ? "schemeCtxShowLine" : "schemeCtxHideLine", () => { pushHistory(); l.hidden = !l.hidden; relayoutLanes(); changed(); }));
+      items.push(it(mergePick.has(l.id) ? "schemeCtxMergeUnmark" : "schemeCtxMergeMark", () => {
+        if (mergePick.has(l.id)) mergePick.delete(l.id); else mergePick.add(l.id);
+        renderProps();
+      }));
+      if (mergePick.size >= 2) items.push({ label: tt("schemeCtxMergeDo", { n: mergePick.size }), run: mergeLines });
+      if (l.group) items.push(it("schemeUnmergeOne", () => unmergeLines(new Set([l.id]))));
+      items.push(it("schemeCtxSelectStations", () => {
+        const ids = new Set(groupOf(l).map((x) => x.id));
+        const g = { stations: new Set(project.stations.filter((s) => s.lineIds.some((id) => ids.has(id))).map((s) => s.id)), nodes: new Set(), shapes: new Set() };
+        if (!groupSize(g)) return;
+        group = g; sel = { kind: "group" };
+        renderOverlay(); renderProps();
+      }));
+      items.push(SEP);
+      items.push(it("schemeCopyStyle", copyStyle));
+      items.push(it("schemePasteStyle", pasteStyle, { disabled: !styleClip || styleClip.kind !== "line" }));
+      if (l.mtrRouteIds && l.mtrRouteIds.length) { items.push(SEP); items.push(it("schemeOpenRoute", () => openRoute(l.mtrRouteIds[0]))); }
+      items.push(SEP);
+      items.push(it("schemeDeleteLine", deleteSelection, { danger: true }));
+      return items;
+    }
+    if (k === "vertex" || k === "node") {
+      items.push(it("schemeDeleteVertex", deleteSelection, { danger: true }));
+      if (k === "vertex") items.push(it("schemeCtxSelectLine", () => { sel = { kind: "line", id: hit.id }; renderOverlay(); renderProps(); }));
+      return items;
+    }
+    if (k === "shape") {
+      const sh = project.shapes.find((x) => x.id === hit.id);
+      if (!sh) return items;
+      if (sh.type === "text") items.push(it("schemeCtxEditText", renameSelection, { hint: "F2" }));
+      items.push(it("schemeDuplicate", () => duplicateShape(sh)));
+      items.push(it("schemeToFront", () => moveShapeOrder(sh, true)));
+      items.push(it("schemeToBack", () => moveShapeOrder(sh, false)));
+      items.push(SEP);
+      items.push(it("schemeCopyStyle", copyStyle));
+      items.push(it("schemePasteStyle", pasteStyle, { disabled: !styleClip || styleClip.kind !== "shape" }));
+      items.push(SEP);
+      items.push(it("schemeDelete", deleteSelection, { danger: true }));
+      return items;
+    }
+    if (k === "legend") {
+      items.push(it("schemeCtxHideLegend", deleteSelection, { danger: true }));
+      return items;
+    }
+    if (k === "transfer") {
+      items.push(it("schemeDelete", deleteSelection, { danger: true }));
+      return items;
+    }
+    // пустое место
+    items.push(it("schemeCtxAddStation", () => addStationAt(w)));
+    items.push(it("schemeCtxAddText", () => {
+      pushHistory();
+      const sh = defaultShape("text", Math.round(w.x), Math.round(w.y));
+      project.shapes.push(sh);
+      clearSelection();
+      sel = { kind: "shape", id: sh.id };
+      changed();
+      askText(tt("schemeAskText"), sh.text, (v) => { sh.text = v; changed(); }, true);
+    }));
+    items.push(SEP);
+    items.push(it("schemePasteStyle", pasteStyle, { disabled: !styleClip }));
+    items.push(SEP);
+    items.push(it("schemeCtxFit", fitView));
+    items.push(it("schemeCtxUndo", undo, { hint: "Ctrl+Z", disabled: !undoStack.length }));
+    items.push(it("schemeCtxRedo", redo, { hint: "Ctrl+Y", disabled: !redoStack.length }));
+    return items;
+  }
+
+  function ctxPlace(menu, x, y) {
+    menu.style.left = "0px"; menu.style.top = "0px";
+    const r = menu.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 4)) + "px";
+    menu.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) + "px";
+  }
+
+  function ctxBuild(items, x, y, depth, anchor) {
+    // закрыть всё глубже указанного уровня
+    while (ctxStack.length > depth) ctxStack.pop().remove();
+    const menu = h("div", { class: "scheme-ctx", role: "menu", "aria-label": tt("schemeCtxMenu") });
+    const rows = [];
+    items.forEach((o) => {
+      if (o.sep) { menu.append(h("div", { class: "scheme-ctx-sep", role: "separator" })); return; }
+      const row = h("div", {
+        class: "scheme-ctx-item" + (o.danger ? " danger" : "") + (o.disabled ? " disabled" : ""),
+        role: "menuitem", tabindex: "-1", "aria-disabled": o.disabled ? "true" : null,
+      });
+      row.append(h("span", { class: "scheme-ctx-check", text: o.checked ? "✓" : "" }), h("span", { class: "scheme-ctx-label", text: o.label }));
+      if (o.hint) row.append(h("span", { class: "scheme-ctx-hint", text: o.hint }));
+      if (o.sub) { row.append(h("span", { class: "scheme-ctx-arrow", text: "›" })); row.setAttribute("aria-haspopup", "true"); }
+      row._item = o;
+      row.addEventListener("mouseenter", () => {
+        if (o.disabled) return;
+        row.focus();
+        if (o.sub) ctxOpenSub(row); else while (ctxStack.length > depth + 1) ctxStack.pop().remove();
+      });
+      row.addEventListener("click", (e) => { e.stopPropagation(); ctxActivate(row); });
+      rows.push(row);
+      menu.append(row);
+    });
+    menu._rows = rows;
+    document.body.appendChild(menu);
+    ctxStack.push(menu);
+    if (anchor) {
+      // подменю: справа от пункта, а если не помещается — слева
+      const ar = anchor.getBoundingClientRect();
+      menu.style.left = "0px"; menu.style.top = "0px";
+      const r = menu.getBoundingClientRect();
+      const left = ar.right + r.width + 4 <= window.innerWidth ? ar.right - 2 : ar.left - r.width + 2;
+      ctxPlace(menu, left, ar.top - 4);
+    } else ctxPlace(menu, x, y);
+    return menu;
+  }
+
+  function ctxOpenSub(row) {
+    const depth = ctxStack.indexOf(row.parentElement) + 1;
+    if (ctxStack[depth] && ctxStack[depth]._owner === row) return ctxStack[depth];
+    const sub = ctxBuild(row._item.sub, 0, 0, depth, row);
+    sub._owner = row;
+    return sub;
+  }
+
+  function ctxActivate(row) {
+    const o = row._item;
+    if (!o || o.disabled) return;
+    if (o.sub) { const s = ctxOpenSub(row); if (s && s._rows[0]) s._rows[0].focus(); return; }
+    ctxClose();
+    if (o.run) o.run();
+  }
+
+  function ctxOpen(hit, w, x, y) {
+    ctxClose();
+    ctxApplySelection(hit);
+    const items = ctxItemsFor(hit, w);
+    if (!items.length) return;
+    const menu = ctxBuild(items, x, y, 0);
+    const first = menu._rows.find((r) => !r._item.disabled);
+    if (first) first.focus();
+  }
+
+  function ctxOnKey(e) {
+    if (!ctxStack.length) return;
+    const menu = ctxStack[ctxStack.length - 1];
+    const rows = menu._rows.filter((r) => !r._item.disabled);
+    const cur = rows.indexOf(document.activeElement);
+    let handled = true;
+    if (e.key === "Escape") { if (ctxStack.length > 1) ctxStack.pop().remove(); else ctxClose(); }
+    else if (!rows.length) handled = false;
+    else if (e.key === "ArrowDown") rows[(cur + 1) % rows.length].focus();
+    else if (e.key === "ArrowUp") rows[(cur - 1 + rows.length) % rows.length].focus();
+    else if (e.key === "Home") rows[0].focus();
+    else if (e.key === "End") rows[rows.length - 1].focus();
+    else if (e.key === "ArrowRight") { if (cur >= 0 && rows[cur]._item.sub) ctxActivate(rows[cur]); }
+    else if (e.key === "ArrowLeft") { if (ctxStack.length > 1) { const o = menu._owner; ctxStack.pop().remove(); if (o) o.focus(); } }
+    else if (e.key === "Enter" || e.key === " ") { if (cur >= 0) ctxActivate(rows[cur]); }
+    else if (e.key === "Tab") ctxClose();
+    else handled = false;
+    if (handled) { e.preventDefault(); e.stopPropagation(); }
+  }
+
+  function ctxMenuInit() {
+    // правая кнопка двигает схему (см. onMouseDown); если не сдвинули — меню
+    el.svg.addEventListener("mousedown", (e) => {
+      if (e.button !== 2) return;
+      ctxDown = { x: e.clientX, y: e.clientY, hit: hitOf(e), w: toWorld(e) };
+    });
+    window.addEventListener("mouseup", (e) => {
+      if (e.button !== 2 || !ctxDown) return;
+      const d = ctxDown;
+      ctxDown = null;
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > CTX_CLICK_PX || drawing) return;
+      ctxOpen(d.hit, d.w, e.clientX, e.clientY);
+    });
+    document.addEventListener("mousedown", (e) => {
+      if (ctxStack.length && !ctxStack.some((m) => m.contains(e.target))) ctxClose();
+    }, true);
+    document.addEventListener("keydown", ctxOnKey, true);
+    el.svg.addEventListener("wheel", ctxClose, { passive: true });
+    window.addEventListener("scroll", ctxClose, true);
+    window.addEventListener("resize", ctxClose);
+    window.addEventListener("blur", ctxClose);
+  }
+
   function init() {
     if (initialized) return;
     const $ = (id) => document.getElementById(id);
@@ -3723,6 +3974,7 @@ const NetworkScheme = (function () {
     document.addEventListener("keydown", onKey);
     document.addEventListener("keyup", onKeyUp);
     el.svg.addEventListener("contextmenu", (e) => e.preventDefault());
+    ctxMenuInit();
     window.addEventListener("resize", () => { if (visible()) applyView(); });
 
     el.toolBtns = Array.from(document.querySelectorAll("#schemeTools [data-tool]"));
