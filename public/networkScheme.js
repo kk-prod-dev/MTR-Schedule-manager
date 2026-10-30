@@ -1478,18 +1478,34 @@ const NetworkScheme = (function () {
     }
     return out;
   }
-  // Номер линии: бейджи рисуются из line.number, поэтому правка меняет его везде
-  // (на других концах линии, в легенде); объединённые линии показывают один номер
-  function setLineNumber(line, v) {
-    line.number = v;
-    if (line.group) groupOf(line).forEach((l) => { l.number = v; });
+  // Бейдж на карте — одна плашка на все линии с тем же номером и цветом (раскладка
+  // сворачивает их по ключу «номер|цвет»), поэтому правка идёт по всем таким линиям
+  // карты и по объединённым с ними. Набор берётся ОДИН раз — в начале правки (фокус
+  // поля / открытие запроса): по ходу набора номер уже другой, а пустой номер
+  // совпал бы со всеми безномерными линиями цвета. Без номера — только линия и её группа
+  function badgeSyncSet(line) {
+    const base = (line.number || "") ? project.lines.filter((l) => (l.number || "") === line.number && l.color === line.color) : [line];
+    const out = new Set();
+    for (const l of base.length ? base : [line]) groupOf(l).forEach((m) => out.add(m));
+    return [...out];
   }
+  function applyBadgeNumber(set, v) { set.forEach((l) => { l.number = v; }); }
   function editBadgeNumber() {
     if (!sel || sel.kind !== "badge") return;
     const lines = badgeLines(sel.id);
     const line = lines.find((l) => l.id === sel.lineId) || lines[0];
     if (!line) return;
-    askText(tt("schemeAskBadgeNumber"), line.number, (v) => { pushHistory(); setLineNumber(line, v); changed(); });
+    const old = line.number || "";
+    const set = badgeSyncSet(line);
+    askText(tt("schemeAskBadgeNumber"), old, (raw) => {
+      // пустой номер убрал бы бейдж (и выделение стало бы невидимым) — оставляем прежний;
+      // тот же номер — не шаг истории
+      const v = String(raw).trim();
+      if (!v || v === old) return;
+      pushHistory();
+      applyBadgeNumber(set, v);
+      changed();
+    });
   }
   // «Удалить» у блока номеров — скрыть; вернуть можно в свойствах станции
   function hideBadgeBlock(stId) {
@@ -3128,10 +3144,23 @@ const NetworkScheme = (function () {
         const col = /^#[0-9a-fA-F]{6}$/.test(line.color) ? line.color : "#888888";
         const lum = (0.299 * parseInt(col.slice(1, 3), 16) + 0.587 * parseInt(col.slice(3, 5), 16) + 0.114 * parseInt(col.slice(5, 7), 16)) / 255;
         Object.assign(chip.style, { background: col, color: lum > 0.6 ? "#111827" : "#ffffff", padding: "2px 8px", borderRadius: "5px", fontWeight: "700", minWidth: "28px", textAlign: "center", flex: "none" });
-        const row = h("label", { class: "scheme-field scheme-badge-row" }, [
-          chip,
-          textInput(line.number, (v) => { setLineNumber(line, v); chip.textContent = v; }),
-        ]);
+        // набор линий — на фокусе (начало серии правок); пустое значение в линии не пишем,
+        // поле при уходе возвращается к последнему номеру: бейдж не исчезает из-под выделения
+        const inp = h("input", { type: "text", value: line.number || "" });
+        let set = null, pushed = false;
+        inp.addEventListener("focus", () => { set = badgeSyncSet(line); pushed = false; });
+        inp.addEventListener("input", () => {
+          const v = inp.value.trim();
+          if (!v) return;
+          if (!set) set = badgeSyncSet(line);
+          if (!pushed) { pushHistory(); pushed = true; }
+          applyBadgeNumber(set, v);
+          chip.textContent = v;
+          render();
+          scheduleSave();
+        });
+        inp.addEventListener("blur", () => { inp.value = line.number || ""; });
+        const row = h("label", { class: "scheme-field scheme-badge-row" }, [chip, inp]);
         Object.assign(row.style, { flexDirection: "row", alignItems: "center", gap: "8px" });
         box.append(row);
       }
