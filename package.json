@@ -6,6 +6,7 @@
   "author": "GeoRail",
   "main": "electron/main.js",
   "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
     "start": "node server.js",
     "electron": "electron .",
     "dist": "electron-builder",

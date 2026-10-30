@@ -3419,30 +3419,175 @@ const NetworkScheme = (function () {
     });
   }
 
+  // Построение без применения: { next, diff }. next = результат buildFromMtr ({project, stats}),
+  // diff — что изменится (null для первого построения, когда сравнивать не с чем).
+  // null вместо результата — не выбран ни один тип маршрутов (статус уже выставлен)
+  async function buildPreview() {
+    const data = await loadSchemeData(true);
+    renderTypes();
+    const types = new Set(ui.types || []);
+    if (!types.size) { setStatus(tt("schemeNoTypes")); return null; }
+    const next = buildFromMtr(data, types, project, { alignTol: ui.alignTol, compress: ui.compress, minGap: ui.minGap });
+    return { next, diff: next.stats.hadMtr ? diffProjects(project, next.project) : null };
+  }
+
+  function applyBuilt(next) {
+    pushHistory();
+    project = next.project;
+    sel = null; group = null;
+    changed();
+    if (!next.stats.hadMtr) fitView();
+    setStatus(tt(next.stats.hadMtr ? "schemeUpdated" : "schemeGenerated", next.stats) + (next.stats.compressSkipped ? " " + tt("schemeCompressSkipped") : ""));
+    if (ui.live) refreshLive();
+  }
+
   async function generate() {
     try {
       setStatus(tt("schemeGenerating"));
-      const data = await loadSchemeData(true);
-      renderTypes();
-      const types = new Set(ui.types || []);
-      if (!types.size) { setStatus(tt("schemeNoTypes")); return; }
-      const res = buildFromMtr(data, types, project, { alignTol: ui.alignTol, compress: ui.compress, minGap: ui.minGap });
+      const built = await buildPreview();
+      if (!built) return;
       // пересборка уже построенной схемы: сначала показываем, что изменится
-      if (res.stats.hadMtr) {
-        const diff = diffProjects(project, res.project);
-        if (diff.total && !(await confirmRebuild(diff))) { setStatus(tt("schemeRebuildCancelled")); return; }
-      }
-      pushHistory();
-      project = res.project;
-      sel = null; group = null;
-      changed();
-      if (!res.stats.hadMtr) fitView();
-      setStatus(tt(res.stats.hadMtr ? "schemeUpdated" : "schemeGenerated", res.stats) + (res.stats.compressSkipped ? " " + tt("schemeCompressSkipped") : ""));
-      if (ui.live) refreshLive();
+      if (built.diff && built.diff.total && !(await confirmRebuild(built.diff))) { setStatus(tt("schemeRebuildCancelled")); return; }
+      applyBuilt(built.next);
     } catch (e) {
       console.error("NetworkScheme.generate failed:", e);
       setStatus(tt("schemeGenerateError") + ": " + e.message);
     }
+  }
+
+  // ------------------------------------------------------------
+  // Новый вид: окно «Построить из MTR» под кнопкой (классика строит сразу, см. generate).
+  // Узлы настроек (#schemeTypesPanel, селекты, «Новая пустая схема») переносит в окно
+  // nxEditorShell (app.js, NX_ED_MOVES.scheme); здесь только поведение
+  // ------------------------------------------------------------
+  const nextUi = () => typeof window.isNextUi === "function" && window.isNextUi();
+  const pop = { el: null, btn: null, go: null, cancel: null, built: null, busy: false, project: null };
+  const popOpen = () => !!(pop.el && pop.el.classList.contains("open"));
+  const POP_ROW_KEY = {
+    "lines+": "nxBuildLinesAdd", "lines−": "nxBuildLinesDel", "lines≈": "nxBuildLinesRen",
+    "stations+": "nxBuildStAdd", "stations−": "nxBuildStDel", "stations≈": "nxBuildStRen",
+    "transfers+": "nxBuildTrAdd", "transfers−": "nxBuildTrDel",
+  };
+
+  function popMsg(text) { const m = document.getElementById("nxBuildMsg"); if (m) m.textContent = text || ""; }
+
+  // Сегменты по <select>: select остаётся источником значения (его читают обработчики и
+  // сохранение), сегмент пишет в него и шлёт change
+  function renderPopSegs() {
+    ["schemeAlignTol", "schemeCompress", "schemeMinGap"].forEach((id) => {
+      const sel = document.getElementById(id);
+      if (!sel) return;
+      let seg = sel.nextElementSibling;
+      if (!seg || !seg.classList.contains("nx-seg")) {
+        seg = h("div", { class: "nx-seg next-only", role: "group" });
+        sel.after(seg);
+      }
+      seg.replaceChildren(...Array.from(sel.options).map((o) => h("button", {
+        type: "button", class: o.value === sel.value ? "on" : "", text: o.textContent.trim(),
+        onclick: () => { sel.value = o.value; sel.dispatchEvent(new Event("change", { bubbles: true })); renderPopSegs(); },
+      })));
+    });
+  }
+
+  function placePop() {
+    if (!pop.el || !pop.btn) return;
+    const r = pop.btn.getBoundingClientRect(), w = pop.el.offsetWidth || 384;
+    pop.el.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + "px";
+    pop.el.style.top = Math.round(r.bottom + 8) + "px";
+  }
+
+  // Список изменений — в окне, на месте askBox: «+N … : имена», только DOM-API
+  function showPopPreview(built) {
+    pop.built = built;
+    const box = document.getElementById("nxBuildDiff");
+    const rows = document.getElementById("nxBuildDiffRows");
+    if (box) box.classList.toggle("show", !!built);
+    if (pop.go) pop.go.textContent = tt(built ? "schemeRebuildApply" : "nxBuildGo");
+    if (!built || !rows) return;
+    const list = window.EditorUi ? window.EditorUi.summarizeDiff(built.diff) : [];
+    rows.replaceChildren(...list.map((r) => {
+      const names = r.sample.length ? ": " + r.sample.join(" · ") + (r.n > r.sample.length ? "…" : "") : "";
+      return h("div", { class: "nxbp-row" }, [
+        h("span", { class: "nxbp-n " + (r.sign === "+" ? "add" : r.sign === "−" ? "del" : "ren"), text: r.sign + r.n }),
+        h("span", { class: "nxbp-t", text: tt(POP_ROW_KEY[r.kind + r.sign]) + names }),
+      ]);
+    }));
+  }
+
+  function closePop() {
+    if (!pop.el) return;
+    pop.el.classList.remove("open");
+    if (pop.btn) pop.btn.setAttribute("aria-expanded", "false");
+    pop.built = null;
+  }
+
+  function openPop() {
+    if (!pop.el || !nextUi() || !visible()) return;
+    pop.project = project;
+    showPopPreview(null);
+    popMsg("");
+    pop.cancel.textContent = tt("schemeAskCancel");
+    pop.el.classList.add("open");
+    pop.btn.setAttribute("aria-expanded", "true");
+    renderPopSegs();
+    placePop();
+    if (!schemeData) loadSchemeData().then(renderTypes).catch((e) => popMsg(e.message));
+    pop.go.focus();
+  }
+
+  async function popGo() {
+    if (pop.busy) return;
+    if (pop.built) { const b = pop.built; closePop(); applyBuilt(b.next); return; }
+    pop.busy = true; pop.go.disabled = true;
+    popMsg(tt("schemeGenerating"));
+    try {
+      const built = await buildPreview();
+      if (!popOpen()) return; // окно закрыли, пока строилось, — это отмена
+      if (!built) { popMsg(tt("schemeNoTypes")); return; }
+      if (built.diff && built.diff.total) { popMsg(""); showPopPreview(built); return; }
+      closePop();
+      applyBuilt(built.next);
+    } catch (e) {
+      console.error("NetworkScheme.popGo failed:", e);
+      popMsg(tt("schemeGenerateError") + ": " + e.message);
+    } finally {
+      pop.busy = false; pop.go.disabled = false;
+    }
+  }
+
+  function initBuildPop() {
+    pop.el = document.getElementById("nxSchemeBuildPop");
+    pop.btn = document.getElementById("schemeGenerateBtn");
+    pop.go = document.getElementById("nxBuildGo");
+    pop.cancel = document.getElementById("nxBuildCancel");
+    if (!pop.btn) return;
+    if (!pop.el || !pop.go || !pop.cancel) { pop.btn.addEventListener("click", generate); return; }
+    pop.btn.setAttribute("aria-haspopup", "dialog");
+    pop.btn.setAttribute("aria-expanded", "false");
+    pop.btn.addEventListener("click", () => {
+      if (!nextUi()) { generate(); return; }
+      if (popOpen()) closePop(); else openPop();
+    });
+    pop.go.addEventListener("click", popGo);
+    pop.cancel.addEventListener("click", () => { if (pop.built) setStatus(tt("schemeRebuildCancelled")); closePop(); });
+    document.getElementById("nxBuildClose").addEventListener("click", closePop);
+    // другие настройки или типы — прежний предпросмотр больше не соответствует
+    pop.el.addEventListener("change", () => { if (pop.built) showPopPreview(null); });
+    // «Новая пустая схема» (перенесена в окно): сам сброс — обработчик кнопки в init (он зарегистрирован позже, поэтому проверка отложена); окно закрываем, если схема сменилась
+    document.getElementById("schemeResetBtn").addEventListener("click", () => setTimeout(() => { if (popOpen() && project !== pop.project) closePop(); }, 0));
+    // Esc сначала закрывает окно и не доходит до onKey (иначе снялось бы выделение на схеме)
+    window.addEventListener("keydown", (e) => {
+      if (!popOpen()) return;
+      if (!nextUi() || !visible()) { closePop(); return; }
+      if (e.key === "Escape" || e.code === "Escape") { e.preventDefault(); e.stopPropagation(); closePop(); }
+    }, true);
+    // клик вне окна закрывает его (по самой кнопке переключает её обработчик click)
+    document.addEventListener("mousedown", (e) => {
+      if (!popOpen()) return;
+      if (!nextUi() || !visible()) { closePop(); return; }
+      if (!pop.el.contains(e.target) && !pop.btn.contains(e.target)) closePop();
+    }, true);
+    window.addEventListener("resize", () => { if (popOpen()) placePop(); });
   }
 
   function resetScheme() {
@@ -3897,7 +4042,7 @@ const NetworkScheme = (function () {
     document.addEventListener("click", (e) => {
       if (!el.typesPanel.contains(e.target) && !el.typesBtn.contains(e.target)) el.typesPanel.classList.remove("open");
     });
-    $("schemeGenerateBtn").addEventListener("click", generate);
+    initBuildPop();
     $("schemeFitBtn").addEventListener("click", fitView);
     $("schemeZoomIn").addEventListener("click", () => zoomBy(1.25));
     $("schemeZoomOut").addEventListener("click", () => zoomBy(0.8));
@@ -3937,6 +4082,7 @@ const NetworkScheme = (function () {
   function onLanguageChange() {
     if (!initialized) return;
     if (schemeData) renderTypes();
+    if (popOpen()) { renderPopSegs(); showPopPreview(pop.built); pop.cancel.textContent = tt("schemeAskCancel"); }
     el.toolHint.textContent = tt("schemeToolHint_" + tool);
     renderProps();
   }

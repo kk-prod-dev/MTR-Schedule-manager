@@ -523,6 +523,18 @@ const I18N = {
     schemeGenerateBtn: "Построить из MTR",
     schemeFitBtn: "Вписать в экран",
     schemeResetBtn: "Новая пустая схема",
+    nxBuildGo: "Построить",
+    nxBuildWhat: "Что изменится",
+    nxBuildKeep: "Ваши правки положения и стиля сохранятся",
+    nxBuildClose: "Закрыть",
+    nxBuildLinesAdd: "новые линии",
+    nxBuildLinesDel: "линии уберутся",
+    nxBuildLinesRen: "линии переименованы в MTR",
+    nxBuildStAdd: "новые станции",
+    nxBuildStDel: "станции уберутся",
+    nxBuildStRen: "станции переименованы в MTR",
+    nxBuildTrAdd: "новые пересадки",
+    nxBuildTrDel: "пересадки уберутся",
     schemeLiveLabel: "Живые данные",
     schemeLiveTitle: "Конфликты на станциях и опоздания линий прямо на схеме",
     schemeExportPng: "Экспорт PNG",
@@ -1301,6 +1313,18 @@ const I18N = {
     schemeGenerateBtn: "Build from MTR",
     schemeFitBtn: "Fit to screen",
     schemeResetBtn: "New empty map",
+    nxBuildGo: "Build",
+    nxBuildWhat: "What will change",
+    nxBuildKeep: "Your position and style edits are kept",
+    nxBuildClose: "Close",
+    nxBuildLinesAdd: "new lines",
+    nxBuildLinesDel: "lines removed",
+    nxBuildLinesRen: "lines renamed in MTR",
+    nxBuildStAdd: "new stations",
+    nxBuildStDel: "stations removed",
+    nxBuildStRen: "stations renamed in MTR",
+    nxBuildTrAdd: "new transfers",
+    nxBuildTrDel: "transfers removed",
     schemeLiveLabel: "Live data",
     schemeLiveTitle: "Station conflicts and line delays right on the map",
     schemeExportPng: "Export PNG",
@@ -2873,7 +2897,10 @@ function nxFoldHints() {
 const NX_ED_MOVES = {
   // режим -> [[селектор узла, id контейнера-цели], ...]; следующие задачи дописывают сюда свои панели
   boards: [["#boardModeTimetable .board-canvas-outer", "nxEdCanvas"]],
-  scheme: [["#boardModeScheme .scheme-layout", "nxEdCanvas"], ["#schemeProps", "nxEdInspector"]]
+  scheme: [["#boardModeScheme .scheme-layout", "nxEdCanvas"], ["#schemeProps", "nxEdInspector"],
+    // окно «Построить из MTR»: чипы типов, сегменты Выравнивание / Сжатие / Мин. расстояние, «Новая пустая схема»
+    ["#schemeTypesPanel", "nxSbTypes"], ["label:has(#schemeAlignTol)", "nxSbOpts"], ["label:has(#schemeCompress)", "nxSbOpts"],
+    ["label:has(#schemeMinGap)", "nxSbOpts"], ["#schemeResetBtn", "nxSbReset"]]
 };
 let _nxEdMode = null;
 const _nxEdMoved = [];

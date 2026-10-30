@@ -614,6 +614,32 @@
           </div>
         </div>
         <p class="hint small" id="schemeStatus"></p>
+        <!-- Новый вид: окно «Построить из MTR» (поведение — networkScheme.js initBuildPop; настройки переносит nxEditorShell) -->
+        <div class="next-only nx-build-pop" id="nxSchemeBuildPop" role="dialog" aria-labelledby="nxBuildTitle">
+          <div class="nxbp-head">
+            <h3 id="nxBuildTitle" data-i18n="schemeGenerateBtn">Построить из MTR</h3>
+            <button type="button" class="nxbp-x" id="nxBuildClose" data-i18n-title="nxBuildClose" title="Закрыть" aria-label="Закрыть"><svg width="13" height="13" viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="currentColor" stroke-width="1.4"/></svg></button>
+          </div>
+          <div class="nxbp-body">
+            <div class="nxbp-field">
+              <span class="nxbp-lbl" data-i18n="schemeTypesBtn">Типы маршрутов</span>
+              <div class="nxbp-types" id="nxSbTypes"></div>
+            </div>
+            <div class="nxbp-opts" id="nxSbOpts"></div>
+            <div class="nxbp-diff" id="nxBuildDiff">
+              <div class="nxbp-diff-title" data-i18n="nxBuildWhat">Что изменится</div>
+              <div id="nxBuildDiffRows"></div>
+              <div class="nxbp-keep" data-i18n="nxBuildKeep">Ваши правки положения и стиля сохранятся</div>
+            </div>
+            <p class="nxbp-msg" id="nxBuildMsg" role="status"></p>
+          </div>
+          <div class="nxbp-foot">
+            <div id="nxSbReset"></div>
+            <span class="nx-fill"></span>
+            <button type="button" id="nxBuildCancel" class="secondary-btn">Отмена</button>
+            <button type="button" id="nxBuildGo" class="nxbp-go">Построить</button>
+          </div>
+        </div>
         <div class="scheme-layout">
           <div class="scheme-tools" id="schemeTools">
             <button type="button" class="icon-btn" data-tool="select" data-i18n-title="schemeToolSelect" data-hotkey="V" title="Выбор"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 2l9 6-4 1 2 5-2 1-2-5-3 3z" fill="currentColor"/></svg></button>
@@ -865,6 +891,7 @@
   <script src="vendor/lz-string.min.js"></script>
   <script src="routeMarkers.js"></script>
   <script src="app.js"></script>
+  <script src="editorUi.js"></script>
   <script src="boardEditor.js"></script>
   <script src="mapIcons.js"></script>
   <script src="schemeCore.js"></script>
