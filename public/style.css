@@ -1491,3 +1491,23 @@ td.tt-has-conflict { background: rgba(245,158,11,0.1) !important; white-space: n
   box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.45), 0 3px 10px rgba(99, 102, 241, 0.35);
 }
 .scheme-icon-btn.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); outline: none; }
+
+/* Контекстное меню редактора схемы сети (ПКМ без сдвига) */
+.scheme-ctx {
+  position: fixed; z-index: 10001; min-width: 200px; max-width: 320px;
+  background: var(--panel2, var(--panel)); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 4px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.45); font-size: 13px; user-select: none;
+}
+.scheme-ctx-item {
+  display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 6px;
+  cursor: pointer; white-space: nowrap; outline: none;
+}
+.scheme-ctx-item:hover, .scheme-ctx-item:focus { background: var(--accent); color: #fff; }
+.scheme-ctx-item.danger { color: var(--red); }
+.scheme-ctx-item.danger:hover, .scheme-ctx-item.danger:focus { background: var(--red); color: #fff; }
+.scheme-ctx-item.disabled { opacity: .45; cursor: default; pointer-events: none; }
+.scheme-ctx-check { width: 14px; flex: none; text-align: center; }
+.scheme-ctx-label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.scheme-ctx-hint, .scheme-ctx-arrow { margin-left: 18px; opacity: .65; font-size: 12px; }
+.scheme-ctx-sep { height: 1px; background: var(--border); margin: 4px 2px; }
