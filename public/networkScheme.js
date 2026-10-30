@@ -1867,10 +1867,22 @@ const NetworkScheme = (function () {
     }
     const q = rotPt(w, c0, -d.rot);
     let x1 = b0.x, y1 = b0.y, x2 = b0.x + b0.w, y2 = b0.y + b0.h;
-    if (d.h.includes("w")) x1 = Math.min(q.x, x2 - 4);
-    if (d.h.includes("e")) x2 = Math.max(q.x, x1 + 4);
-    if (d.h.includes("n")) y1 = Math.min(q.y, y2 - 4);
-    if (d.h.includes("s")) y2 = Math.max(q.y, y1 + 4);
+    if (e && e.shiftKey && d.h.length === 2 && b0.w > 0 && b0.h > 0) {
+      // Shift + угловая ручка: пропорции box0 сохраняются, противоположный
+      // угол неподвижен; ведущая ось — та, где курсор ушёл дальше (в долях)
+      const sx = d.h.includes("w") ? -1 : 1, sy = d.h.includes("n") ? -1 : 1;
+      const ax = sx < 0 ? x2 : x1, ay = sy < 0 ? y2 : y1;
+      const kMin = 4 / Math.min(b0.w, b0.h);
+      const k = Math.max(kMin, (q.x - ax) * sx / b0.w, (q.y - ay) * sy / b0.h);
+      const nw = Math.max(4, Math.round(b0.w * k)), nh = Math.max(4, Math.round(b0.h * k));
+      if (sx < 0) x1 = ax - nw; else x2 = ax + nw;
+      if (sy < 0) y1 = ay - nh; else y2 = ay + nh;
+    } else {
+      if (d.h.includes("w")) x1 = Math.min(q.x, x2 - 4);
+      if (d.h.includes("e")) x2 = Math.max(q.x, x1 + 4);
+      if (d.h.includes("n")) y1 = Math.min(q.y, y2 - 4);
+      if (d.h.includes("s")) y2 = Math.max(q.y, y1 + 4);
+    }
     const nc = rotPt({ x: (x1 + x2) / 2, y: (y1 + y2) / 2 }, c0, d.rot);
     sh.w = Math.round(x2 - x1);
     sh.h = Math.round(y2 - y1);
