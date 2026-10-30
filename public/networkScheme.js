@@ -2225,7 +2225,7 @@ const NetworkScheme = (function () {
   const STYLE_KEYS = {
     station: ["style", "fill", "stroke", "strokeW", "size", "labelSize", "labelColor"],
     line: ["color", "width", "dash", "offset"],
-    shape: ["fill", "stroke", "strokeW", "opacity", "dash", "rx", "fontSize", "bold", "align"],
+    shape: ["fill", "stroke", "strokeW", "opacity", "dash", "rx", "fontSize", "bold", "align", "italic", "font", "lineH", "letterSp"],
   };
   function selectedObject() {
     if (!sel) return null;
@@ -2849,8 +2849,14 @@ const NetworkScheme = (function () {
       ta.value = sh.text;
       rows.push(field("schemeFieldText", ta));
       rows.push(field("schemeFieldFontSize", numInput(sh.fontSize, 6, 200, (v) => { sh.fontSize = Math.max(6, Math.min(200, Number(v) || 16)); })));
+      rows.push(field("schemeFieldFont", selectInput(sh.font || "", Object.keys(C().TEXT_FONTS).map((k) => [k, tt("schemeFont_" + (k || "default"))]), (v) => { sh.font = v; })));
+      rows.push(field("schemeFieldLineH", numInput(sh.lineH, 0.8, 4, (v) => { sh.lineH = Math.max(0.8, Math.min(4, Number(v) || 1.2)); }, "1.2")));
+      rows.push(field("schemeFieldLetterSp", numInput(sh.letterSp, -5, 60, (v) => { sh.letterSp = Math.max(-5, Math.min(60, Number(v) || 0)); })));
       rows.push(field("schemeFieldColor", noneColor(sh.fill, (v) => { sh.fill = v; })));
+      rows.push(field("schemeFieldOutline", noneColor(sh.stroke, (v) => { sh.stroke = v; })));
+      rows.push(field("schemeFieldOutlineW", numInput(sh.strokeW, 0, 60, (v) => { sh.strokeW = Math.max(0, Math.min(60, Number(v) || 0)); })));
       rows.push(field("schemeFieldBold", checkInput(sh.bold, (v) => { sh.bold = v; })));
+      rows.push(field("schemeFieldItalic", checkInput(sh.italic, (v) => { sh.italic = v; })));
       rows.push(field("schemeFieldAlign", selectInput(sh.align, [["start", tt("schemeAlign_start")], ["middle", tt("schemeAlign_middle")], ["end", tt("schemeAlign_end")]], (v) => { sh.align = v; })));
     } else {
       if (sh.type !== "line") rows.push(field("schemeFieldFill", noneColor(sh.fill, (v) => { sh.fill = v; })));
