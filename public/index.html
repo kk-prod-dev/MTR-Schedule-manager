@@ -339,6 +339,17 @@
         <button id="boardModeTimetableBtn" class="board-mode-btn active" type="button" data-i18n="boardModeTimetable">Табло</button>
         <button id="boardModeSchemeBtn" class="board-mode-btn" type="button" data-i18n="boardModeScheme">Схема сети</button>
       </div>
+      <!-- новый вид (ui-next): общий каркас обоих редакторов. Сюда nxMove переносит
+           панели управления; в классике этих узлов нет (.next-only) -->
+      <div class="next-only nx-ed-bar" id="nxEdBar">
+        <div class="nx-ed-doc" id="nxEdDoc"></div>
+        <div class="nx-ed-actions" id="nxEdActions"></div>
+      </div>
+      <div class="next-only nx-ed-row" id="nxEdRow">
+        <aside class="nx-ed-left" id="nxEdLeft"></aside>
+        <div class="nx-ed-canvas" id="nxEdCanvas"></div>
+        <aside class="nx-ed-insp" id="nxEdInspector"></aside>
+      </div>
       <div id="boardModeTimetable">
       <p class="hint" data-i18n="boardHint">Редактор-холст для оформления бумажного расписания станции: свободно расставляйте текст, фигуры и картинки, а расписание вставляйте кнопкой ниже — редактировать вручную можно всё.</p>
 

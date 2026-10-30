@@ -2857,6 +2857,37 @@ function nxFoldHints() {
     p.parentNode.insertBefore(b, p);
   });
 }
+// Каркас редакторов (вкладка «Редактор»): меню сворачивается до значков, сверху строка документа,
+// ниже ряд [левая панель табло] | холст | инспектор. Контейнеры #nxEd* — цели nxMove для панелей
+// обоих редакторов; сами узлы возвращает nxRestoreAll (в начале syncNextLayout)
+let _nxEdFiring = false;
+function nxEditorShell(mode) {
+  const body = document.body;
+  if (mode) body.dataset.nxEditor = mode; else delete body.dataset.nxEditor;
+  // свёрнутое меню: подписи скрыты визуально, но остаются в DOM; подсказка — в title
+  document.querySelectorAll("nav.tabs .tab-btn").forEach((b) => {
+    if (mode) {
+      const label = (b.querySelector(".tab-label") || b).textContent.trim();
+      if (label) { b.title = label; b.dataset.nxTitled = "1"; }
+    } else if (b.dataset.nxTitled) {
+      b.removeAttribute("title");
+      delete b.dataset.nxTitled;
+    }
+  });
+  if (!mode) return;
+  if (mode === "boards") {
+    nxMove(document.querySelector("#boardModeTimetable .board-canvas-outer"), document.getElementById("nxEdCanvas"));
+  } else {
+    nxMove(document.querySelector("#boardModeScheme .scheme-layout"), document.getElementById("nxEdCanvas"));
+    nxMove(document.getElementById("schemeProps"), document.getElementById("nxEdInspector"));
+  }
+  // холст поменял размер: редакторы подстраивают вид под resize (событие не должно снова
+  // запускать syncNextLayout — иначе оно будет вызывать само себя)
+  requestAnimationFrame(() => {
+    _nxEdFiring = true;
+    try { window.dispatchEvent(new Event("resize")); } finally { _nxEdFiring = false; }
+  });
+}
 function syncNextLayout() {
   nxRestoreAll();
   const panel = document.querySelector(".tab-panel.active");
@@ -2864,6 +2895,7 @@ function syncNextLayout() {
   const schemeMode = tab === "board" && document.getElementById("boardModeScheme")?.style.display !== "none";
   document.body.dataset.nxTab = tab === "board" ? (schemeMode ? "scheme" : "boards") : tab;
   const next = isNextUi();
+  nxEditorShell(next && tab === "board" ? (schemeMode ? "scheme" : "boards") : null);
   // «Генераторы табло» и «Схема сети» — два пункта меню одной вкладки «Редактор»
   const boardBtn = document.querySelector('.tab-btn[data-tab="board"]:not([data-board-mode])');
   const schemeBtn = document.getElementById("nextNavScheme");
@@ -2884,7 +2916,7 @@ function syncNextLayout() {
   const top = document.querySelector(".topbar");
   if (top) document.documentElement.style.setProperty("--nx-top", Math.round(top.getBoundingClientRect().bottom + 8) + "px");
 }
-window.addEventListener("resize", () => { if (isNextUi()) syncNextLayout(); });
+window.addEventListener("resize", () => { if (isNextUi() && !_nxEdFiring) syncNextLayout(); });
 
 // Подписи окон времени («3 ч», «Сутки») — по языку
 function nextLocalizeSegments() {

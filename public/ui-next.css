@@ -1466,6 +1466,99 @@ html.ui-next .board-zoom-controls { background: var(--panel); border-radius: 18p
 html.ui-next .board-zoom-label { color: var(--text); }
 
 /* ============================================================
+   Редакторы v2: общий каркас вкладки «Редактор» (схема сети и табло).
+   body[data-nx-editor] = "scheme" | "boards" ставит nxEditorShell (app.js).
+   Меню — полоса 56px только со значками, шапки страницы нет, сверху строка
+   документа 52px, ниже ряд: [левая панель табло 248] | холст | инспектор 300.
+   Контейнеры #nxEd* наполняют задачи редакторов через nxMove.
+   ============================================================ */
+@media (min-width: 901px) {
+  html.ui-next body[data-nx-editor] { grid-template-columns: 56px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  html.ui-next body[data-nx-editor] .topbar { display: none; }
+  html.ui-next body[data-nx-editor] nav.tabs { grid-row: 1; align-items: center; gap: 4px; padding: 12px 0 10px; overflow: hidden auto; }
+  html.ui-next body[data-nx-editor] main { grid-row: 1; }
+  html.ui-next body[data-nx-editor] .next-brand { justify-content: center; gap: 0; padding: 0 0 8px; margin: 0 0 4px; border-bottom: 0; }
+  html.ui-next body[data-nx-editor] .next-brand b,
+  html.ui-next body[data-nx-editor] .next-nav-group,
+  html.ui-next body[data-nx-editor] .next-favs { display: none !important; }
+  /* пункт — квадрат 40 со значком; подпись скрыта визуально (font-size 0), в DOM остаётся, текст ещё и в title */
+  html.ui-next body[data-nx-editor] nav.tabs .tab-btn,
+  html.ui-next body[data-nx-editor] nav.tabs .tab-btn:is([data-tab="schedule"], [data-tab="graph"]) {
+    width: 40px; height: 40px; padding: 0; gap: 0;
+    justify-content: center;
+    border-radius: 10px;
+    font-size: 0;
+  }
+  /* «Табло станции» и «График» в обычном меню — подпункты без значков; здесь у каждого свой значок */
+  html.ui-next body[data-nx-editor] .tab-btn:is([data-tab="schedule"], [data-tab="graph"])::before { display: block; }
+  html.ui-next body[data-nx-editor] .tab-btn[data-tab="schedule"] { --nx-ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M9 3h6 M12 21a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z M12 10v3.5l2.5 1.5'/></svg>"); }
+  html.ui-next body[data-nx-editor] .tab-btn[data-tab="graph"] { --nx-ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M3 3v18h18 M7 15l4-5 3 3 6-8'/></svg>"); }
+  html.ui-next body[data-nx-editor] .tab-btn:is([data-tab="schedule"], [data-tab="graph"]).active { background: var(--nx-active); color: var(--text); }
+  /* полоска активного пункта — на левом краю панели меню (кнопка отступает от него на 7px) */
+  html.ui-next body[data-nx-editor] .tab-btn.active::after,
+  html.ui-next body[data-nx-editor] .tab-btn:is([data-tab="schedule"], [data-tab="graph"]).active::after { display: block; left: -7px; top: 10px; bottom: 10px; width: 3px; background: var(--accent); }
+  html.ui-next body[data-nx-editor] .tab-btn[data-tab="instructions"] { margin-top: auto; }
+  html.ui-next body[data-nx-editor] nav.tabs:has(.status-badge) .tab-btn[data-tab="instructions"] { margin-top: 0; }
+  /* счётчик проблем — точка на значке */
+  html.ui-next body[data-nx-editor] .tab-btn .nx-cnt { position: absolute; top: 5px; right: 4px; margin: 0; padding: 0 4px; font-size: 9.5px; line-height: 14px; }
+  /* статус MTR в меню (браузер): остаётся только точка */
+  html.ui-next body[data-nx-editor] nav.tabs .status-badge { width: 40px; margin: auto 0 6px; padding: 0; gap: 0; justify-content: center; font-size: 0; }
+}
+
+html.ui-next body[data-nx-editor] #tab-board.active { gap: 8px; }
+html.ui-next body[data-nx-editor] #boardModeTimetable,
+html.ui-next body[data-nx-editor] #boardModeScheme:not([style*="none"]) { display: block; flex: none; order: 1; }
+
+/* строка документа: слева название и сводка, справа действия */
+html.ui-next body[data-nx-editor] #nxEdBar {
+  display: flex !important;
+  order: 0;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 10px 0 8px;
+  box-sizing: border-box;
+  border: var(--nx-frame);
+  border-radius: var(--nx-radius);
+  background: var(--panel);
+}
+html.ui-next .nx-ed-doc { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+html.ui-next .nx-ed-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+
+/* ряд: [левая панель] | холст | инспектор */
+html.ui-next body[data-nx-editor] #nxEdRow {
+  display: flex !important;
+  order: 2;
+  flex: 1 1 0;
+  min-height: 520px;
+  min-width: 0;
+  gap: 8px;
+}
+html.ui-next .nx-ed-left,
+html.ui-next .nx-ed-insp {
+  flex: none;
+  min-height: 0;
+  box-sizing: border-box;
+  border: var(--nx-frame);
+  border-radius: var(--nx-radius);
+  background: var(--panel);
+  overflow: hidden auto;
+}
+html.ui-next .nx-ed-left { display: none; width: 248px; flex-direction: column; }
+html.ui-next body[data-nx-editor="boards"] .nx-ed-left { display: flex; }
+html.ui-next .nx-ed-insp { display: flex; flex-direction: column; width: 300px; }
+html.ui-next .nx-ed-canvas { position: relative; flex: 1 1 0; min-width: 480px; min-height: 0; display: flex; flex-direction: column; }
+
+/* схема: .scheme-layout — display: contents, панель инструментов плавает над .scheme-canvas */
+html.ui-next body[data-nx-editor] .nx-ed-canvas .scheme-canvas { flex: 1; grid-column: auto; grid-row: auto; min-height: 0; border: var(--nx-frame); border-radius: var(--nx-radius); }
+/* свойства схемы заполняют инспектор: рамку и фон держит сам инспектор */
+html.ui-next .nx-ed-insp > .scheme-props { flex: 1; width: auto; min-height: 0; border: 0; border-radius: 0; background: transparent; }
+/* табло: холст занимает всю высоту ряда */
+html.ui-next body[data-nx-editor] .nx-ed-canvas > .board-canvas-outer { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+html.ui-next body[data-nx-editor] .nx-ed-canvas .board-canvas-wrap { flex: 1; min-height: 0; max-height: none; border-radius: var(--nx-radius); }
+
+/* ============================================================
    4.7 Настройки: карточки в колонках (masonry), без своего меню —
    разделы и так видны целиком, а боковое меню приложения уже есть
    ============================================================ */
