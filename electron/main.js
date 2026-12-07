@@ -55,12 +55,7 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
-  });
+  app.on("second-instance", focusMainWindow);
   app.whenReady().then(onReady).catch(fatal);
 }
 
@@ -125,7 +120,6 @@ function createWindow() {
   // клавиатура — приложению, а не полосе заголовка
   mainWindow.on("focus", () => { if (appView) appView.webContents.focus(); });
 
-  mainWindow.once("ready-to-show", () => mainWindow.show());
   appView.webContents.on("before-input-event", (event, input) => {
     if (input.key === "F12") appView.webContents.openDevTools();
   });
@@ -159,6 +153,10 @@ function createWindow() {
     mainWindow = null;
     appView = null;
   });
+
+  // Заголовок и заставка загружаются в разных webContents. Окно должно
+  // появиться даже при задержке первой отрисовки страницы заголовка.
+  mainWindow.show();
 }
 
 function layoutAppView() {
@@ -260,12 +258,13 @@ async function loadApp() {
 // Активно только в собранном приложении и при наличии настроенного publish.
 // ---------------------------------------------------------------------------
 // IPC: клик по десктоп-уведомлению должен развернуть окно приложения.
-ipcMain.on("focus-window", () => {
+function focusMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   if (!mainWindow.isVisible()) mainWindow.show();
   mainWindow.focus();
-});
+}
+ipcMain.on("focus-window", focusMainWindow);
 
 // IPC: renderer запрашивает сохранение prefs при закрытии
 ipcMain.on("save-prefs-sync", (event, prefsJson) => {
