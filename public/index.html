@@ -34,14 +34,15 @@
       <button type="button" data-next-goto="schedule" data-i18n="nextNavSchedule">Табло станции</button>
       <button type="button" data-next-goto="graph" data-i18n="tabGraph">График движения</button>
     </div>
-    <div class="next-only next-head-tools" id="nextHeadTools"><span class="nx-help" id="nextHelp" hidden><button type="button" class="nx-help-btn" aria-label="?">?</button><span class="nx-help-pop" id="nextHelpPop" role="tooltip"></span></span></div>
+    <div class="next-only next-head-tools" id="nextHeadTools"><span class="nx-help" id="nextHelp" hidden><button type="button" class="nx-help-btn" data-i18n-aria-label="helpLabel">?</button><span class="nx-help-pop" id="nextHelpPop" role="tooltip"></span></span></div>
     <div id="statusBadge" class="status-badge" data-i18n="statusConnecting">Подключение...</div>
   </header>
 
-  <nav class="tabs">
-    <div class="next-only next-brand" aria-hidden="true">
+  <nav class="tabs" id="appNavigation">
+    <div class="next-only next-brand">
       <svg width="26" height="26" viewBox="120 123 266 266"><path fill="#F68349" d="M327.558 131C336.068 131 343.947 135.316 348.399 142.364L348.819 143.054L378 192.903L341.026 213.605L317.061 172.667H259.167L359.961 345.154C369.295 361.126 357.502 381 338.691 381H239.373C230.589 381 222.477 376.401 218.113 368.946L181.225 305.934L218.2 285.233L249.871 339.333H307.488L210.095 172.667H190.547L164.974 216.352L128 195.648L158.789 143.054L159.209 142.364C163.661 135.316 171.54 131 180.049 131H327.558Z"/></svg>
       <b>Schedule Manager</b>
+      <button id="navCollapseToggle" type="button" aria-controls="appNavigation" aria-expanded="true" aria-label="Свернуть меню"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 5v14m7-10-3 3 3 3"/></svg></button>
     </div>
     <!-- data-i18n-next — подпись пункта в экспериментальном UI (названия разделов из макетов) -->
     <div class="next-only next-nav-group" data-i18n="nextGroupSchedules">Расписания</div>
@@ -52,7 +53,10 @@
     <!-- новый вид: «Схема сети» — отдельный пункт меню (режим вкладки «Редактор») -->
     <button class="tab-btn next-only" data-tab="board" data-board-mode="scheme" id="nextNavScheme" data-i18n="boardModeScheme">Схема сети</button>
     <button class="tab-btn" data-tab="problems"><span class="tab-label" data-i18n="problemsTabTitle" data-i18n-next="nextNavProblems">Проблемные места</span><span class="next-only nx-cnt" id="nextProblemsCount"></span></button>
-    <div class="next-only next-favs" id="nextFavs"></div>
+    <button class="next-only" id="nextFavsToggle" type="button" popovertarget="nextFavs" data-i18n-title="favoritesMenu" aria-controls="nextFavs" hidden>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></svg>
+    </button>
+    <div class="next-only next-favs" id="nextFavs" aria-labelledby="nextFavsHeading"></div>
     <button class="tab-btn" data-tab="instructions" data-i18n="tabInstructions" data-i18n-next="nextNavHelp">Инструкции</button>
     <button class="tab-btn" data-tab="settings" data-i18n="tabSettings">Настройки</button>
   </nav>
@@ -362,9 +366,9 @@
               <option value="a4l" data-i18n="boardPageA4L">A4 альбом</option>
               <option value="custom" data-i18n="boardPageCustom">Свой размер</option>
             </select>
-            <input type="number" id="boardPageW" class="board-num-input" min="100" max="5000" style="display:none;" title="W (px)">
-            <input type="number" id="boardPageH" class="board-num-input" min="100" max="5000" style="display:none;" title="H (px)">
-            <input type="color" id="boardBgColor" value="#ffffff" title="Background">
+            <input type="number" id="boardPageW" class="board-num-input" min="100" max="5000" style="display:none;" data-i18n-title="boardPageWidth" data-i18n-aria-label="boardPageWidth">
+            <input type="number" id="boardPageH" class="board-num-input" min="100" max="5000" style="display:none;" data-i18n-title="boardPageHeight" data-i18n-aria-label="boardPageHeight">
+            <input type="color" id="boardBgColor" value="#ffffff" data-i18n-title="schemeFieldBg" data-i18n-aria-label="schemeFieldBg">
           </div>
         </div>
 
@@ -423,14 +427,14 @@
               <div class="autocomplete-list" id="boardFontACList"></div>
             </div>
             <button id="boardSysFontsBtn" class="secondary-btn" data-i18n="boardSystemFontsBtn">Шрифты с ПК</button>
-            <input type="number" id="boardFontSize" class="board-num-input" min="6" max="300" value="24" title="Size">
-            <button id="boardBoldBtn" class="icon-btn" title="Bold"><b>B</b></button>
-            <button id="boardItalicBtn" class="icon-btn" title="Italic"><i>I</i></button>
-            <button id="boardUnderlineBtn" class="icon-btn" title="Underline"><span style="text-decoration:underline">U</span></button>
-            <button id="boardStrikeBtn" class="icon-btn" title="Strikethrough"><span style="text-decoration:line-through">S</span></button>
-            <button id="boardAlignLeft" class="icon-btn" title="Left"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 2.5h12M1 7h8M1 11.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
-            <button id="boardAlignCenter" class="icon-btn" title="Center"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 2.5h12M3 7h8M1 11.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
-            <button id="boardAlignRight" class="icon-btn" title="Right"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 2.5h12M5 7h8M1 11.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+            <input type="number" id="boardFontSize" class="board-num-input" min="6" max="300" value="24" data-i18n-title="schemeFieldFontSize" data-i18n-aria-label="schemeFieldFontSize">
+            <button id="boardBoldBtn" class="icon-btn" data-i18n-title="boardBold" data-i18n-aria-label="boardBold"><b>B</b></button>
+            <button id="boardItalicBtn" class="icon-btn" data-i18n-title="boardItalic" data-i18n-aria-label="boardItalic"><i>I</i></button>
+            <button id="boardUnderlineBtn" class="icon-btn" data-i18n-title="boardUnderline" data-i18n-aria-label="boardUnderline"><span style="text-decoration:underline">U</span></button>
+            <button id="boardStrikeBtn" class="icon-btn" data-i18n-title="boardStrike" data-i18n-aria-label="boardStrike"><span style="text-decoration:line-through">S</span></button>
+            <button id="boardAlignLeft" class="icon-btn" data-i18n-title="boardObjAlignLeft" data-i18n-aria-label="boardObjAlignLeft"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 2.5h12M1 7h8M1 11.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+            <button id="boardAlignCenter" class="icon-btn" data-i18n-title="boardObjAlignCenterH" data-i18n-aria-label="boardObjAlignCenterH"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 2.5h12M3 7h8M1 11.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+            <button id="boardAlignRight" class="icon-btn" data-i18n-title="boardObjAlignRight" data-i18n-aria-label="boardObjAlignRight"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 2.5h12M5 7h8M1 11.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
           </div>
         </div>
 
@@ -527,7 +531,7 @@
           <button id="boardPresetSaveBtn" class="secondary-btn" data-i18n="boardPresetSaveBtn">Сохранить пресет</button>
           <select id="boardPresetSelect"></select>
           <button id="boardPresetLoadBtn" class="secondary-btn" data-i18n="boardPresetLoadBtn">Загрузить</button>
-          <button id="boardPresetDeleteBtn" class="icon-btn" title="Delete preset">🗑</button>
+          <button id="boardPresetDeleteBtn" class="icon-btn" data-i18n-title="boardPresetDelete" data-i18n-aria-label="boardPresetDelete">🗑</button>
         </div>
         <div class="board-toolbar-group">
           <button id="boardShareExportBtn" class="secondary-btn" data-i18n="boardShareExportBtn">Код для шаринга</button>
@@ -565,7 +569,7 @@
           </div>
           <div class="board-toolbar-group">
             <div class="board-dd">
-              <button id="schemeTypesBtn" class="secondary-btn" type="button"><span data-i18n="schemeTypesBtn">Типы маршрутов</span> <span id="schemeTypesCount"></span> ▾</button>
+              <button id="schemeTypesBtn" class="secondary-btn" type="button"><span data-i18n="schemeBuildSource">Выбор маршрутов</span> <span id="schemeTypesCount"></span> ▾</button>
               <div class="board-dd-panel" id="schemeTypesPanel"></div>
             </div>
             <label class="board-sections" data-i18n-title="schemeAlignTitle" title="Перегоны, отклонённые от 0/45/90° не больше чем на этот угол, выравниваются при построении">
@@ -610,10 +614,39 @@
             <button id="schemePublishBtn" class="secondary-btn" type="button" data-i18n="schemePublishBtn">Поделиться</button>
           </div>
           <div class="board-toolbar-group">
-            <button id="schemeResetBtn" class="secondary-btn" type="button" data-i18n="schemeResetBtn">Новая пустая схема</button>
+            <button id="schemeResetBtn" class="secondary-btn" type="button" data-i18n="schemeResetBtn">Очистить холст</button>
           </div>
         </div>
         <p class="hint small" id="schemeStatus"></p>
+        <!-- Новый вид: строка документа. nxEditorShell переносит #nxSchemeDoc в #nxEdDoc, #nxSchemeActs в #nxEdActions,
+             а в слоты — кнопки тулбара (NX_ED_MOVES.scheme); меню схем строит networkScheme.js renderSchemeMenu -->
+        <div class="next-only nx-scheme-doc" id="nxSchemeDoc">
+          <div class="nx-menu-wrap" id="nxSchemeDocWrap">
+            <button type="button" class="nx-docsw" id="nxSchemeDocBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="nxSchemeDocMenu" data-i18n-title="schemeSwitchTitle" title="Несколько схем: метро, трамваи, вся сеть…">
+              <span class="nx-sq"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#D6FFF6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5z M9 4v13.5 M15 6.5V20"/></svg></span>
+              <span class="nx-docname" id="nxSchemeDocName"></span>
+              <svg class="nx-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="nx-menu" id="nxSchemeDocMenu" role="menu">
+              <div class="nx-menu-list" id="nxSchemeDocList"></div>
+              <div class="nx-menu-sep"></div>
+              <div class="nx-menu-acts" id="nxSchemeDocActs" role="group"></div>
+            </div>
+          </div>
+          <span class="nx-docstats" id="nxSchemeDocStats"></span>
+        </div>
+        <div class="next-only nx-scheme-acts" id="nxSchemeActs">
+          <span class="nx-slot nx-hist" id="nxSchemeHist"></span>
+          <span class="nx-vsep"></span>
+          <span class="nx-slot" id="nxSchemeLiveSlot"></span>
+          <span class="nx-vsep"></span>
+          <span class="nx-slot" id="nxSchemeBuildSlot"></span>
+          <div class="nx-menu-wrap" id="nxSchemeExportWrap">
+            <button type="button" class="nx-exp-btn" id="nxSchemeExportBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="nxSchemeExportMenu"><span data-i18n="nxSchemeExport">Экспорт</span> <svg class="nx-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+            <div class="nx-menu nx-menu-right" id="nxSchemeExportMenu" role="menu"></div>
+          </div>
+          <span class="nx-slot" id="nxSchemePubSlot"></span>
+        </div>
         <!-- Новый вид: окно «Построить из MTR» (поведение — networkScheme.js initBuildPop; настройки переносит nxEditorShell) -->
         <div class="next-only nx-build-pop" id="nxSchemeBuildPop" role="dialog" aria-labelledby="nxBuildTitle">
           <div class="nxbp-head">
@@ -622,7 +655,7 @@
           </div>
           <div class="nxbp-body">
             <div class="nxbp-field">
-              <span class="nxbp-lbl" data-i18n="schemeTypesBtn">Типы маршрутов</span>
+              <span class="nxbp-lbl" data-i18n="schemeBuildSource">Выбор маршрутов</span>
               <div class="nxbp-types" id="nxSbTypes"></div>
             </div>
             <div class="nxbp-opts" id="nxSbOpts"></div>
@@ -636,8 +669,8 @@
           <div class="nxbp-foot">
             <div id="nxSbReset"></div>
             <span class="nx-fill"></span>
-            <button type="button" id="nxBuildCancel" class="secondary-btn">Отмена</button>
-            <button type="button" id="nxBuildGo" class="nxbp-go">Построить</button>
+            <button type="button" id="nxBuildCancel" class="secondary-btn" data-i18n="schemeAskCancel">Отмена</button>
+            <button type="button" id="nxBuildGo" class="nxbp-go" data-i18n="nxBuildGo">Построить</button>
           </div>
         </div>
         <div class="scheme-layout">
@@ -689,7 +722,6 @@
 
     <!-- ===== Инструкции ===== -->
     <section id="tab-instructions" class="tab-panel">
-      <p class="hint" data-i18n="instructionsHint">Список всех возможностей приложения — кликни по пункту, чтобы раскрыть подробное описание.</p>
       <div id="instructionsList" class="instructions-list"></div>
     </section>
 
@@ -715,8 +747,8 @@
         <div style="display:flex;gap:4px;margin-bottom:4px;">
           <input type="text" id="serverUrlInput" class="sidebar-input"
             placeholder="http://my-mtr-server:8888" style="flex:1;font-size:12px;">
-          <button id="serverUrlAddBtn" class="secondary-btn" style="white-space:nowrap;padding:4px 8px" title="Add">+</button>
-          <button id="serverUrlRemoveBtn" class="secondary-btn" style="white-space:nowrap;padding:4px 8px" title="Remove">−</button>
+          <button id="serverUrlAddBtn" class="secondary-btn" style="white-space:nowrap;padding:4px 8px" data-i18n-title="serverAdd" data-i18n-aria-label="serverAdd">+</button>
+          <button id="serverUrlRemoveBtn" class="secondary-btn" style="white-space:nowrap;padding:4px 8px" data-i18n-title="serverRemove" data-i18n-aria-label="serverRemove">−</button>
         </div>
         <p class="hint small" id="serverUrlHint" data-i18n="serverUrlHint"></p>
       </div>
@@ -889,12 +921,19 @@
 
   <script src="vendor/fabric.min.js"></script>
   <script src="vendor/lz-string.min.js"></script>
+  <script src="schemeCore.js"></script>
   <script src="routeMarkers.js"></script>
+  <script src="guide.js"></script>
+  <script src="guide-de.js"></script>
+  <script src="guide-fr.js"></script>
+  <script src="guide-pl.js"></script>
+  <script src="guide-pt.js"></script>
+  <script src="guide-cs.js"></script>
   <script src="app.js"></script>
   <script src="editorUi.js"></script>
   <script src="boardEditor.js"></script>
   <script src="mapIcons.js"></script>
-  <script src="schemeCore.js"></script>
+  <script src="exportWatermark.js"></script>
   <script src="networkScheme.js"></script>
   <script src="i18n-extra.js"></script>
 </body>

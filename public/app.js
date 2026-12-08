@@ -34,6 +34,18 @@ window.addEventListener("unhandledrejection", (e) => {
 // ============================================================
 const I18N = {
   ru: {
+    navCollapse: "Свернуть меню",
+    navExpand: "Развернуть меню",
+    schemeFontFamily: "Шрифт",
+    schemeJoinVertices: "Общая точка на совпадающих линиях",
+    schemeBuildSource: "Выбор маршрутов",
+    schemeSpecificRoutes: "Отдельные маршруты",
+    schemePickRoute: "Выберите хотя бы один маршрут.",
+    schemeFindRoute: "Поиск по номеру или названию",
+    schemePickedCount: "Выбрано: {n}",
+    schemeHidden: "Скрыт",
+    schemeShown: "На схеме",
+    schemeProperties: "Свойства",
     appTitle: "MTR Schedule Manager",
     statusConnecting: "Подключение...",
     statusCached: "Нет связи с сервером MTR (показаны кешированные данные: {st} ст., {rt} маршр.)",
@@ -47,7 +59,6 @@ const I18N = {
     tabAnalytics: "Аналитика опозданий",
     tabSettings: "Настройки",
     tabInstructions: "Инструкции",
-    instructionsHint: "Список всех возможностей приложения — кликни по пункту, чтобы раскрыть подробное описание.",
     tabDrafts: "Пробные маршруты",
     draftsHint: "Создавайте пробные рейсы с теми же параметрами, что и у настоящих маршрутов. Время отправления с первой станции задаётся вручную. Пробные маршруты показываются пунктиром на дашборде и графике движения наравне с настоящими.",
     newDraftBtn: "+ Создать пробный маршрут",
@@ -136,7 +147,7 @@ const I18N = {
     graphSelectBoth: "Выберите обе станции из списка подсказок (кликните по варианту в выпадающем списке)",
     graphSameStation: "Выберите две разные станции",
     graphNoRoutes: "Нет маршрутов, проходящих через обе станции (или у них сейчас нет активных рейсов)",
-    tripsPerDay: "рейсов/сутки",
+    tripsPerDay: "{n} рейсов/сутки",
     directionForward: "А → Б",
     directionBackward: "Б → А (обратный)",
     directionBackwardShort: "обр.",
@@ -418,30 +429,6 @@ const I18N = {
     problemsScanProgress: "Анализ сети: просмотрено {done}/{total} станций…",
     notifBigDelay: "Уведомлять о больших опозданиях (>5 мин)",
     notifThreshold: "Порог опоздания (мин)",
-    'instr_title_schedule-basics': 'Расписание по станции',
-    'instr_body_schedule-basics': '<p>Начните вводить название станции — выберите из подсказок. Дашборд: платформы по вертикали, время UTC 00:00–24:00 по горизонтали. Блок поезда: название маршрута и время прибытия; ! = конфликт; треугольник = live-задержка. Клик на блок — карточка рейса, клик на название маршрута — карточка маршрута.</p>',
-    'instr_title_drag-edit': 'Ручное редактирование (перетаскивание)',
-    'instr_body_drag-edit': '<p>Перетащите блок поезда (на дашборде) или линию поезда (на графике движения) по горизонтали — время сдвинется, рейс станет пунктирным.</p><p><code>Shift</code> + перетаскивание — сдвигает <b>все</b> рейсы маршрута сразу. <code>Alt</code> + вертикальное перетаскивание (≥ полная высота строки) — переносит поезд на другую платформу.</p><p><code>Ctrl+Z</code> — отменить, <code>Ctrl+Y</code> — вернуть.</p><p>Кнопка «Сбросить ручные правки» в сайдбаре — сбрасывает все сдвиги. В карточке маршрута — «Сбросить правки этого маршрута» (появляется только при наличии изменений).</p>',
-    'instr_title_favorites': 'Избранное',
-    'instr_body_favorites': '<p><b>Станции</b> — кнопка ☆ рядом с полем поиска. <b>Маршруты</b> — кнопка ☆ в карточке маршрута или в строке таблицы маршрутов.</p><p>Панель быстрого доступа появляется снизу: клик по станции открывает расписание, клик по маршруту — карточку.</p><p>В таблице маршрутов кнопка ☆ в панели управления оставляет только избранные. Уведомления тоже можно ограничить только избранными (см. Настройки).</p>',
-    'instr_title_filters-zoom': 'Фильтры и масштаб',
-    'instr_body_filters-zoom': '<p>Сайдбар: фильтр платформ, слайдер минимального интервала конфликта, источник (реальные/черновики), фильтр избранных. Zoom: +/− или Ctrl+колесо над графиком.</p><p>Конфликт = два поезда на одной платформе с интервалом меньше заданного. Оборотные пары одного маршрута конфликтами не считаются.</p>',
-    'instr_title_train-graph': 'График движения поездов',
-    'instr_body_train-graph': '<p>Выберите станцию А и Б — граф: станции по вертикали (в порядке маршрута), время UTC 00:00–24:00 горизонтально. Наклон = скорость. «Обратные рейсы» добавляет рейсы в обратном направлении. Фильтр станций скрывает промежуточные. Ctrl+колесо или +/− для масштаба. Клик на линию — карточка маршрута.</p>',
-    'instr_title_route-card': 'Карточка маршрута',
-    'instr_body_route-card': '<p>Клик по маршруту открывает карточку: метаданные, схема состава поезда (по live-данным), список остановок с координатами (⧉ копирует), таблица расписания UTC 00:00–24:00 (! = конфликт, пунктир = ручная правка). ☆ — в избранное, «Действия» — создать черновик, удалить рейс. При редактировании появляется «Формула расписания».</p>',
-    'instr_title_drafts': 'Пробные маршруты',
-    'instr_body_drafts': '<p>«+ Создать пробный маршрут» открывает форму: название, остановки через поиск станций, время стоянки и перегона (подбираются автоматически), время отправления и интервал.</p><p>Если указать <b>интервал (ЧЧ:ММ:СС)</b>, на весь день автоматически создадутся отправления с этим шагом. В карточке маршрута можно добавлять/удалять отдельные рейсы.</p><p>Кнопка «Создать пробный маршрут на основе этого» в карточке настоящего маршрута копирует все остановки и перегоны.</p>',
-    'instr_title_problems': 'Проблемные места',
-    'instr_body_problems': '<p>Вкладка «Проблемные места»: конфликты по станциям, маршрутам и черновики. Данные накапливаются при просмотре станций. Клик — открывает станцию или карточку маршрута.</p>',
-    'instr_title_schedule_formula': 'Формула расписания',
-    'instr_body_schedule_formula': '<p>При редактировании маршрута в карточке появляется блок «Формула расписания». Он показывает паттерн отправлений на основе ваших ручных правок: интервал между рейсами и смещение первого рейса от полуночи UTC.</p><p>Формула автоматически обновляется при каждом изменении расписания и помогает убедиться что правки образуют равномерный интервал. Скопируйте формулу кнопкой ⧉ чтобы передать расписание другому игроку.</p>',
-    'instr_title_settings': 'Настройки',
-    'instr_body_settings': '<p>Язык и часовой пояс определяются автоматически. Языки: RU, EN, DE, FR, PL, PT, CS.</p><p><b>Серверы MTR</b> — список серверов; выберите активный из выпадающего, + добавляет URL, − удаляет; при смене данные перезагружаются; localhost:8888 доступен всегда.</p><p><b>Часовой пояс</b> — только на время поездов; таблицы и графики всегда UTC 00:00–24:00.</p><p>Настройки сохраняются автоматически. Внизу — версия и кнопка обновлений.</p>',
-    instr_title_notifications: "Уведомления",
-    instr_body_notifications: "<p>В настройках можно включить уведомления браузера о новых конфликтах на платформах и/или больших опозданиях (порог в минутах настраивается). Переключатель «Только избранное» ограничивает уведомления избранными маршрутами.</p>",
-    'instr_title_board-editor': 'Редактор (бумажное расписание)',
-    'instr_body_board-editor': '<p>Вкладка <b>Редактор</b> — холст для вёрстки бумажного расписания станции (Aushangfahrplan): свободно расставляйте элементы, а живое расписание вставляйте кнопкой.</p><p><b>Вставка</b> — отдельные кнопки со значками: текст, квадрат, круг, треугольник, линия, картинка, схема станции. Каждый объект добавляется на холст и редактируется вручную.</p><p><b>Объект</b> — цвет, выравнивание, порядок слоёв, группировка (<code>Ctrl+G</code>), дублирование (<code>Ctrl+D</code>), удаление, цвет и толщина границы, а также выпадающий список <b>видов линии</b> — сплошная, пунктир, точки, штрих-пунктир, волнистая, зигзаг — с наглядными рисунками-примерами прямо в списке.</p><p>Объекты можно вращать за угловой маркер; с зажатым <code>Shift</code> поворот идёт шагом 45°.</p><p><b>Текст</b> — комбобокс шрифтов с поиском и избранным (★), кнопка «Шрифты с ПК», размер, жирность, выравнивание.</p><p>Нижняя панель: <b>Столбцы</b> (прибытие, отправление, линия, цвет маршрута, направление, платформа) → «Вставить столбцы»; <b>Фильтры</b>; число секций; шрифт расписания; «Холст под расписание»; пробел между часами; язык холста; поиск станции → «Вставить расписание станции».</p><p>Готовый холст можно сохранить в PNG, скопировать в буфер, сохранить как пресет или обменяться кодом (Экспорт/Импорт). Масштаб — <code>Ctrl</code>+колесо или кнопки +/−.</p>',
     tabBoard: "Редактор",
     boardHint: "Редактор-холст для оформления бумажного расписания станции: свободно расставляйте текст, фигуры и картинки, а расписание вставляйте кнопкой ниже — редактировать вручную можно всё.",
     boardPageA4P: "A4 портрет",
@@ -522,11 +509,35 @@ const I18N = {
     schemeTypesBtn: "Типы маршрутов",
     schemeGenerateBtn: "Построить из MTR",
     schemeFitBtn: "Вписать в экран",
-    schemeResetBtn: "Новая пустая схема",
+    schemeResetBtn: "Очистить холст",
+    favoritesMenu: "Избранное",
+    boardPageWidth: "Ширина (пикс.)",
+    boardPageHeight: "Высота (пикс.)",
+    boardBold: "Полужирный",
+    boardItalic: "Курсив",
+    boardUnderline: "Подчёркнутый",
+    boardStrike: "Зачёркнутый",
+    boardPresetDelete: "Удалить пресет",
+    serverAdd: "Добавить сервер",
+    serverRemove: "Удалить сервер",
+    helpLabel: "Подсказка",
+    errorLabel: "Ошибка",
+    closeDialog: "Закрыть",
+    shiftTipRightClick: "Совет: ПКМ → сдвинуть",
+    copyTimeShift: "Скопировать сдвиг",
+    colTrain: "Поезд",
+    colTerminus: "Конечная",
+    colDueIn: "Через",
+    colDelay: "Задержка",
+    colPlatformShort: "Платф.",
+    colDepartureShort: "Отпр.",
+    secondsShort: "{n} с",
     nxBuildGo: "Построить",
     nxBuildWhat: "Что изменится",
     nxBuildKeep: "Ваши правки положения и стиля сохранятся",
     nxBuildClose: "Закрыть",
+    nxSchemeExport: "Экспорт",
+    nxSchemeMapsMenu: "Схемы",
     nxBuildLinesAdd: "новые линии",
     nxBuildLinesDel: "линии уберутся",
     nxBuildLinesRen: "линии переименованы в MTR",
@@ -555,7 +566,7 @@ const I18N = {
     schemeNoTypes: "Выберите хотя бы один тип маршрутов.",
     schemeGenerateError: "Не удалось построить схему",
     schemeExportError: "Не удалось экспортировать схему",
-    schemeResetConfirm: "Удалить текущую схему и начать с пустой? Отменить можно через Ctrl+Z.",
+    schemeResetConfirm: "Очистить текущий холст? Действие можно отменить через Ctrl+Z.",
     schemeLiveStatus: "Живые данные: станций с конфликтами {c}, опаздывающих маршрутов {d}.",
     schemeLiveError: "Не удалось получить живые данные",
     schemePublishTitle: "Поделиться схемой",
@@ -661,7 +672,7 @@ const I18N = {
     schemeToolHint_text: "Клик по холсту — добавить надпись",
     schemeStaticPubTitle: "Статичная ссылка (схема целиком в адресе)",
     schemeStStyle_square: "Квадрат",
-    schemeCompressSkipped: "Сжатие пустот не применено: схема уже построена без него. Чтобы сжать, нажмите «Новая пустая схема» и постройте заново.",
+    schemeCompressSkipped: "Сжатие пустот не применено: схема уже построена без него. Чтобы сжать, нажмите «Очистить холст» и постройте заново.",
     schemeToggleLine: "Показать / скрыть линию", schemeToggleType: "Показать / скрыть все линии этого типа",
     schemeMergePick: "Отметить для объединения",
     schemeMergeBtn: "Объединить отмеченные",
@@ -824,6 +835,18 @@ const I18N = {
     boardShareImported: "Холст импортирован.",
   },
   en: {
+    navCollapse: "Collapse menu",
+    navExpand: "Expand menu",
+    schemeFontFamily: "Font family",
+    schemeJoinVertices: "Join vertices on overlapping lines",
+    schemeBuildSource: "Route selection",
+    schemeSpecificRoutes: "Individual routes",
+    schemePickRoute: "Select at least one route.",
+    schemeFindRoute: "Find by number or name",
+    schemePickedCount: "Selected: {n}",
+    schemeHidden: "Hidden",
+    schemeShown: "Visible",
+    schemeProperties: "Properties",
     appTitle: "MTR Schedule Manager",
     statusConnecting: "Connecting...",
     statusCached: "No connection to MTR server (showing cached data: {st} stations, {rt} routes)",
@@ -837,7 +860,6 @@ const I18N = {
     tabAnalytics: "Delay analytics",
     tabSettings: "Settings",
     tabInstructions: "Instructions",
-    instructionsHint: "List of all app features — click an item to expand a detailed description.",
     tabDrafts: "Draft routes",
     draftsHint: "Create draft trips with the same parameters as real routes. The departure time from the first station is set manually. Draft routes are shown dashed on the dashboard and the train graph, alongside real ones.",
     newDraftBtn: "+ New draft route",
@@ -926,7 +948,7 @@ const I18N = {
     graphSelectBoth: "Select both stations from the suggestion list (click an option in the dropdown)",
     graphSameStation: "Select two different stations",
     graphNoRoutes: "No routes pass through both stations (or they have no active trips right now)",
-    tripsPerDay: "trips/day",
+    tripsPerDay: "{n} trips/day",
     directionForward: "A → B",
     directionBackward: "B → A (reverse)",
     directionBackwardShort: "rev.",
@@ -1036,25 +1058,6 @@ const I18N = {
     notifPermissionDenied: "The system or browser blocked notifications for this app — allow them in OS settings.",
     problemsScanStart: "Analyzing the network…",
     problemsScanProgress: "Analyzing the network: scanned {done}/{total} stations…",
-    'instr_title_schedule-basics': 'Station schedule',
-    'instr_body_schedule-basics': '<p>Start typing a station name in the search field — a list of suggestions appears, click the one you need. The dashboard shows all platforms and train arrivals on a timeline. The ☆ button next to the search adds the station to <b>Favorites</b> (a quick-access bar appears below).</p><p>A bright border = deviation over 1 min. Amber "!" = conflict: two trains too close on the same platform. The <b>"Upcoming arrivals"</b> sidebar widget shows the 6 nearest trains and refreshes every 30 seconds.</p>',
-    'instr_title_drag-edit': 'Manual editing (drag)',
-    'instr_body_drag-edit': '<p>Drag a train block (dashboard) or line (graph) horizontally — its time shifts and the trip becomes dashed.</p><p><code>Shift</code>+drag shifts <b>all</b> trips of that route at once. <code>Alt</code>+vertical drag moves the train to another platform.</p><p><code>Ctrl+Z</code> — undo, <code>Ctrl+Y</code> — redo.</p><p>The "Reset manual edits" sidebar button clears all shifts. In the route card, "Reset edits for this route" appears if the route has changes.</p>',
-    'instr_title_favorites': 'Favorites',
-    'instr_body_favorites': '<p><b>Stations</b> — ☆ next to the search field. <b>Routes</b> — ☆ in the route card or table row.</p><p>A quick-access bar appears below the search: clicking a station opens its schedule, clicking a route opens its card.</p><p>In the routes table, ☆ in the toolbar filters to favorites only. Notifications can also be limited to favorites (see Settings).</p>',
-    'instr_title_filters-zoom': 'Filters and zoom',
-    'instr_body_filters-zoom': '<p>The left sidebar has a platform filter, a minimum-interval slider for conflicts (default 3 min), and zoom controls.</p><p>Zoom: +/− buttons or <code>Ctrl</code>+mouse wheel over the chart.</p><p>In the routes table — filters for type, source (real/draft), favorites, and a search box. Column headers are sortable.</p>',
-    'instr_title_train-graph': 'Train graph',
-    'instr_body_train-graph': '<p>Pick station A and B — the app builds a graph: stations on the vertical axis spaced by real distance, time on horizontal, slope = speed.</p><p>⇄ swaps A and B. "Show reverse trips" adds B→A routes to the legend. Each legend item toggles by clicking. ⓘ opens the route card.</p><p>Routes crossing midnight show their continuation on the opposite side of the chart.</p>',
-    'instr_title_route-card': 'Route card',
-    'instr_body_route-card': '<p>Clicking a route opens the card: metadata, stop list with coordinates (⧉ copies), and a full-day timetable. Header and first column are sticky.</p><p>Yellow "!" = platform conflict. Dashed border = manually edited cell.</p><p>For draft routes — a "Schedule formula" (D+X*I) section for pasting into the game.</p>',
-    'instr_title_drafts': 'Draft routes',
-    'instr_body_drafts': '<p>"+ New draft route" opens a form: name, stops via station search, dwell/leg times (auto-suggested), departure time, and interval.</p><p>Setting an <b>interval (HH:MM:SS)</b> auto-generates departures for the whole day. In the route card you can add/remove individual trips.</p><p>"Create draft route based on this" in a real route\'s card copies all stops and leg times as a starting point.</p>',
-    'instr_title_problems': 'Problem areas',
-    'instr_body_problems': '<p>The "Problem areas" tab shows three sections: conflicts by station, conflicts by route, and routes with the largest average delay. Favorites appear first with a ★.</p><p>Clicking a station → opens its schedule. Clicking a route → opens its card.</p>',
-    'instr_title_notifications': 'Notifications',
-    'instr_body_notifications': '<p>In Settings you can enable browser notifications for new platform conflicts and/or large delays (threshold in minutes is configurable). The "Favorites only" toggle limits notifications to favorite routes.</p>',
-    'instr_title_settings': 'Settings',
     checkUpdateBtn: "Check for updates",
     supportBtn: "Support",
     updatesSectionLabel: "Updates",
@@ -1228,11 +1231,6 @@ const I18N = {
     serverUrlHint: "System map address of your MTR server. E.g.: http://localhost:8888",
     serverUrlSaved: "URL saved, reloading...",
     serverUrlError: "Error saving URL",
-    'instr_body_settings': "<p>Language and timezone default to auto-detected values but can be switched manually — all times recalculate instantly. Supported languages: RU, EN, DE, FR, PL, PT, CS.</p><p><b>MTR server timezone</b> — if trains appear shifted, select your MTR server's timezone here. Settings and favorites persist across restarts.</p><p>The current tab + selected station are saved in the URL (#tab=…).</p>",
-    'instr_title_schedule_formula': 'Schedule formula',
-    'instr_body_schedule_formula': '<p>When editing a route, a "Schedule formula" block appears in the card. It shows the departure pattern derived from your manual edits: the interval between trips and the offset of the first trip from UTC midnight.</p><p>The formula updates automatically on every schedule change and helps confirm the edits form an even interval. Copy it with the ⧉ button to share the schedule with another player.</p>',
-    'instr_title_board-editor': 'Editor (paper schedule)',
-    'instr_body_board-editor': '<p>The <b>Editor</b> tab is a canvas for laying out a printable station schedule (Aushangfahrplan): place elements freely and insert the live timetable with a button.</p><p><b>Insert</b> — separate icon buttons: text, square, circle, triangle, line, image, station scheme. Each object is added to the canvas and fully editable by hand.</p><p><b>Object</b> — color, alignment, layer order, grouping (<code>Ctrl+G</code>), duplicate (<code>Ctrl+D</code>), delete, border color/width, and a <b>line-style</b> dropdown — solid, dashed, dotted, dash-dot, wavy, zigzag — showing an actual preview drawing of each style right in the list.</p><p>Rotate objects via the corner handle; hold <code>Shift</code> to snap rotation to 45° steps.</p><p><b>Text</b> — a font combobox with search and favorites (★), a "PC fonts" button, size, bold, alignment.</p><p>Bottom bar: <b>Columns</b> (arrival, departure, line, route color, destination, platform) → "Insert columns"; <b>Filters</b>; section count; schedule font size; "Fit canvas to schedule"; hour gap; canvas language; station search → "Insert station schedule".</p><p>Export the finished canvas to PNG, copy it to the clipboard, save it as a preset, or exchange it via a share code (Export/Import). Zoom with <code>Ctrl</code>+wheel or the +/− buttons.</p>',
     tabBoard: "Editor",
     boardHint: "A free-form canvas editor for a printable station timetable poster: place text, shapes and images anywhere, then insert the real schedule with the button below — everything stays manually editable afterwards.",
     boardPageA4P: "A4 portrait",
@@ -1313,11 +1311,35 @@ const I18N = {
     schemeTypesBtn: "Route types",
     schemeGenerateBtn: "Build from MTR",
     schemeFitBtn: "Fit to screen",
-    schemeResetBtn: "New empty map",
+    schemeResetBtn: "Clear canvas",
+    favoritesMenu: "Favorites",
+    boardPageWidth: "Width (px)",
+    boardPageHeight: "Height (px)",
+    boardBold: "Bold",
+    boardItalic: "Italic",
+    boardUnderline: "Underline",
+    boardStrike: "Strikethrough",
+    boardPresetDelete: "Delete preset",
+    serverAdd: "Add server",
+    serverRemove: "Remove server",
+    helpLabel: "Help",
+    errorLabel: "Error",
+    closeDialog: "Close",
+    shiftTipRightClick: "Tip: right-click to shift",
+    copyTimeShift: "Copy time shift",
+    colTrain: "Train",
+    colTerminus: "Terminus",
+    colDueIn: "Due in",
+    colDelay: "Delay",
+    colPlatformShort: "Platf.",
+    colDepartureShort: "Dep.",
+    secondsShort: "{n} s",
     nxBuildGo: "Build",
     nxBuildWhat: "What will change",
     nxBuildKeep: "Your position and style edits are kept",
     nxBuildClose: "Close",
+    nxSchemeExport: "Export",
+    nxSchemeMapsMenu: "Maps",
     nxBuildLinesAdd: "new lines",
     nxBuildLinesDel: "lines removed",
     nxBuildLinesRen: "lines renamed in MTR",
@@ -1346,7 +1368,7 @@ const I18N = {
     schemeNoTypes: "Select at least one route type.",
     schemeGenerateError: "Could not build the map",
     schemeExportError: "Could not export the map",
-    schemeResetConfirm: "Delete the current map and start from an empty one? You can undo with Ctrl+Z.",
+    schemeResetConfirm: "Clear the current canvas? You can undo this with Ctrl+Z.",
     schemeLiveStatus: "Live data: {c} stations with conflicts, {d} delayed routes.",
     schemeLiveError: "Could not load live data",
     schemePublishTitle: "Share map",
@@ -1452,7 +1474,7 @@ const I18N = {
     schemeToolHint_text: "Click the canvas to add a label",
     schemeStaticPubTitle: "Static link (whole map in the address)",
     schemeStStyle_square: "Square",
-    schemeCompressSkipped: "Gap compression not applied: this map was built without it. To compress, press “New empty map” and build again.",
+    schemeCompressSkipped: "Gap compression not applied: this map was built without it. To compress, press “Clear canvas” and build again.",
     schemeToggleLine: "Show / hide the line", schemeToggleType: "Show / hide all lines of this type",
     schemeMergePick: "Tick to merge",
     schemeMergeBtn: "Merge ticked",
@@ -1649,6 +1671,7 @@ const settings = {
   notifCooldownMin: 5,    // пауза между уведомлениями, минут
   delayThresholdMin: 5,   // порог опоздания для уведомления, минут
   betaUpdates: false,     // ставить бета-версии (пре-релизы GitHub) автообновлением
+  navCollapsed: false,
   experimentalUi: false,  // новый интерфейс (класс ui-next на <html>, стили в ui-next.css)
   routeMarkers: {},       // метки маршрутов по типам: { [type]: { shape, content } }, см. routeMarkers.js
 };
@@ -1662,7 +1685,7 @@ function t(key, vars) {
   const dict = I18N[currentLang()] || I18N.en;
   let str = dict[key] ?? I18N.en[key] ?? key;
   if (vars) {
-    for (const k in vars) str = str.replace(`{${k}}`, vars[k]);
+    for (const k in vars) str = str.replaceAll(`{${k}}`, () => String(vars[k]));
   }
   return str;
 }
@@ -1705,6 +1728,15 @@ const PLURAL_FORMS = {
     pt: (n) => (n === 1 ? "estação" : "estações"),
     cs: (n) => _pluralCs(n, "stanice", "stanice", "stanic"),
   },
+  line: {
+    en: (n) => (n === 1 ? "line" : "lines"),
+    ru: (n) => _pluralSlavic(n, "линия", "линии", "линий"),
+    de: (n) => (n === 1 ? "Linie" : "Linien"),
+    fr: (n) => (n === 1 ? "ligne" : "lignes"),
+    pl: (n) => _pluralSlavic(n, "linia", "linie", "linii"),
+    pt: (n) => (n === 1 ? "linha" : "linhas"),
+    cs: (n) => _pluralCs(n, "linka", "linky", "linek"),
+  },
   conflict: {
     en: (n) => (n === 1 ? "conflict" : "conflicts"),
     ru: (n) => _pluralSlavic(n, "конфликт", "конфликта", "конфликтов"),
@@ -1738,7 +1770,11 @@ function applyI18n() {
     // в самом переводе буква может уже стоять в скобках — не дублируем
     el.title = base + (hk && !base.includes(`(${hk})`) ? ` (${hk})` : "");
   });
+  document.querySelectorAll("[data-i18n-aria-label]").forEach((el) => {
+    el.setAttribute("aria-label", t(el.dataset.i18nAriaLabel));
+  });
   try { window.NetworkScheme && window.NetworkScheme.onLanguageChange(); } catch (e) {}
+  window.BoardEditor?.onLanguageChange();
   updateNextPageTitle();
 }
 
@@ -1849,8 +1885,7 @@ function formatDeviation(ms) {
   const totalSec = Math.round(Math.abs(ms) / 1000);
   const m = Math.floor(totalSec / 60);
   const s = totalSec % 60;
-  const unit = currentLang() === "ru" ? `${m}м ${s}с` : `${m}m ${s}s`;
-  return `${sign}${unit}`;
+  return `${sign}${formatMinutesShort(m)} ${formatSecondsShort(s)}`;
 }
 // Компактное отклонение в скобках для ячеек расписания: "(+5)" / "(−2)".
 // Пусто, если поезд идёт по графику (в пределах ±1 мин). Минуты округляются.
@@ -1913,10 +1948,10 @@ function attachHmsInputMask(inputEl) {
 }
 
 function formatMinutesShort(mins) {
-  return currentLang() === "ru" ? `${mins} мин` : `${mins} min`;
+  return `${mins} ${t("nearestMin")}`;
 }
 function formatSecondsShort(sec) {
-  return currentLang() === "ru" ? `${sec}с` : `${sec}s`;
+  return t("secondsShort", { n: sec });
 }
 /** Маленький значок "!" с подсказкой при наведении — отмечает пробные маршруты везде в приложении. */
 function draftFlagHtml() {
@@ -2354,7 +2389,7 @@ function routePairLabel(routeId) {
 }
 
 function renderProblemsSections(el) {
-  const favRouteIds = new Set(favoriteRoutes.map((r) => r.id));
+  const favRouteIds = new Set(favoriteRoutes.filter(isFavOnThisServer).map((r) => r.id));
   const favStationIds = new Set(favorites.map((s) => s.id));
 
   // Обход всей сети + накопленные при просмотре станции конфликты (последние
@@ -2611,7 +2646,7 @@ async function _buildDelayNotif() {
     delays = await res.json();
   } catch (e) { return null; }
   if (!Array.isArray(delays)) return null;
-  const favRouteIds = new Set(favoriteRoutes.map((r) => r.id));
+  const favRouteIds = new Set(favoriteRoutes.filter(isFavOnThisServer).map((r) => r.id));
   let relevant = settings.notifOnlyFav ? delays.filter((d) => favRouteIds.has(d.routeId)) : delays;
   const currentIds = new Set(relevant.map((d) => String(d.routeId)));
   for (const rid of [..._delayNotifiedDev.keys()]) if (!currentIds.has(rid)) _delayNotifiedDev.delete(rid);
@@ -2888,10 +2923,12 @@ function nxFoldHints() {
     b.type = "button";
     b.className = "nx-help-btn nx-help-abs";
     b.textContent = "?";
+    b.dataset.i18nAriaLabel = "helpLabel";
+    b.setAttribute("aria-label", t("helpLabel"));
     p.parentNode.insertBefore(b, p);
   });
 }
-// Каркас редакторов (вкладка «Редактор»): меню сворачивается до значков, сверху строка документа,
+// Каркас редакторов (вкладка «Редактор»): сверху строка документа,
 // ниже ряд [левая панель табло] | холст | инспектор. Контейнеры #nxEd* — цели переносов для панелей
 // обоих редакторов. Переносы редакторов НЕ входят в общий цикл nxMove/nxRestoreAll (он срабатывает
 // на каждый resize и updateNextPageTitle): перенос холста сбрасывает прокрутку и фокус полей, поэтому
@@ -2900,10 +2937,24 @@ const NX_ED_MOVES = {
   // режим -> [[селектор узла, id контейнера-цели], ...]; следующие задачи дописывают сюда свои панели
   boards: [["#boardModeTimetable .board-canvas-outer", "nxEdCanvas"]],
   scheme: [["#boardModeScheme .scheme-layout", "nxEdCanvas"], ["#schemeProps", "nxEdInspector"],
-    // окно «Построить из MTR»: чипы типов, сегменты Выравнивание / Сжатие / Мин. расстояние, «Новая пустая схема»
+    // окно «Построить из MTR»: чипы типов, сегменты Выравнивание / Сжатие / Мин. расстояние, «Очистить холст»
     ["#schemeTypesPanel", "nxSbTypes"], ["label:has(#schemeAlignTol)", "nxSbOpts"], ["label:has(#schemeCompress)", "nxSbOpts"],
-    ["label:has(#schemeMinGap)", "nxSbOpts"], ["#schemeResetBtn", "nxSbReset"]]
+    ["label:has(#schemeMinGap)", "nxSbOpts"], ["#schemeResetBtn", "nxSbReset"],
+    // строка документа: слева переключатель схем (меню: новая / переименовать / дублировать / удалить),
+    // справа отмена, живые данные, «Построить из MTR», экспорт, «Поделиться»
+    ["#nxSchemeDoc", "nxEdDoc"], ["#nxSchemeActs", "nxEdActions"],
+    ["#schemeNewBtn", "nxSchemeDocActs"], ["#schemeRenameBtn", "nxSchemeDocActs"], ["#schemeDupBtn", "nxSchemeDocActs"], ["#schemeDelBtn", "nxSchemeDocActs"],
+    ["#schemeUndoBtn", "nxSchemeHist"], ["#schemeRedoBtn", "nxSchemeHist"],
+    ["label:has(#schemeLiveToggle)", "nxSchemeLiveSlot"], ["#schemeGenerateBtn", "nxSchemeBuildSlot"],
+    ["#schemeExportPngBtn", "nxSchemeExportMenu"], ["#schemeExportSvgBtn", "nxSchemeExportMenu"], ["#schemeToBoardBtn", "nxSchemeExportMenu"],
+    ["#schemePublishBtn", "nxSchemePubSlot"]]
 };
+document.getElementById("navCollapseToggle").addEventListener("click", () => {
+  settings.navCollapsed = !settings.navCollapsed;
+  syncNextLayout();
+  window.dispatchEvent(new Event("resize"));
+  savePrefsToServer();
+});
 let _nxEdMode = null;
 const _nxEdMoved = [];
 let _nxEdFiring = false;
@@ -2917,9 +2968,16 @@ function nxEditorShell(mode) {
   mode = mode || null;
   const body = document.body;
   if (mode) body.dataset.nxEditor = mode; else delete body.dataset.nxEditor;
+  body.classList.toggle("nav-collapsed", settings.navCollapsed);
+  const favoritesPanel = document.getElementById("nextFavs");
+  favoritesPanel.toggleAttribute("popover", isNextUi() && settings.navCollapsed && matchMedia("(min-width: 901px)").matches);
+  const toggle = document.getElementById("navCollapseToggle");
+  toggle.setAttribute("aria-expanded", String(!settings.navCollapsed));
+  toggle.title = t(settings.navCollapsed ? "navExpand" : "navCollapse");
+  toggle.setAttribute("aria-label", toggle.title);
   // свёрнутое меню: подписи скрыты визуально, но остаются в DOM; подсказка — в title
   document.querySelectorAll("nav.tabs .tab-btn").forEach((b) => {
-    if (mode) {
+    if (settings.navCollapsed && isNextUi()) {
       const label = (b.querySelector(".tab-label") || b).textContent.trim();
       if (label && b.title !== label) { b.title = label; b.dataset.nxTitled = "1"; }
     } else if (b.dataset.nxTitled) {
@@ -3033,8 +3091,8 @@ function updateNextProblemsCount() {
 
 // Короткие бейджи линий (мотив «срез 60°» из макета) — для избранного и групп маршрутов
 function nxBadge(color, number, extraCls, title) {
-  const c = /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(String(color || "")) ? color : "#8b8f9a";
-  const ink = window.RouteMarkers && RouteMarkers.inkFor ? RouteMarkers.inkFor(c) : "#fff";
+  const c = RouteMarkers.safeColor(color);
+  const ink = RouteMarkers.inkFor(c);
   const tip = title ? ` title="${escapeHtml(title)}"` : "";
   return `<span class="nx-rb${extraCls ? " " + extraCls : ""}" style="background:${c};color:${ink}"${tip}>${escapeHtml(String(number || "•"))}</span>`;
 }
@@ -3672,7 +3730,7 @@ function nextRouteCardHtml({ data, timetable, nx, tripNow, stopsTableHtml, stati
           ${formulaHtml}
         </div>
         <div class="nxc-pane" data-pane="stops"><div class="nxc-tbl">${stopsTableHtml}</div></div>
-        <div class="nxc-pane" data-pane="live">${liveHtml}${buildLiveTripsSection(data.id, currentLang())}</div>
+        <div class="nxc-pane" data-pane="live">${liveHtml}${buildLiveTripsSection(data.id)}</div>
         <div class="nxc-pane" data-pane="conf">${nx.conflicts}</div>
       </div>
     </div>
@@ -4093,6 +4151,27 @@ const dashboardEmpty = document.getElementById("dashboardEmpty");
 const dashboardEl = document.getElementById("dashboard");
 const dashboardRuler = document.getElementById("dashboardRuler");
 const dashboardPlatforms = document.getElementById("dashboardPlatforms");
+function measurePlatformNumbers(numbers) {
+  const measurements = Array.from(numbers, (number) => {
+    const frame = number.parentElement;
+    const overflow = frame.clientWidth ? Math.ceil(number.getBoundingClientRect().width - frame.clientWidth) : 0;
+    return { frame, overflow };
+  });
+  for (const { frame, overflow } of measurements) {
+    frame.classList.toggle("pl-overflow", overflow > 0);
+    frame.style.setProperty("--pl-offset", `-${Math.max(0, overflow)}px`);
+    frame.style.setProperty("--pl-duration", `${Math.max(2, overflow / 14 + 1)}s`);
+  }
+}
+const platformNumberObserver = new ResizeObserver((entries) => {
+  if (isNextUi()) measurePlatformNumbers(entries.map(({ target }) => target));
+});
+function observePlatformNumbers() {
+  platformNumberObserver.disconnect();
+  const numbers = dashboardPlatforms.querySelectorAll(".pl-number");
+  if (isNextUi()) measurePlatformNumbers(numbers);
+  numbers.forEach((number) => platformNumberObserver.observe(number));
+}
 const dashboardGrid = document.getElementById("dashboardGrid");
 const rulerScroll = document.getElementById("rulerScroll");
 const gridScroll = document.getElementById("gridScroll");
@@ -4491,7 +4570,7 @@ function renderDashboard(data) {
   for (const p of visiblePlatforms) {
     const list = byPlatform.get(p) || [];
     const pm = nextPlatformMeta(list);
-    platformsHtml += `<div class="platform-label"><span class="pl-name">${escapeHtml(p)}</span><span class="next-only pl-meta"><b>${escapeHtml(pm.kind)}</b><small>${pm.dest ? "→ " + escapeHtml(pm.dest) : ""}</small></span></div>`;
+    platformsHtml += `<div class="platform-label"><span class="pl-name" title="${escapeHtml(p)}"><span class="pl-number">${escapeHtml(p)}</span></span><span class="next-only pl-meta"><b>${escapeHtml(pm.kind)}</b><small>${pm.dest ? "→ " + escapeHtml(pm.dest) : ""}</small></span></div>`;
     const blocks = list
       .map((e) => {
         const idx = state.currentDashboardEntries.indexOf(e);
@@ -4513,23 +4592,13 @@ function renderDashboard(data) {
           : e.isPlatformMoved
           ? `<span class="eb-edited-tag">${escapeHtml(t("platformMovedLabel"))}</span>`
           : "";
-        // Выступ над левым верхним углом блока: ширина соответствует
-        // реальному времени стоянки В МАСШТАБЕ ТЕКУЩЕГО ЗУМА (растёт при
-        // увеличении масштаба, как и положено времени на временной оси),
-        // но не меньше минимального видимого размера. Высота — ФИКСИРОВАНА
-        // (раньше тоже зависела от длительности, из-за чего в разных
-        // строках выступы казались "вразнобой" по размеру — длительность
-        // и так видна по ширине, дублировать её в высоте не нужно).
-        // Позиционируем БЕЗ захода на сам блок (стык встык, а не поверх).
         const dwellSec = (e.dwellTimeMs || 0) / 1000;
-        const MIN_NUB_WIDTH = 6;
-        const nubWidthAtScale = (dwellSec / 3600) * state.dashPxPerHour;
-        const nubWidth = Math.max(MIN_NUB_WIDTH, nubWidthAtScale);
-        const nubHeight = dwellSec > 0 ? 5 : 0;
-        const dwellNub = nubHeight > 0
-          ? `<span class="eb-dwell-nub" style="height:${nubHeight}px;width:${nubWidth}px;top:-${nubHeight}px" title="${formatSecondsShort(Math.round(dwellSec))}"></span>`
+        const dwellWidth = dwellSec / 3600 * state.dashPxPerHour;
+        const dwellNub = dwellSec > 0
+          ? `<span class="eb-dwell-nub" style="--dwell-width:${dwellWidth}px" title="${formatSecondsShort(Math.round(dwellSec))}"></span>`
           : "";
-        return `<div class="entry-block ${devClass} ${conflictClass} ${editedClass} ${draftClass} ${movedClass} ${liveClass} ${chainClass}" style="left:${leftPx}px;background:${e.color}" data-eidx="${idx}" data-entry-key="${escapeHtml(e.entryKey)}" data-route-id="${escapeHtml(e.routeId)}">
+        const color = RouteMarkers.safeColor(e.color);
+        return `<div class="entry-block ${devClass} ${conflictClass} ${editedClass} ${draftClass} ${movedClass} ${liveClass} ${chainClass}" style="left:${leftPx}px;background-color:${color};--eb-ink:${RouteMarkers.inkFor(color)}" data-eidx="${idx}" data-entry-key="${escapeHtml(e.entryKey)}" data-route-id="${escapeHtml(e.routeId)}">
           ${dwellNub}
           <span class="eb-num">${escapeHtml(e.routeNumber || "•")}</span>
           <span class="eb-time">${formatLocal(normalizeMs(e.effArrival - e.deviationMs))}</span>
@@ -4544,6 +4613,7 @@ function renderDashboard(data) {
   }
 
   dashboardPlatforms.innerHTML = platformsHtml;
+  observePlatformNumbers();
   dashboardGrid.style.width = TIMELINE_WIDTH + "px";
   dashboardGrid.innerHTML = rowsHtml + `<div class="now-line" id="dashNowLine" style="height:${visiblePlatforms.length * PLATFORM_ROW_HEIGHT}px"></div>`;
   dashboardGrid.classList.remove("fade-update");
@@ -4798,7 +4868,7 @@ function buildEntryTooltipHtml(e) {
       }
     }
     if (allShifts.length > 0) {
-      const tipLabel = currentLang() === "ru" ? "Совет: ПКМ → сдвинуть" : "Tip: right-click → shift";
+      const tipLabel = t("shiftTipRightClick");
       html += `<br><span class="tooltip-conflict-tip">💡 ${escapeHtml(tipLabel)} ${allShifts.join(" / ")}</span>`;
     }
   }
@@ -4964,7 +5034,7 @@ async function loadSchedule() {
   try {
     const res = await fetch(`/api/stations/${encodeURIComponent(stationId)}/schedule`);
     const data = await res.json();
-    if (!res.ok) { scheduleMeta.textContent = tServerError(data.error) || "Error"; return; }
+    if (!res.ok) { scheduleMeta.textContent = tServerError(data.error) || t("errorLabel"); return; }
     loadArrivals(stationId).catch(() => {});
     state.lastScheduleData = data;
     // Диагностика пар прямой/обратный
@@ -5616,7 +5686,7 @@ function renderGraph(data) {
         ${escapeHtml(r.routeName)}${r.routeNumber ? " · " + escapeHtml(r.routeNumber) : ""}
         ${r.overlap === "partial" ? `<span class="dir-tag" title="${escapeHtml(t("graphPartialHint"))}">${escapeHtml(t("graphPartialShort"))}</span>` : ""}
         ${r.direction === "backward" ? `<span class="dir-tag">${escapeHtml(t("directionBackwardShort"))}</span>` : ""}
-        (${r.tripCount} ${escapeHtml(t("tripsPerDay", {n: r.tripCount}))})
+        (${escapeHtml(t("tripsPerDay", { n: r.tripCount }))})
         <span class="info-btn" data-route-info="${r.routeId}" title="${escapeHtml(t("modalStops"))}">ⓘ</span>
       </div>`;
     })
@@ -5735,6 +5805,7 @@ async function loadRoutes() {
   state.routesById = new Map(state.routes.map((r) => [r.id, r]));
   populateRouteTypeFilter();
   applyRouteFilters();
+  renderNextFavorites();
 }
 
 function populateRouteTypeFilter() {
@@ -5784,7 +5855,7 @@ function applyRouteFilters() {
     });
   }
   // Избранные маршруты всегда в начале, независимо от фильтров
-  const favSet = new Set(favoriteRoutes.map((r) => r.id));
+  const favSet = new Set(favoriteRoutes.filter(isFavOnThisServer).map((r) => r.id));
   filtered = [
     ...filtered.filter((r) => favSet.has(r.id)),
     ...filtered.filter((r) => !favSet.has(r.id)),
@@ -6006,44 +6077,41 @@ async function openRouteModal(routeId) {
 }
 
 // Строит HTML-секцию "Активные поезда" из _arrivalsCache для данного маршрута
-function buildLiveTripsSection(routeId, lang) {
+function buildLiveTripsSection(routeId) {
   const trips = _depIdxCache.get(routeId);
   if (!trips || trips.length === 0) return "";
   // Только realtime
-  const live = trips.filter(t => t.realtime);
+  const live = trips.filter(trip => trip.realtime);
   if (live.length === 0) return "";
 
-  const rows = live.map(t => {
-    const devMs = t.deviation || 0;
+  const rows = live.map(trip => {
+    const devMs = trip.deviation || 0;
     const devMin = Math.round(devMs / 60000);
     const devHtml = Math.abs(devMs) < 60000
       ? `<span style="color:var(--green)">●</span>`
       : `<span style="color:${devMs > 0 ? "var(--red)" : "var(--green)"}">
-          ${devMs > 0 ? "+" : ""}${devMin} ${lang === "ru" ? "мин" : "min"}
+          ${devMs > 0 ? "+" : ""}${formatMinutesShort(devMin)}
          </span>`;
     // arrival — epoch ms → мс от полуночи → formatLocal
-    const arrivalOfDay = t.tripOriginApproxMs;
-    const carHtml = t.carCount != null
-      ? `<span title="${lang === "ru" ? "Вагонов" : "Cars"}">${"🚃".repeat(Math.min(t.carCount, 8))} ${t.carCount}</span>`
+    const arrivalOfDay = trip.tripOriginApproxMs;
+    const carHtml = trip.carCount != null
+      ? `<span title="${escapeHtml(t("nxcCarsLabel"))}">${"🚃".repeat(Math.min(trip.carCount, 8))} ${trip.carCount}</span>`
       : "—";
     return `<tr>
-      <td><b>#${t.departureIndex}</b></td>
+      <td><b>#${trip.departureIndex}</b></td>
       <td>${formatUtc(arrivalOfDay)}</td>
-      <td>${escapeHtml(t.platformName || "—")}</td>
+      <td>${escapeHtml(trip.platformName || "—")}</td>
       <td>${carHtml}</td>
       <td>${devHtml}</td>
     </tr>`;
   }).join("");
 
-  const h = lang === "ru" ? "Активные поезда (live)" : "Active trains (live)";
-  const cols = lang === "ru"
-    ? ["Рейс", "Прибытие", "Платформа", "Состав", "Задержка"]
-    : ["Trip", "Arrival", "Platform", "Consist", "Delay"];
+  const cols = ["nxcColTrip", "arrivalLabel", "colPlatform", "nxcConsist", "colDelay"];
   return `
-    <h4>🔴 ${h}</h4>
+    <h4>🔴 ${escapeHtml(t("nxcTabLive"))}</h4>
     <div class="timetable-scroll-wrap">
       <table class="live-trips-table">
-        <thead><tr>${cols.map(c => `<th>${c}</th>`).join("")}</tr></thead>
+        <thead><tr>${cols.map(key => `<th>${escapeHtml(t(key))}</th>`).join("")}</tr></thead>
         <tbody>${rows}</tbody>
       </table>
     </div>`;
@@ -6447,7 +6515,7 @@ function renderRouteModal(data, timetable, rawDraft, conflictedTrips) {
           if (Array.isArray(cars) && cars.length) counts = [cars.length];
         }
         if (counts.length === 0) return "";
-        const label = currentLang() === "ru" ? "Вагонов в составе" : "Cars per train";
+        const label = escapeHtml(t("nxcCarsLabel"));
         const val = counts.length === 1 ? counts[0] : counts.join(" / ");
         return `<li><span class="meta-label">${label}:</span> ${val}</li>`;
       })()}
@@ -6598,7 +6666,7 @@ function renderRouteModal(data, timetable, rawDraft, conflictedTrips) {
     </div>
     ${nx.kpis}
     ${metaList}
-    ${buildLiveTripsSection(data.id, currentLang())}
+    ${buildLiveTripsSection(data.id)}
     ${(() => {
       const cars = _carsCache.get(data.number) || null;
       const n = cars ? cars.length : null;
@@ -7305,7 +7373,7 @@ document.getElementById("saveDraftBtn").addEventListener("click", async () => {
     const method = editingDraftId ? "PUT" : "POST";
     const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     const data = await res.json();
-    if (!res.ok) { alert(tServerError(data.error) || "Error"); return; }
+    if (!res.ok) { alert(tServerError(data.error) || t("errorLabel")); return; }
     closeDraftForm();
     await loadRoutes();
     renderDashboardFromCache();
@@ -7505,6 +7573,7 @@ function initSettingsUI() {
 
 function refreshAllViews() {
   applyI18n();
+  renderFavoritesBar();
   if (document.getElementById("serverListSelect")) renderServerList();
   initSettingsUI();
   renderInstructions();
@@ -7525,41 +7594,11 @@ function refreshAllViews() {
 // ============================================================
 // Инструкции
 // ============================================================
-const INSTRUCTIONS = [
-  { id: "schedule-basics" },
-  { id: "drag-edit" },
-  { id: "favorites" },
-  { id: "filters-zoom" },
-  { id: "train-graph" },
-  { id: "route-card" },
-  { id: "drafts" },
-  { id: "problems" },
-  { id: "settings" },
-  { id: "schedule_formula" },
-  { id: "board-editor" },
-];
-
+// Содержимое — public/guide.js (пошаговые руководства с иллюстрациями ru/en)
 function renderInstructions() {
   const container = document.getElementById("instructionsList");
-  if (!container) return;
-  const openIds = new Set(
-    Array.from(container.querySelectorAll(".instruction-item.open")).map((el) => el.dataset.id)
-  );
-  container.innerHTML = INSTRUCTIONS.map(
-    (item) => `
-    <div class="instruction-item ${openIds.has(item.id) ? "open" : ""}" data-id="${item.id}">
-      <div class="instruction-header">
-        <span>${escapeHtml(t("instr_title_" + item.id))}</span>
-        <span class="chevron">▶</span>
-      </div>
-      <div class="instruction-body">${t("instr_body_" + item.id)}</div>
-    </div>`
-  ).join("");
-  container.querySelectorAll(".instruction-header").forEach((header) => {
-    header.addEventListener("click", () => {
-      header.closest(".instruction-item").classList.toggle("open");
-    });
-  });
+  if (!container || !window.Guide) return;
+  window.Guide.render(container, currentLang());
 }
 
 // ============================================================
@@ -7624,6 +7663,7 @@ function buildPrefsPayload() {
     notifCooldownMin: settings.notifCooldownMin,
     delayThresholdMin: settings.delayThresholdMin,
     betaUpdates: settings.betaUpdates,
+    navCollapsed: settings.navCollapsed,
     experimentalUi: settings.experimentalUi,
     routeMarkers: settings.routeMarkers,
     serverUrl: settings.serverUrl,
@@ -7768,10 +7808,11 @@ function showChangelogModal(version, notes) {
     if (line.trim() === "") return "<br>";
     return "<p style=\"margin:0 0 3px;font-size:12px;color:var(--muted)\">" + line + "</p>";
   }).join("");
-  modal.innerHTML = "<button onclick=\"this.closest(\'[data-cl]\').remove()\" style=\"position:absolute;top:12px;right:12px;background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer\">\u2715</button>"
+  const closeLabel = escapeHtml(t("closeDialog"));
+  modal.innerHTML = "<button aria-label=\"" + closeLabel + "\" onclick=\"this.closest(\'[data-cl]\').remove()\" style=\"position:absolute;top:12px;right:12px;background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer\">\u2715</button>"
     + "<div style=\"font-size:11px;color:var(--accent);font-weight:700;margin-bottom:8px;letter-spacing:1px\">v" + version + "</div>"
     + "<div>" + html + "</div>"
-    + "<div style=\"margin-top:20px;text-align:right\"><button onclick=\"this.closest(\'[data-cl]\').remove()\" style=\"background:var(--accent);color:#fff;border:none;border-radius:6px;padding:8px 20px;font-size:13px;cursor:pointer\">OK</button></div>";
+    + "<div style=\"margin-top:20px;text-align:right\"><button onclick=\"this.closest(\'[data-cl]\').remove()\" style=\"background:var(--accent);color:#fff;border:none;border-radius:6px;padding:8px 20px;font-size:13px;cursor:pointer\">" + closeLabel + "</button></div>";
   overlay.setAttribute("data-cl","1");
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
@@ -7920,6 +7961,7 @@ async function savePrefsToServer() {
         notifCooldownMin: settings.notifCooldownMin,
         delayThresholdMin: settings.delayThresholdMin,
         betaUpdates: settings.betaUpdates,
+        navCollapsed: settings.navCollapsed,
         experimentalUi: settings.experimentalUi,
         routeMarkers: settings.routeMarkers,
         ...boardEditorPrefsFields(),
@@ -7950,6 +7992,7 @@ async function loadPrefsFromServer() {
     if (Number.isFinite(Number(p.notifCooldownMin))) settings.notifCooldownMin = Number(p.notifCooldownMin);
     if (Number.isFinite(Number(p.delayThresholdMin))) settings.delayThresholdMin = Number(p.delayThresholdMin);
     if (typeof p.betaUpdates === "boolean") settings.betaUpdates = p.betaUpdates;
+    settings.navCollapsed = p.navCollapsed === true;
     if (typeof p.experimentalUi === "boolean") settings.experimentalUi = p.experimentalUi;
     if (p.routeMarkers && typeof p.routeMarkers === "object" && !Array.isArray(p.routeMarkers)) settings.routeMarkers = p.routeMarkers;
     applyExperimentalUi();
@@ -8008,7 +8051,7 @@ function toggleFavorite(stationId) {
 
 // ---- Маршруты ----
 function isFavoriteRoute(routeId) {
-  return favoriteRoutes.some((r) => r.id === routeId);
+  return favoriteRoutes.some((r) => r.id === routeId && isFavOnThisServer(r));
 }
 // В избранное маршрут добавляется ПАРОЙ с обратным (и убирается тоже парой):
 // прямой и обратный — это одна линия для пользователя, держать в избранном
@@ -8022,10 +8065,10 @@ function favoriteRoutePairIds(routeId) {
 function toggleFavoriteRoute(routeId) {
   const ids = favoriteRoutePairIds(routeId);
   if (isFavoriteRoute(routeId)) {
-    favoriteRoutes = favoriteRoutes.filter((r) => !ids.includes(r.id));
+    favoriteRoutes = favoriteRoutes.filter((r) => !ids.includes(r.id) || !isFavOnThisServer(r));
   } else {
     for (const id of ids) {
-      if (favoriteRoutes.some((r) => r.id === id)) continue;
+      if (isFavoriteRoute(id)) continue;
       const route = state.routesById.get(id);
       if (route) favoriteRoutes.push({ id: route.id, name: route.name, color: route.color, number: route.number, server: currentServerKey() });
     }
@@ -8055,47 +8098,82 @@ function openFavoriteStation(stationId) {
   updateUrlHash();
 }
 
-// Избранные станции в боковом меню нового UI (там полоса избранного над расписанием скрыта)
+// В свёрнутом меню тот же список становится всплывающей панелью.
 function renderNextFavorites() {
   const box = document.getElementById("nextFavs");
   if (!box) return;
-  // те же станции, что в полосе избранного: только этого сервера
+  const toggle = document.getElementById("nextFavsToggle");
   const shown = favorites.filter(isFavOnThisServer);
-  const loaded = state.stations.length > 0;
+  const routeIds = new Set();
+  const routes = favoriteRoutes.filter((r) => {
+    if (!isFavOnThisServer(r) || routeIds.has(r.id)) return false;
+    for (const id of favoriteRoutePairIds(r.id)) routeIds.add(id);
+    return true;
+  });
   const known = new Set(state.stations.map((s) => s.id));
-  box.classList.toggle("is-empty", shown.length === 0);
+  const empty = shown.length === 0 && routes.length === 0;
+  if (empty && box.matches(":popover-open")) box.hidePopover();
+  toggle.hidden = empty;
+  toggle.setAttribute("aria-label", t("favoritesMenu"));
+  box.classList.toggle("is-empty", empty);
+  box.classList.toggle("has-fav-stations", shown.length > 0);
   const xTitle = escapeHtml(t("removeFavorite"));
+  const row = (f, kind, missing, active, stack) => {
+    const cls = `next-fav${active ? " active" : ""}${missing ? " missing" : ""}`;
+    const title = escapeHtml(missing && kind === "station" ? t("favMissingHint") : f.name);
+    return `<div class="${cls}" data-fav-kind="${kind}" data-fav-id="${escapeHtml(f.id)}">
+      <button type="button" class="next-fav-open" title="${title}" ${missing ? "disabled" : ""}><span class="nx-fav-name">${escapeHtml(f.name)}</span>${stack}</button>
+      <button type="button" class="next-fav-x" data-fav-remove title="${xTitle}" aria-label="${xTitle}">×</button></div>`;
+  };
   box.innerHTML =
-    `<div class="next-favs-cap">${escapeHtml(t("favoritesLabel").replace(/:\s*$/, ""))}</div>` +
+    `<div class="next-favs-cap" id="nextFavsHeading">${escapeHtml(t("favoritesMenu"))}</div>` +
     shown.map((f) => {
-      // станции нет на этом сервере — открыть нельзя, только убрать (как .fav-missing в полосе)
-      const missing = loaded && !known.has(f.id);
-      const cls = `next-fav${f.id === state.currentStationId ? " active" : ""}${missing ? " missing" : ""}`;
-      const title = escapeHtml(missing ? t("favMissingHint") : f.name);
-      // стопка бейджей линий станции (две + «+N»), как в макете
+      const missing = known.size > 0 && !known.has(f.id);
       const lines = missing ? [] : nxUniqBadges(nxRoutesAtStation(f.id));
       const stack = lines.length
         ? `<span class="nx-stack">${lines.slice(0, 2).map((r) => nxRouteBadge(r)).join("")}${lines.length > 2 ? nxMoreBadge(lines.length - 2) : ""}</span>`
         : "";
-      return `<div class="${cls}" data-fav-id="${escapeHtml(f.id)}">` +
-        `<button class="next-fav-open" title="${title}"><span class="nx-fav-name">${escapeHtml(f.name)}</span>${stack}</button>` +
-        `<button class="next-fav-x" data-fav-remove title="${xTitle}" aria-label="${xTitle}">×</button></div>`;
+      return row(f, "station", missing, f.id === state.currentStationId, stack);
+    }).join("") +
+    routes.map((f) => {
+      const r = state.routesById.get(f.id) || f;
+      return row(r, "route", state.routes.length > 0 && r === f, false, nxRouteBadge(r));
     }).join("");
   box.querySelectorAll("[data-fav-id]").forEach((row) => {
-    const id = row.dataset.favId;
+    const { favId: id, favKind: kind } = row.dataset;
     row.querySelector(".next-fav-open").addEventListener("click", () => {
-      if (row.classList.contains("missing")) return;
+      if (box.matches(":popover-open")) box.hidePopover();
+      if (kind === "route") {
+        openRouteModal(id);
+        return;
+      }
       switchToTab("schedule");
       openFavoriteStation(id);
     });
     row.querySelector("[data-fav-remove]").addEventListener("click", () => {
-      favorites = favorites.filter((f) => !(f.id === id && isFavOnThisServer(f)));
-      saveFavorites();
-      renderFavoritesBar();
-      updateFavoriteBtn();
+      const wasOpen = box.matches(":popover-open");
+      if (kind === "route") {
+        toggleFavoriteRoute(id);
+        applyRouteFilters();
+      } else {
+        favorites = favorites.filter((f) => !(f.id === id && isFavOnThisServer(f)));
+        saveFavorites();
+        renderFavoritesBar();
+        updateFavoriteBtn();
+      }
+      if (wasOpen) {
+        (box.querySelector("[data-fav-remove]") || document.getElementById("navCollapseToggle")).focus();
+      }
     });
   });
 }
+
+document.getElementById("nextFavs").addEventListener("beforetoggle", (event) => {
+  if (event.newState !== "open") return;
+  const button = document.getElementById("nextFavsToggle").getBoundingClientRect();
+  event.currentTarget.style.setProperty("--favs-left", `${button.right + 8}px`);
+  event.currentTarget.style.setProperty("--favs-top", `${button.top}px`);
+});
 
 function renderFavoritesBar() {
   renderNextFavorites();
@@ -8186,12 +8264,6 @@ function renderNearestTrains() {
   if (upcoming.length === 0) { section.style.display = "none"; return; }
   section.style.display = "";
 
-  const lang = currentLang();
-  const colNum   = lang === "ru" ? "Поезд"    : "Train";
-  const colTime  = lang === "ru" ? "Прибытие" : "Arrival";
-  const colEta   = lang === "ru" ? "Через"    : "ETA";
-  const colDelay = lang === "ru" ? "Задержка" : "Delay";
-
   const rows = upcoming.map((e) => {
     const minsAway = Math.round(e.diffMs / 60000);
     let etaHtml;
@@ -8237,12 +8309,9 @@ function renderNearestTrains() {
     </tr>`;
   }).join("");
 
-  const colPlatform = lang === "ru" ? "Платф." : "Platf.";
-  const colDep = lang === "ru" ? "Отпр." : "Dep.";
+  const cols = ["colTrain", "colTerminus", "colPlatformShort", "arrivalLabel", "colDepartureShort", "colDueIn", "colDelay"];
   list.innerHTML = `<thead><tr class="nb-head">
-    <th>${colNum}</th><th>${lang === "ru" ? "Конечная" : "Terminus"}</th>
-    <th>${colPlatform}</th>
-    <th>${colTime}</th><th>${colDep}</th><th>${colEta}</th><th>${colDelay}</th>
+    ${cols.map(key => `<th>${escapeHtml(t(key))}</th>`).join("")}
   </tr></thead><tbody>${rows}</tbody>`;
 
   list.querySelectorAll("tr[data-route-id]").forEach((row) => {
@@ -8459,7 +8528,7 @@ function getEffectiveDeviation(routeId, plannedDeviationMs) {
     }
 
     const isFav = isFavoriteRoute(ctxEntry.routeId);
-    const copyLabel = currentLang() === "ru" ? "Скопировать сдвиг" : "Copy time shift";
+    const copyLabel = t("copyTimeShift");
 
     const items = [
       { label: `<b>${escapeHtml(ctxEntry.routeNumber ? `${ctxEntry.routeNumber} — ${ctxEntry.routeName}` : ctxEntry.routeName)}</b>`, header: true },

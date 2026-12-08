@@ -46,6 +46,7 @@ desktop.ini
 
 # Claude Code local settings (launch.json остаётся в репозитории)
 .claude/settings.local.json
+.claude/worktrees/
 
 # Env
 .env

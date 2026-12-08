@@ -52,6 +52,7 @@ Editor tab (public/boardEditor.js)
 | `public/map.html` | Network-map viewer: template of the standalone HTML file + live `#v=` view in the system browser |
 | `electron/titlebar.html` | Custom window title bar page (the window's own webContents; app lives in a WebContentsView below) |
 | `public/titlebar.js` | Sends the page's theme colours to the title bar (`set-titlebar-theme` IPC) |
+| `public/guide.js` | Tab «Инструкции»: step-by-step guides with SVG illustrations (global `Guide`, ru+en) |
 | `public/i18n-extra.js` | Translations for DE/FR/PL/PT/CS (merged into I18N at runtime) |
 | `public/routeMarkers.js` | Route markers per transport type: shapes, icons, `RouteMarkers.html()` |
 | `public/ui-next.css` | Experimental UI theme (only under `html.ui-next`), fonts in `public/vendor/fonts` |
@@ -294,6 +295,12 @@ npm run build         # alias for dist:win
 - Merge keeps the colour/width/dash of the FIRST line the user ticked (`mergePick` order); grouped lines with the same path are drawn once; dragging a vertex of a grouped line moves it in every member
 - Hotkeys use `e.code` (Ctrl+Z/Y, tool letters, Ctrl+K) — `e.key` is a Cyrillic letter on the Russian layout. Esc clears the selection AND redraws the overlay; `askText` focuses its field after the mousedown that opened it
 - **Experimental UI**: long page leads and settings hints are folded into «?» buttons (`nxFoldHints`, `#nextHelp`); settings are a 3-column grid with route markers spanning the right column. Test scripts that touch the editor must not click «Построить из MTR» on the dev `data/prefs.json` — back it up first
+
+### Instructions tab (public/guide.js)
+- `Guide.render(container, lang)` draws the whole tab; `renderInstructions()` in app.js only calls it (it is re-run from `refreshAllViews` on language change). The old `instr_*` i18n keys and the `INSTRUCTIONS` array are gone
+- Content = `GUIDES` array of `{id, icon, level 0-2, min, title{ru,en}, lead{ru,en}, steps[S(ru, en, figId, note)]}`. ru and en live in guide.js itself; de/fr/pl/pt/cs are packs `public/guide-<lang>.js` calling `Guide.addLang(lang, {ui, g: {id: {title, lead, steps: [{t, n}]}}, fig: {English figure string: translation}})` — steps are matched to guide.js BY INDEX, so adding/reordering steps in guide.js means updating all five packs, and a new `L(ru, en)` string in a figure needs a `fig` entry in each (missing → English) Text is trusted static HTML (`<b>`, `<code>`) — never put user/server data into it
+- Illustrations (`FIG`) are SVG strings drawn in code with INVENTED data (stations Alpha/Birch/Cedar…, routes R1/R2/L3) — no real servers. Colours come from the theme CSS variables via `.gd-fig` classes in style.css, so dark / ui-next work without changes. Each figure is `(L, n)`: `L(ru, en)` picks the text, `n` = step number for the accent pin (0 = no pin). A step's figure is placed under its text
+- New guide: add a `GUIDES` entry (and a `FIG` builder if it needs a picture). Check visually by inlining style.css + guide.js into a static html — the Browser pane does not load relative files from `file://`
 
 ### Beta (pre-release) updates
 - `settings.betaUpdates` (default false) → `autoUpdater.allowPrerelease` in electron/main.js. Read from `prefs.json` (`readBetaUpdatesPref`) at startup and flipped live via the `set-beta-updates` IPC channel, so no restart is needed

@@ -123,7 +123,7 @@ html.ui-next .next-brand {
   border-bottom: 1px solid rgba(251, 229, 220, 0.16);
   order: 0;
 }
-html.ui-next .next-brand b { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
+html.ui-next .next-brand b { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
 
 html.ui-next .tab-btn {
   position: relative;
@@ -224,6 +224,9 @@ html.ui-next .tab-btn:is([data-tab="schedule"], [data-tab="graph"]).active::afte
 html.ui-next #favoritesBar { display: none !important; }
 html.ui-next .next-favs { display: flex !important; flex-direction: column; gap: 0; }
 html.ui-next .next-favs.is-empty { display: none !important; }
+html.ui-next .next-favs:not([popover]):not(.has-fav-stations),
+html.ui-next .next-favs:not([popover]) [data-fav-kind="route"],
+html.ui-next #nextFavsToggle { display: none !important; }
 html.ui-next .next-favs-cap {
   margin: 16px 0 6px;
   padding: 0 10px;
@@ -822,6 +825,19 @@ html.ui-next .pl-name {
   overflow: hidden;
   white-space: nowrap;
 }
+html.ui-next .pl-number { display: block; flex: none; }
+html.ui-next .pl-name.pl-overflow { justify-content: flex-start; }
+html.ui-next .pl-overflow .pl-number {
+  animation: platform-number-scroll var(--pl-duration) linear infinite alternate;
+}
+html.ui-next .pl-overflow:hover .pl-number { animation-play-state: paused; }
+@keyframes platform-number-scroll {
+  0%, 15% { transform: translateX(0); }
+  85%, 100% { transform: translateX(var(--pl-offset)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.ui-next .pl-overflow .pl-number { animation: none; }
+}
 html.ui-next .pl-meta { display: flex !important; flex-direction: column; min-width: 0; line-height: 1.25; }
 html.ui-next .pl-meta b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.ui-next .pl-meta small { font-size: 11.5px; font-weight: 400; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -861,7 +877,24 @@ html.ui-next .entry-block {
 }
 html.ui-next .entry-block > * { transform: skewX(11deg); }
 html.ui-next .entry-block .eb-num { font-size: 10.5px; font-weight: 500; position: static; }
-html.ui-next .entry-block :is(.eb-time, .eb-actual-time, .eb-edited-tag, .eb-dwell-nub) { display: none; }
+html.ui-next .entry-block :is(.eb-time, .eb-actual-time, .eb-edited-tag) { display: none; }
+html.ui-next .entry-block .eb-dwell-nub {
+  left: calc(50% - 3px);
+  top: -5px;
+  height: 3px;
+  width: max(1px, var(--dwell-width));
+  background: #fff;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(32,34,40,.35);
+  pointer-events: none;
+}
+html.ui-next #navCollapseToggle {
+  display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0;
+  color: var(--muted); background: transparent; border: 0; border-radius: 6px; margin-left: auto;
+}
+html.ui-next #navCollapseToggle:hover { color: var(--text); background: var(--nx-active); }
+html.ui-next .nav-collapsed #navCollapseToggle { margin: 0; }
+html.ui-next .nav-collapsed #navCollapseToggle svg { transform: rotate(180deg); }
 /* Состояния — как в классическом виде: контур внутри блока + свечение снаружи.
    Контур (--eb-ring) и свечение (--eb-glow) складываются, поэтому «опаздывает и в конфликте» видно оба */
 html.ui-next .entry-block {
@@ -885,8 +918,8 @@ html.ui-next .entry-block.is-edited.has-conflict { --eb-glow: 0 0 0 2px var(--re
 html.ui-next .entry-block.is-draft {
   border: 0;
   opacity: 1;
-  background: repeating-linear-gradient(135deg, #D6FFF6 0 3px, rgba(214, 255, 246, 0.25) 3px 7px) !important;
-  color: var(--nx-ink);
+  background-image: repeating-linear-gradient(135deg, #D6FFF6 0 3px, #a5c9c2 3px 7px);
+  color: #000;
 }
 /* «!» конфликта — маленький значок в углу */
 html.ui-next .entry-block .eb-warning {
@@ -1468,41 +1501,80 @@ html.ui-next .board-zoom-label { color: var(--text); }
 /* ============================================================
    Редакторы v2: общий каркас вкладки «Редактор» (схема сети и табло).
    body[data-nx-editor] = "scheme" | "boards" ставит nxEditorShell (app.js).
-   Меню — полоса 56px только со значками, шапки страницы нет, сверху строка
+   Меню сворачивается до значков по кнопке. У редакторов сверху строка
    документа 52px, ниже ряд: [левая панель табло 248] | холст | инспектор 300.
    Контейнеры #nxEd* наполняют задачи редакторов через nxMove.
    ============================================================ */
 @media (min-width: 901px) {
-  html.ui-next body[data-nx-editor] { grid-template-columns: 56px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  html.ui-next body.nav-collapsed { grid-template-columns: 56px minmax(0, 1fr); }
+  html.ui-next body[data-nx-editor] { grid-template-rows: minmax(0, 1fr); }
   html.ui-next body[data-nx-editor] .topbar { display: none; }
-  html.ui-next body[data-nx-editor] nav.tabs { grid-row: 1; align-items: center; gap: 4px; padding: 12px 0 10px; overflow: hidden auto; }
+  html.ui-next body[data-nx-editor] nav.tabs { grid-row: 1; }
+  html.ui-next body.nav-collapsed nav.tabs { align-items: center; gap: 4px; padding: 12px 0 10px; overflow: hidden auto; }
   html.ui-next body[data-nx-editor] main { grid-row: 1; }
-  html.ui-next body[data-nx-editor] .next-brand { justify-content: center; gap: 0; padding: 0 0 8px; margin: 0 0 4px; border-bottom: 0; }
-  html.ui-next body[data-nx-editor] .next-brand b,
-  html.ui-next body[data-nx-editor] .next-nav-group,
-  html.ui-next body[data-nx-editor] .next-favs { display: none !important; }
+  html.ui-next body.nav-collapsed .next-brand { flex-direction: column; justify-content: center; gap: 6px; padding: 0 0 8px; margin: 0 0 4px; border-bottom: 0; }
+  html.ui-next body.nav-collapsed .next-brand b,
+  html.ui-next body.nav-collapsed .next-nav-group { display: none !important; }
+
+  html.ui-next body.nav-collapsed #nextFavsToggle:not([hidden]) {
+    display: grid !important;
+    order: 8;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+  }
+  html.ui-next body.nav-collapsed #nextFavsToggle:hover,
+  html.ui-next body.nav-collapsed #nextFavsToggle:has(+ :popover-open) {
+    background: var(--nx-active);
+    color: var(--text);
+  }
+  html.ui-next .next-favs[popover]:not(:popover-open) { display: none !important; }
+  html.ui-next .next-favs:popover-open {
+    position: fixed;
+    inset: auto;
+    left: var(--favs-left);
+    bottom: max(8px, calc(100dvh - var(--favs-top) - 40px));
+    margin: 0;
+    padding: 8px;
+    width: 260px;
+    max-height: min(320px, max(0px, calc(var(--favs-top) + 32px)));
+    overflow: auto;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px #0006;
+  }
+  html.ui-next .next-favs:popover-open .next-favs-cap { margin: 4px 0 6px; }
+  html.ui-next .next-favs:popover-open .next-fav { flex: none; }
   /* пункт — квадрат 40 со значком; подпись скрыта визуально (font-size 0), в DOM остаётся, текст ещё и в title */
-  html.ui-next body[data-nx-editor] nav.tabs .tab-btn,
-  html.ui-next body[data-nx-editor] nav.tabs .tab-btn:is([data-tab="schedule"], [data-tab="graph"]) {
+  html.ui-next body.nav-collapsed nav.tabs .tab-btn,
+  html.ui-next body.nav-collapsed nav.tabs .tab-btn:is([data-tab="schedule"], [data-tab="graph"]) {
     width: 40px; height: 40px; padding: 0; gap: 0;
     justify-content: center;
     border-radius: 10px;
     font-size: 0;
   }
   /* «Табло станции» и «График» в обычном меню — подпункты без значков; здесь у каждого свой значок */
-  html.ui-next body[data-nx-editor] .tab-btn:is([data-tab="schedule"], [data-tab="graph"])::before { display: block; }
-  html.ui-next body[data-nx-editor] .tab-btn[data-tab="schedule"] { --nx-ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M9 3h6 M12 21a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z M12 10v3.5l2.5 1.5'/></svg>"); }
-  html.ui-next body[data-nx-editor] .tab-btn[data-tab="graph"] { --nx-ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M3 3v18h18 M7 15l4-5 3 3 6-8'/></svg>"); }
-  html.ui-next body[data-nx-editor] .tab-btn:is([data-tab="schedule"], [data-tab="graph"]).active { background: var(--nx-active); color: var(--text); }
+  html.ui-next body.nav-collapsed .tab-btn:is([data-tab="schedule"], [data-tab="graph"])::before { display: block; }
+  html.ui-next body.nav-collapsed .tab-btn[data-tab="schedule"] { --nx-ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M9 3h6 M12 21a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z M12 10v3.5l2.5 1.5'/></svg>"); }
+  html.ui-next body.nav-collapsed .tab-btn[data-tab="graph"] { --nx-ic: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M3 3v18h18 M7 15l4-5 3 3 6-8'/></svg>"); }
+  html.ui-next body.nav-collapsed .tab-btn:is([data-tab="schedule"], [data-tab="graph"]).active { background: var(--nx-active); color: var(--text); }
   /* полоска активного пункта — на левом краю панели меню (кнопка отступает от него на 7px) */
-  html.ui-next body[data-nx-editor] .tab-btn.active::after,
-  html.ui-next body[data-nx-editor] .tab-btn:is([data-tab="schedule"], [data-tab="graph"]).active::after { display: block; left: -7px; top: 10px; bottom: 10px; width: 3px; background: var(--accent); }
-  html.ui-next body[data-nx-editor] .tab-btn[data-tab="instructions"] { margin-top: auto; }
-  html.ui-next body[data-nx-editor] nav.tabs:has(.status-badge) .tab-btn[data-tab="instructions"] { margin-top: 0; }
+  html.ui-next body.nav-collapsed .tab-btn.active::after,
+  html.ui-next body.nav-collapsed .tab-btn:is([data-tab="schedule"], [data-tab="graph"]).active::after { display: block; left: -7px; top: 10px; bottom: 10px; width: 3px; background: var(--accent); }
+  html.ui-next body.nav-collapsed .tab-btn[data-tab="instructions"] { margin-top: auto; }
+  html.ui-next body.nav-collapsed nav.tabs:has(.status-badge) .tab-btn[data-tab="instructions"] { margin-top: 0; }
   /* счётчик проблем — точка на значке */
-  html.ui-next body[data-nx-editor] .tab-btn .nx-cnt { position: absolute; top: 5px; right: 4px; margin: 0; padding: 0 4px; font-size: 9.5px; line-height: 14px; }
+  html.ui-next body.nav-collapsed .tab-btn .nx-cnt { position: absolute; top: 5px; right: 4px; margin: 0; padding: 0 4px; font-size: 9.5px; line-height: 14px; }
   /* статус MTR в меню (браузер): остаётся только точка */
-  html.ui-next body[data-nx-editor] nav.tabs .status-badge { width: 40px; margin: auto 0 6px; padding: 0; gap: 0; justify-content: center; font-size: 0; }
+  html.ui-next body.nav-collapsed nav.tabs .status-badge { width: 40px; margin: auto 0 6px; padding: 0; gap: 0; justify-content: center; font-size: 0; }
 }
 
 /* вводные подсказки редакторов — только в разделе «?» / инструкции; прячем явно, а не через :first-child */
@@ -1600,11 +1672,11 @@ html.ui-next .nx-build-pop #schemeTypesPanel label {
 }
 html.ui-next .nx-build-pop #schemeTypesPanel label:hover { background: var(--nx-raised-hover); }
 html.ui-next .nx-build-pop #schemeTypesPanel label:has(input:checked) { box-shadow: inset 0 0 0 1.5px var(--nx-mint); color: var(--text); }
-html.ui-next .nx-build-pop #schemeTypesPanel input {
+html.ui-next .nx-build-pop #schemeTypesPanel input[type="checkbox"] {
   appearance: none; -webkit-appearance: none; flex: none; margin: 0; width: 14px; height: 14px;
   border-radius: 4px; box-shadow: inset 0 0 0 1.5px rgba(251, 229, 220, 0.3); background: transparent; cursor: pointer;
 }
-html.ui-next .nx-build-pop #schemeTypesPanel input:checked {
+html.ui-next .nx-build-pop #schemeTypesPanel input[type="checkbox"]:checked {
   box-shadow: none; background: var(--accent) center / 10px 10px no-repeat
     url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path d='M2 5.2l2 2 4-4.4' stroke='%23241651' stroke-width='1.6' fill='none'/></svg>");
 }
@@ -1779,4 +1851,115 @@ html.ui-next tr.clickable-row:hover td { background: rgba(41, 39, 65, 0.5); }
 
 @media (prefers-reduced-motion: reduce) {
   html.ui-next * { transition: none !important; animation: none !important; }
+}
+
+/* ---------- Редакторы v2: строка документа схемы ----------
+   Слева переключатель схем (#nxSchemeDoc → #nxEdDoc), справа действия (#nxSchemeActs → #nxEdActions).
+   Кнопки тулбара переносит nxEditorShell в слоты .nx-slot; меню строит networkScheme.js (renderSchemeMenu) */
+html.ui-next .nx-ed-doc > .nx-scheme-doc.next-only { display: flex !important; align-items: center; gap: 10px; min-width: 0; }
+html.ui-next .nx-ed-actions > .nx-scheme-acts.next-only { display: flex !important; align-items: center; gap: 8px; }
+html.ui-next .nx-slot { display: contents; }
+html.ui-next .nx-vsep { flex: none; width: 1px; height: 22px; background: rgba(251, 229, 220, 0.12); }
+/* старый тулбар схемы пуст (всё переехало в строку документа и окно «Построить») */
+html.ui-next body[data-nx-editor="scheme"] #boardModeScheme > .board-toolbar { display: none; }
+/* в колонке инструментов остался разделитель от ↶ ↷ */
+html.ui-next .scheme-tools > .scheme-tools-sep:last-child { display: none; }
+
+html.ui-next .nx-menu-wrap { position: relative; display: inline-flex; min-width: 0; }
+html.ui-next .nx-docsw {
+  display: inline-flex; align-items: center; gap: 9px; min-width: 0; max-width: 100%; height: 36px;
+  padding: 0 10px 0 8px; border: 0; border-radius: 10px; background: transparent;
+  color: var(--text); font-size: 15px; font-weight: 700; letter-spacing: -0.01em; cursor: pointer;
+}
+html.ui-next .nx-docsw:hover,
+html.ui-next .nx-docsw[aria-expanded="true"] { background: #1E1D24; }
+html.ui-next .nx-sq { flex: none; width: 22px; height: 22px; border-radius: 6px; background: #292741; display: inline-flex; align-items: center; justify-content: center; }
+html.ui-next .nx-docname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.ui-next .nx-chev { flex: none; color: var(--muted); }
+html.ui-next .nx-docstats { flex: none; font: 400 11.5px var(--nx-mono); color: var(--muted); white-space: nowrap; }
+
+/* выпадающие меню (схемы, экспорт) */
+html.ui-next .nx-menu {
+  display: none; position: absolute; left: 0; top: calc(100% + 8px); z-index: 90;
+  box-sizing: border-box; min-width: 250px; max-width: 340px; padding: 6px;
+  border-radius: 12px; background: var(--panel);
+  box-shadow: 0 12px 30px rgba(36, 22, 81, 0.35), 0 0 0 1px rgba(214, 255, 246, 0.07);
+}
+html.ui-next .nx-menu-right { left: auto; right: 0; min-width: 190px; }
+html.ui-next .nx-menu-wrap.open > .nx-menu { display: block; }
+html.ui-next .nx-menu-list { max-height: min(320px, 50vh); overflow-y: auto; }
+html.ui-next .nx-menu-sep { height: 1px; margin: 6px 4px; background: var(--nx-line); }
+html.ui-next .nx-mi,
+html.ui-next .nx-menu-acts button,
+html.ui-next .nx-menu-right button {
+  display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text);
+  font-size: 12.5px; font-weight: 400; text-align: left; cursor: pointer;
+}
+html.ui-next .nx-mi:hover,
+html.ui-next .nx-menu-acts button:hover:not(:disabled),
+html.ui-next .nx-menu-right button:hover,
+html.ui-next .nx-mi:focus-visible,
+html.ui-next .nx-menu-acts button:focus-visible,
+html.ui-next .nx-menu-right button:focus-visible { background: #1E1D24; outline: 0; }
+html.ui-next .nx-mi-ck { flex: none; width: 14px; color: var(--nx-mint); font-size: 12px; }
+html.ui-next .nx-mi-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.ui-next .nx-mi.on .nx-mi-name { font-weight: 600; }
+html.ui-next .nx-mi-n { flex: none; font: 400 11.5px var(--nx-mono); color: var(--muted); }
+/* действия над схемой: кнопки тулбара с глифом в тексте — подпись берём из title (он переводится) */
+html.ui-next .nx-menu-acts button { font-size: 12.5px; }
+html.ui-next .nx-menu-acts button::after { content: attr(title); }
+html.ui-next .nx-menu-acts button:disabled { opacity: 0.4; cursor: default; }
+html.ui-next .nx-menu-acts #schemeNewBtn,
+html.ui-next .nx-menu-acts #schemeRenameBtn,
+html.ui-next .nx-menu-acts #schemeDupBtn,
+html.ui-next .nx-menu-acts #schemeDelBtn { font-size: 0; }
+html.ui-next .nx-menu-acts button::before { flex: none; width: 14px; text-align: center; font-size: 13px; color: var(--nx-soft); }
+html.ui-next .nx-menu-acts #schemeNewBtn::before { content: "＋"; }
+html.ui-next .nx-menu-acts #schemeRenameBtn::before { content: "✎"; }
+html.ui-next .nx-menu-acts #schemeDupBtn::before { content: "⧉"; }
+html.ui-next .nx-menu-acts #schemeDelBtn::before { content: "✕"; color: var(--red); }
+html.ui-next .nx-menu-acts button::after { font-size: 12.5px; }
+
+/* действия справа */
+html.ui-next .nx-hist { display: inline-flex; gap: 2px; }
+html.ui-next .nx-hist .icon-btn {
+  width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px; background: transparent;
+  color: var(--nx-soft); font-size: 18px; line-height: 1; display: inline-flex; align-items: center; justify-content: center;
+}
+html.ui-next .nx-hist .icon-btn:hover { background: #1E1D24; color: var(--text); }
+/* «Живые данные» — тумблер 30×18 */
+html.ui-next .nx-slot > label.board-sections {
+  display: inline-flex; align-items: center; gap: 8px; height: 32px; margin: 0; padding: 0 10px 0 8px;
+  border-radius: 9px; color: var(--muted); font-size: 12.5px; cursor: pointer;
+}
+html.ui-next .nx-slot > label.board-sections:hover { background: #1E1D24; }
+html.ui-next .nx-slot > label.board-sections:has(#schemeLiveToggle:checked) { color: var(--nx-mint); }
+html.ui-next #schemeLiveToggle {
+  appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 30px; height: 18px; margin: 0;
+  border-radius: 9px; background: #1E1D24; box-shadow: inset 0 0 0 1px rgba(251, 229, 220, 0.22); cursor: pointer;
+}
+html.ui-next #schemeLiveToggle::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--muted); transition: transform 0.15s;
+}
+html.ui-next #schemeLiveToggle:checked { background: var(--nx-mint); box-shadow: none; }
+html.ui-next #schemeLiveToggle:checked::after { background: var(--panel); transform: translateX(12px); }
+html.ui-next #schemeLiveToggle:focus-visible { outline: 2px solid var(--nx-mint); outline-offset: 2px; }
+html.ui-next .nx-ed-actions #schemeGenerateBtn,
+html.ui-next .nx-exp-btn,
+html.ui-next .nx-ed-actions #schemePublishBtn {
+  height: 32px; padding: 0 12px; border: 0; border-radius: 9px; font-size: 12.5px; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+}
+html.ui-next .nx-ed-actions #schemeGenerateBtn { order: 0; background: var(--text); color: var(--nx-ink); font-weight: 600; }
+html.ui-next .nx-ed-actions #schemeGenerateBtn:hover { background: #fff; }
+html.ui-next .nx-exp-btn { background: #1E1D24; color: var(--text); font-weight: 500; }
+html.ui-next .nx-exp-btn:hover,
+html.ui-next .nx-exp-btn[aria-expanded="true"] { background: var(--nx-raised-hover); }
+html.ui-next .nx-ed-actions #schemePublishBtn { background: var(--accent); color: var(--nx-ink); font-weight: 700; padding: 0 14px; }
+html.ui-next .nx-ed-actions #schemePublishBtn:hover { background: #FF9564; }
+
+html.ui-next .nx-build-pop #schemeTypesPanel .scheme-route-choices label {
+  display: flex; height: auto; min-height: 34px; padding: 5px 8px; border-radius: 6px;
 }

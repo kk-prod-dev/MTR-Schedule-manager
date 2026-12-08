@@ -44,11 +44,11 @@ const NetworkScheme = (function () {
   const C = () => window.SchemeCore;
   let project = null;
   // alignTol — допуск выравнивания перегонов при построении, градусы (0 = выкл)
-  let ui = { mode: "timetable", types: null, live: false, alignTol: 15, compress: 5, minGap: 0, customIcons: [] };
+  let ui = { mode: "timetable", types: null, live: false, alignTol: 15, compress: 5, minGap: 0, customIcons: [], joinVertices: true };
   // что ставит инструмент «Значок»: категория, вариант, плашка, цвет или свой рисунок
   const iconPick = { icon: "park", variant: 0, plate: "circle", plateColor: "", fill: "", img: "" };
   const ICON_PX = 512, ICON_LIB_MAX = 30;
-  let schemeData = null;
+  let schemeData = null, schemeDataServer = null;
   let initialized = false;
   const el = {};
 
@@ -219,14 +219,91 @@ const NetworkScheme = (function () {
     for (let k = 1; k < steps; k++) out.push({ x: p.x + (dx / steps) * k, y: p.y + (dy / steps) * k });
     return out;
   }
-  // Варианты трассы перегона: прямой — один; иначе два излома (диагональ
-  // первой или в конце). Каждый — список промежуточных узлов, включая излом
-  function hopRoutes(a, b, grid) {
+  function hopElbows(a, b) {
     const dx = b.x - a.x, dy = b.y - a.y;
-    if (!dx || !dy || Math.abs(dx) === Math.abs(dy)) return [gridCellsBetween(a, b, grid)];
+    if (!dx || !dy || Math.abs(dx) === Math.abs(dy)) return [];
     const m = Math.min(Math.abs(dx), Math.abs(dy)), sx = Math.sign(dx), sy = Math.sign(dy);
-    return [{ x: a.x + sx * m, y: a.y + sy * m }, { x: b.x - sx * m, y: b.y - sy * m }]
-      .map((e) => [...gridCellsBetween(a, e, grid), e, ...gridCellsBetween(e, b, grid)]);
+    return [{ x: a.x + sx * m, y: a.y + sy * m }, { x: b.x - sx * m, y: b.y - sy * m }];
+  }
+
+  // Варианты трассы — списки промежуточных узлов, включая излом.
+  function hopRoutes(a, b, grid) {
+    const elbows = hopElbows(a, b);
+    if (!elbows.length) return [gridCellsBetween(a, b, grid)];
+    return elbows.map((e) => [...gridCellsBetween(a, e, grid), e, ...gridCellsBetween(e, b, grid)]);
+  }
+
+  const direction = (dx, dy) => Math.atan2(dy, dx);
+  const angleBetween = (a, b) => {
+    const diff = Math.abs(a - b);
+    return Math.min(diff, 2 * Math.PI - diff);
+  };
+  const turnCost = (a, b, original = Math.PI / 4) => {
+    const steps = Math.round(angleBetween(a, b) / (Math.PI / 4));
+    // Возврат по входящему отрезку допустим у реального разворота маршрута.
+    if (original >= 3 * Math.PI / 4) return steps === 4 ? 12 : steps * 3;
+    return [0, 3, 8, 24, 1000][steps] * (original <= Math.PI / 8 ? 2 : 1);
+  };
+  function worldTurn(a, b, c, stations) {
+    const p = stations.get(a), q = stations.get(b), r = stations.get(c);
+    if (!p || !q || !r || a === b || b === c) return undefined;
+    if ((p.x === q.x && p.z === q.z) || (q.x === r.x && q.z === r.z)) return undefined;
+    return angleBetween(direction(q.x - p.x, q.z - p.z), direction(r.x - q.x, r.z - q.z));
+  }
+
+  // Общий перегон получает один изгиб, оценённый по подходам всех линий.
+  function chooseElbows(seqs, pos, occ, grid, stations) {
+    const hops = new Map();
+    const dirs = (a, b, e) => [
+      direction((e || b).x - a.x, (e || b).y - a.y),
+      direction(b.x - (e || a).x, b.y - (e || a).y),
+    ];
+    for (const ids of seqs) {
+      for (const [from, to] of hopsOf(ids)) {
+        const key = hopKey(from, to);
+        if (hops.has(key)) continue;
+        const [a, b] = [pos.get(from < to ? from : to), pos.get(from < to ? to : from)];
+        const elbows = hopElbows(a, b);
+        const routes = hopRoutes(a, b, grid);
+        const options = routes.map((cells, i) => {
+          const elbow = elbows[i];
+          return { elbow, forward: dirs(a, b, elbow), reverse: dirs(b, a, elbow),
+            cost: 10 * cells.filter((q) => occ.has(pkey(q))).length };
+        });
+        hops.set(key, { options, index: options.length > 1 && options[1].cost < options[0].cost ? 1 : 0, turns: [] });
+      }
+    }
+    for (const ids of seqs) {
+      for (let i = 1; i < ids.length - 1; i++) {
+        const [a, b, c] = [ids[i - 1], ids[i], ids[i + 1]];
+        const inHop = hops.get(hopKey(a, b)), outHop = hops.get(hopKey(b, c));
+        if (!inHop || !outHop || inHop === outHop) continue;
+        const original = worldTurn(a, b, c, stations);
+        const cost = () => turnCost(
+          inHop.options[inHop.index][a < b ? "forward" : "reverse"][1],
+          outHop.options[outHop.index][b < c ? "forward" : "reverse"][0],
+          original,
+        );
+        inHop.turns.push(cost);
+        outHop.turns.push(cost);
+      }
+    }
+    for (let pass = 0; pass < 4; pass++) {
+      let changed = false;
+      for (const hop of hops.values()) {
+        if (hop.options.length < 2) continue;
+        const score = () => hop.options[hop.index].cost + hop.turns.reduce((sum, cost) => sum + cost(), 0);
+        const before = score();
+        hop.index = 1 - hop.index;
+        if (score() < before) changed = true;
+        else hop.index = 1 - hop.index;
+      }
+      if (!changed) break;
+    }
+    return new Map([...hops].flatMap(([key, hop]) => {
+      const { elbow } = hop.options[hop.index];
+      return elbow ? [[key, elbow]] : [];
+    }));
   }
 
   // via: hopKey -> точки трассы перегона, заданные заранее (от станции с
@@ -234,7 +311,6 @@ const NetworkScheme = (function () {
   function buildPath(ids, pos, occ, elbows, grid, via) {
     const pts = [];
     let prevDir = null;
-    const sgn = Math.sign;
     // излом, у которого трасса проходит через чужую станцию, — хуже
     const through = (a, e, b) => [...gridCellsBetween(a, e, grid), e, ...gridCellsBetween(e, b, grid)]
       .filter((q) => occ.has(pkey(q))).length;
@@ -250,29 +326,27 @@ const NetworkScheme = (function () {
         const list = ids[i - 1] < ids[i] ? fixed : fixed.slice().reverse();
         for (const q of list) pts.push({ x: q.x, y: q.y });
         const e = list[list.length - 1];
-        prevDir = sgn(b.x - e.x) + ":" + sgn(b.y - e.y);
+        prevDir = direction(b.x - e.x, b.y - e.y);
       } else if (dx && dy && Math.abs(dx) !== Math.abs(dy)) {
         const segKey = [ids[i - 1], ids[i]].sort().join("|");
         let e = elbows.get(segKey);
         if (!e) {
-          const m = Math.min(Math.abs(dx), Math.abs(dy));
-          const eDiag = { x: a.x + sgn(dx) * m, y: a.y + sgn(dy) * m };
-          const eStraight = { x: b.x - sgn(dx) * m, y: b.y - sgn(dy) * m };
-          const dirOf = (p, q) => sgn(q.x - p.x) + ":" + sgn(q.y - p.y);
+          const [eDiag, eStraight] = hopElbows(a, b);
           // и дальше: если следующий перегон ровный, в станцию лучше
           // приходить в его направлении — иначе станция окажется в изломе
           const c2 = i + 1 < ids.length ? pos.get(ids[i + 1]) : null;
           const ox = c2 && c2.x - b.x, oy = c2 && c2.y - b.y;
-          const nextDir = c2 && (ox || oy) && (!ox || !oy || Math.abs(ox) === Math.abs(oy)) ? dirOf(b, c2) : null;
-          const score = (c) => through(a, c, b) * 10 + (prevDir && dirOf(a, c) !== prevDir ? 1 : 0)
-            + (nextDir && dirOf(c, b) !== nextDir ? 1 : 0);
+          const nextDir = c2 && (ox || oy) && (!ox || !oy || Math.abs(ox) === Math.abs(oy)) ? direction(ox, oy) : null;
+          const score = (c) => through(a, c, b) * 10
+            + (prevDir === null ? 0 : turnCost(prevDir, direction(c.x - a.x, c.y - a.y)))
+            + (nextDir === null ? 0 : turnCost(direction(b.x - c.x, b.y - c.y), nextDir));
           e = score(eDiag) < score(eStraight) ? eDiag : eStraight;
           elbows.set(segKey, e);
         }
         pts.push({ x: e.x, y: e.y });
-        prevDir = sgn(b.x - e.x) + ":" + sgn(b.y - e.y);
+        prevDir = direction(b.x - e.x, b.y - e.y);
       } else {
-        prevDir = sgn(dx) + ":" + sgn(dy);
+        prevDir = direction(dx, dy);
       }
       pts.push(b);
     }
@@ -307,9 +381,10 @@ const NetworkScheme = (function () {
    * туда не встала другая станция. Возвращает пути групп (fixed[i] — путь,
    * который уже задан и не перестраивается).
    */
-  function slideOffBends(groups, fixed, pos, occ, movable, elbows, grid, style) {
+  function slideOffBends(groups, fixed, pos, occ, movable, grid, style, stations) {
     const via = new Map();
     const idsOf = groups.map((gr) => gr.fullIds.filter((id) => pos.has(id)).filter((id, i, arr) => i === 0 || id !== arr[i - 1]));
+    const elbows = chooseElbows(idsOf.filter((_, gi) => !fixed[gi]), pos, occ, grid, stations);
     const build = (gi) => buildPath(idsOf[gi], pos, occ, elbows, grid, via);
     const paths = groups.map((_, gi) => fixed[gi] || build(gi));
     const byStation = new Map();
@@ -665,20 +740,20 @@ const NetworkScheme = (function () {
    * перегон берётся, если он ровный). Проход трассы через чужую станцию —
    * штраф ×10, как в untangle.
    */
-  function unbend(pos, groups, movable, occ, grid) {
+  function unbend(pos, groups, movable, occ, grid, stations) {
     const seqs = groups.map((g) => g.fullIds.filter((id) => pos.has(id)).filter((id, i, a) => i === 0 || id !== a[i - 1]));
     const occBy = new Map();
     seqs.forEach((s, si) => s.forEach((id, i) => {
       if (!movable.has(id)) return;
       if (!occBy.has(id)) occBy.set(id, []);
-      occBy.get(id).push([si, i]);
+      occBy.get(id).push([si, i, worldTurn(s[i - 1], id, s[i + 1], stations)]);
     }));
     const at = new Map();
     for (const [id, p] of pos) at.set(pkey(p), id);
     const allHops = [];
     const seenHop = new Set();
     for (const s of seqs) for (const [a, b] of hopsOf(s)) { const k = hopKey(a, b); if (!seenHop.has(k)) { seenHop.add(k); allHops.push([a, b]); } }
-    const dirOf = (p, q) => Math.sign(q.x - p.x) + ":" + Math.sign(q.y - p.y);
+    const dirOf = (p, q) => direction(q.x - p.x, q.y - p.y);
     const octiHop = (p, q) => { const dx = q.x - p.x, dy = q.y - p.y; return (dx || dy) && (!dx || !dy || Math.abs(dx) === Math.abs(dy)); };
     // варианты трассы a→b: первый/последний шаг, излом, проходы сквозь станции
     const variants = (aId, bId) => {
@@ -704,7 +779,7 @@ const NetworkScheme = (function () {
     };
     const localCost = (id) => {
       let cost = 0;
-      for (const [si, i] of occBy.get(id)) {
+      for (const [si, i, original] of occBy.get(id)) {
         const s = seqs[si];
         const vin = i > 0 ? variants(s[i - 1], id) : [null];
         const vout = i + 1 < s.length ? variants(id, s[i + 1]) : [null];
@@ -714,9 +789,9 @@ const NetworkScheme = (function () {
         for (const a of vin) {
           for (const b of vout) {
             let c = 0;
-            if (a) c += a.elbow + 10 * a.through + (before && a.first !== before ? 3 : 0);
-            if (b) c += b.elbow + 10 * b.through + (after && b.last !== after ? 3 : 0);
-            if (a && b && a.last !== b.first) c += 3;
+            if (a) c += a.elbow + 10 * a.through + (before === null ? 0 : turnCost(before, a.first));
+            if (b) c += b.elbow + 10 * b.through + (after === null ? 0 : turnCost(b.last, after));
+            if (a && b) c += turnCost(a.last, b.first, original);
             best = Math.min(best, c);
           }
         }
@@ -1204,7 +1279,7 @@ const NetworkScheme = (function () {
     const freshSet = new Set(fresh);
     gridAlign(pos, allHops, alignable, freshSet, occ, grid);
     untangle(pos, allHops, alignable, freshSet, occ, grid);
-    unbend(pos, groups, freshSet, occ, grid);
+    unbend(pos, groups, freshSet, occ, grid, stById);
 
     const usedPrev = new Set();
     const plan = groups.map((g) => {
@@ -1218,7 +1293,7 @@ const NetworkScheme = (function () {
         && !g.fullIds.some((s) => freshSet.has(s)) && old.points.length >= 2;
       return { id, old, ids, sameRoute };
     });
-    const paths = slideOffBends(groups, plan.map((x) => (x.sameRoute ? x.old.points : null)), pos, occ, freshSet, new Map(), grid, prev.style);
+    const paths = slideOffBends(groups, plan.map((x) => (x.sameRoute ? x.old.points : null)), pos, occ, freshSet, grid, prev.style, stById);
     // первый по порядку MTR маршрут каждого номера — его цвет и название
     const firstOfNumber = new Map();
     for (const g of groups) {
@@ -1403,6 +1478,7 @@ const NetworkScheme = (function () {
     lastDrawn = C().render(el.scene, project, { live: ui.live ? liveData : null, highlight: hl });
     applyView();
     renderOverlay();
+    updateDocStats();
   }
 
   // ------------------------------------------------------------
@@ -1421,7 +1497,7 @@ const NetworkScheme = (function () {
     const mk = C().el;
     const z = project.view.zoom;
     const s = 8 / z;
-    const b = C().shapeBox(sh);
+    const b = C().shapeBox(sh, project.style.fontFamily);
     const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
     const rot = sh.type === "line" ? 0 : sh.rot;
     if (sh.type === "line") {
@@ -1615,7 +1691,7 @@ const NetworkScheme = (function () {
       group.shapes.forEach((id) => {
         const sh = project.shapes.find((x) => x.id === id);
         if (!sh) return;
-        const b = C().shapeBox(sh);
+        const b = C().shapeBox(sh, project.style.fontFamily);
         mk("rect", { x: b.x, y: b.y, width: b.w, height: b.h, class: "sc-shape-box", "stroke-width": 1.5 / z }, g);
       });
     }
@@ -1835,7 +1911,7 @@ const NetworkScheme = (function () {
     for (const st of project.stations) { stKeys.add(pkey(st)); if (inside(st.x, st.y)) g.stations.add(st.id); }
     for (const l of project.lines) for (const q of l.points) if (!stKeys.has(pkey(q)) && inside(q.x, q.y)) g.nodes.add(pkey(q));
     for (const sh of project.shapes) {
-      const b = C().shapeBox(sh);
+      const b = C().shapeBox(sh, project.style.fontFamily);
       if (inside(b.x + b.w / 2, b.y + b.h / 2)) g.shapes.add(sh.id);
     }
     if (g.stations.size === 1 && !g.nodes.size && !g.shapes.size) { sel = { kind: "station", id: [...g.stations][0] }; group = null; }
@@ -2318,7 +2394,7 @@ const NetworkScheme = (function () {
     if (sel && sel.kind === "badge") { editBadgeNumber(); return; }
     if (sel && sel.kind === "station") {
       const st = project.stations.find((s) => s.id === sel.id);
-      if (st) askText(tt("schemeAskStation"), st.name, (v) => { pushHistory(); st.name = v; changed(); });
+      if (st) askText(tt("schemeAskStation"), st.name, (v) => { pushHistory(); st.name = v; changed(); }, true);
     } else if (sel && sel.kind === "line") {
       const l = project.lines.find((x) => x.id === sel.id);
       if (l) askText(tt("schemeAskLine"), l.name, (v) => { pushHistory(); l.name = v; changed(); });
@@ -2354,9 +2430,9 @@ const NetworkScheme = (function () {
 
   // ---- Копирование стиля ----
   const STYLE_KEYS = {
-    station: ["style", "fill", "stroke", "strokeW", "size", "labelSize", "labelColor"],
+    station: ["style", "fill", "stroke", "strokeW", "size", "labelSize", "labelColor", "fontFamily", "markerRotation"],
     line: ["color", "width", "dash", "offset"],
-    shape: ["fill", "stroke", "strokeW", "opacity", "dash", "rx", "fontSize", "bold", "align"],
+    shape: ["fill", "stroke", "strokeW", "opacity", "dash", "rx", "fontSize", "bold", "align", "fontFamily"],
   };
   function selectedObject() {
     if (!sel) return null;
@@ -2457,6 +2533,19 @@ const NetworkScheme = (function () {
     return { k, steps, p: { x: Math.round(a.x + (ab.x * k) / steps), y: Math.round(a.y + (ab.y * k) / steps) } };
   }
 
+  function splitSharedSegment(line, direction, point, centre = point) {
+    for (const other of project.lines) {
+      if (other === line || other.hidden) continue;
+      // Work backwards: one route may traverse the same corridor twice.
+      for (let i = other.points.length - 2; i >= 0; i--) {
+        const hit = C().nearestOnPolyline([other.points[i], other.points[i + 1]], centre);
+        if (!hit || hit.dist > 0.001 || hit.t <= 0 || hit.t >= 1) continue;
+        if (Math.abs(hit.dir.x * direction.y - hit.dir.y * direction.x) > 0.00001) continue;
+        insertPoint(other, i + 1, { ...point });
+      }
+    }
+  }
+
   function insertVertex(lineId, w) {
     const line = project.lines.find((l) => l.id === lineId);
     if (!line) return;
@@ -2467,7 +2556,8 @@ const NetworkScheme = (function () {
     if (s.k <= 0 || s.k >= s.steps) return;
     pushHistory();
     insertPoint(line, near.seg + 1, s.p);
-    sel = { kind: "node", x: s.p.x, y: s.p.y };
+    if (ui.joinVertices) splitSharedSegment(line, near.dir, s.p, C().nearestOnPolyline([a, b], s.p).point);
+    sel = ui.joinVertices ? { kind: "node", x: s.p.x, y: s.p.y } : { kind: "line", id: line.id, vidx: near.seg + 1 };
     changed();
   }
 
@@ -2499,6 +2589,7 @@ const NetworkScheme = (function () {
       id: "st-" + Date.now().toString(36), name: tt("schemeNewStation", { n: nStations }), sub: "",
       x: p.x, y: p.y, style: "auto", label: { pos: "auto", angle: 0 }, lineIds: onLines,
     };
+    st.badge = { dx: 0, dy: 0, hide: false };
     project.stations.push(st);
     sel = { kind: "station", id: st.id };
     changed();
@@ -2515,6 +2606,14 @@ const NetworkScheme = (function () {
         color: drawing.color, width: null, dash: "solid", offset: 0, points: pts,
       };
       project.lines.push(line);
+      if (ui.joinVertices) {
+        for (let i = 1; i < pts.length; i++) {
+          const segment = C().nearestOnPolyline([pts[i - 1], pts[i]], pts[i]);
+          if (!segment) continue;
+          splitSharedSegment(line, segment.dir, pts[i - 1]);
+          splitSharedSegment(line, segment.dir, pts[i]);
+        }
+      }
       for (const st of project.stations) {
         if (pts.some((q) => q.x === st.x && q.y === st.y) && !st.lineIds.includes(line.id)) st.lineIds.push(line.id);
       }
@@ -2691,6 +2790,37 @@ const NetworkScheme = (function () {
     return input;
   }
   function textInput(value, apply) { return bindEdit(h("input", { type: "text", value: value || "" }), apply); }
+  function sharedVertexField() {
+    const input = h("input", { type: "checkbox", checked: ui.joinVertices });
+    input.addEventListener("change", () => { ui.joinVertices = input.checked; scheduleSave(); });
+    return field("schemeJoinVertices", input);
+  }
+
+  function stationNameInput(st) {
+    const input = h("textarea", { rows: "2", maxlength: "160", class: "scheme-list-name", "aria-label": tt("schemeFieldName") });
+    input.value = st.name;
+    return bindEdit(input, (value) => { st.name = value; });
+  }
+
+  let installedFonts;
+  function fontField(target) {
+    let list = document.getElementById("schemeFontFamilies");
+    if (!list) {
+      list = h("datalist", { id: "schemeFontFamilies" });
+      document.body.append(list);
+    }
+    const input = h("input", { type: "text", list: list.id, maxlength: "100", value: target.fontFamily || "", placeholder: project.style.fontFamily || "Segoe UI" });
+    input.addEventListener("focus", async () => {
+      if (!window.queryLocalFonts || list.children.length) return;
+      try {
+        installedFonts ||= window.queryLocalFonts();
+        const families = [...new Set((await installedFonts).map((font) => font.family))].sort((a, b) => a.localeCompare(b));
+        list.replaceChildren(...families.map((value) => h("option", { value })));
+      } catch { installedFonts = null; } // A typed family still works if enumeration is unavailable.
+    });
+    return field("schemeFontFamily", bindEdit(input, (value) => { target.fontFamily = value.trim(); }, "change"));
+  }
+
   function numInput(value, min, max, apply, placeholder) {
     return bindEdit(h("input", { type: "number", min, max, value: value == null ? "" : value, placeholder }), apply);
   }
@@ -2752,6 +2882,7 @@ const NetworkScheme = (function () {
 
   function stationFields(st) {
     return [
+      field("schemeFieldRotation", numInput(st.markerRotation || 0, -360, 360, (v) => { st.markerRotation = Math.max(-360, Math.min(360, Number(v) || 0)); })),
       field("schemeFieldStationStyle", selectInput(st.style, C().STATION_STYLES.map((s) => [s, tt("schemeStStyle_" + s)]), (v) => { st.style = v; })),
       field("schemeFieldTransferStyle", selectInput(st.transferStyle || "", [["", tt("schemeTrStyle_default")], ...C().TRANSFER_STYLES.map((x) => [x, tt("schemeTrStyle_" + x)])], (v) => { st.transferStyle = v; })),
       field("schemeFieldFill", optColor(st.fill, project.style.stationFill, (v) => { st.fill = v; })),
@@ -2760,6 +2891,7 @@ const NetworkScheme = (function () {
       field("schemeFieldSize", slider(st.size, 0.3, 4, 0.1, (v) => { st.size = v; })),
       field("schemeFieldLabelPos", selectInput(st.label.pos, C().LABEL_POS.map((s) => [s, tt("schemeLabelPos_" + s)]), (v) => { st.label.pos = v; })),
       field("schemeFieldLabelAngle", selectInput(st.label.angle, C().LABEL_ANGLES.map((a) => [a, a + "°"]), (v) => { st.label.angle = Number(v); })),
+      fontField(st),
       field("schemeFieldLabelSize", optNum(st.labelSize, 6, 48, 1, (v) => { st.labelSize = v; }, String(project.style.labelSize))),
       field("schemeFieldLabelColor", optColor(st.labelColor, project.style.labelColor, (v) => { st.labelColor = v; })),
       ...stationExtraFields(st),
@@ -2980,7 +3112,7 @@ const NetworkScheme = (function () {
     } else if (sh.type === "text") {
       const ta = bindEdit(h("textarea", { rows: "3" }), (v) => { sh.text = v; });
       ta.value = sh.text;
-      rows.push(field("schemeFieldText", ta));
+      rows.push(field("schemeFieldText", ta), fontField(sh));
       rows.push(field("schemeFieldFontSize", numInput(sh.fontSize, 6, 200, (v) => { sh.fontSize = Math.max(6, Math.min(200, Number(v) || 16)); })));
       rows.push(field("schemeFieldColor", noneColor(sh.fill, (v) => { sh.fill = v; })));
       rows.push(field("schemeFieldBold", checkInput(sh.bold, (v) => { sh.bold = v; })));
@@ -3005,10 +3137,10 @@ const NetworkScheme = (function () {
   }
 
   // Списки для быстрого переименования линий и станций
-  function renameLists() {
+  function renameLists(routesOnly = false) {
     const wrap = h("div", { class: "scheme-lists" });
     const lines = project.lines.filter((l) => l.points.length >= 2);
-    if (lines.length) {
+    if (routesOnly && lines.length) {
       wrap.append(h("div", { class: "scheme-props-title", text: tt("schemeListLines") }));
       // показ линий по типам (например, скрыть автобусы, не удаляя их)
       const typeCount = new Map();
@@ -3027,35 +3159,50 @@ const NetworkScheme = (function () {
       // у каждой объединённой группы своя обводка — чтобы группы различались
       const groupIds = [...new Set(lines.filter((l) => l.group).map((l) => l.group))].sort();
       const groupColor = (g) => RING_COLORS[groupIds.indexOf(g) % RING_COLORS.length];
+      const merge = button("schemeMergeBtn", mergeLines);
+      const unmerge = button("schemeUnmergeBtn", () => { const ids = new Set(mergePick); mergePick.clear(); unmergeLines(ids); });
+      const counter = h("span", { class: "hint small", role: "status" });
+      const update = () => {
+        const picked = lines.filter((l) => mergePick.has(l.id));
+        merge.disabled = picked.length < 2;
+        unmerge.disabled = !picked.some((l) => l.group);
+        counter.textContent = tt("schemePickedCount", { n: picked.length });
+      };
+      update();
+      wrap.append(h("div", { class: "scheme-btn-row" }, [merge, unmerge]), counter);
+      const search = h("input", { type: "search", placeholder: tt("schemeFindRoute"), "aria-label": tt("schemeFindRoute") });
+      search.value = routeInspectorQuery;
+      wrap.append(search);
+      const rows = [];
+      const filterRows = () => {
+        const term = routeInspectorQuery.trim().toLocaleLowerCase();
+        rows.forEach(([row, l]) => { row.hidden = !(l.number + " " + l.name).toLocaleLowerCase().includes(term); });
+      };
+      search.addEventListener("input", () => { routeInspectorQuery = search.value; filterRows(); });
       lines.forEach((l) => {
         const pick = h("input", { type: "checkbox", class: "scheme-list-pick", title: tt("schemeMergePick") });
         pick.checked = mergePick.has(l.id);
-        pick.addEventListener("change", () => { if (pick.checked) mergePick.add(l.id); else mergePick.delete(l.id); });
+        pick.addEventListener("change", () => { if (pick.checked) mergePick.add(l.id); else mergePick.delete(l.id); update(); });
         const eye = h("button", {
-          type: "button", class: "icon-btn scheme-eye" + (l.hidden ? " off" : ""), title: tt("schemeToggleLine"),
+          type: "button", class: "icon-btn scheme-eye" + (l.hidden ? " off" : ""), title: tt("schemeToggleLine"), "aria-pressed": String(!l.hidden), "aria-label": tt("schemeToggleLine") + " · " + (l.number || l.name),
           onclick: () => { pushHistory(); l.hidden = !l.hidden; relayoutLanes(); changed(); },
         }, [eyeIcon(!!l.hidden)]);
         const colorInp = bindEdit(h("input", { type: "color", value: l.color, class: "scheme-list-color" }), (v) => { l.color = v; shareGroupProps(l); });
         if (l.group) colorInp.style.outline = "2px solid " + groupColor(l.group);
-        wrap.append(h("div", { class: "scheme-list-row" + (l.group ? " is-merged" : "") + (l.hidden ? " is-hidden" : "") }, [
-          eye,
-          pick,
-          colorInp,
-          bindEdit(h("input", { type: "text", value: l.number, class: "scheme-list-num", title: tt("schemeFieldNumber") }), (v) => { l.number = v.slice(0, 24); }),
-          bindEdit(h("input", { type: "text", value: l.name, class: "scheme-list-name", title: tt("schemeFieldName") }), (v) => { l.name = v; }),
-          h("button", { type: "button", class: "icon-btn", text: "◎", title: tt("schemeSelectLine"), onclick: () => { clearSelection(); sel = { kind: "line", id: l.id }; renderOverlay(); renderProps(); } }),
-        ]));
+        const row = h("div", { class: "scheme-managed-route" }, [
+          h("label", { class: "scheme-pick-route" }, [pick, h("strong", { text: [l.number, l.name].filter(Boolean).join(" · ") || l.id })]),
+          h("div", { class: "scheme-route-actions" }, [
+            eye, h("span", { text: tt(l.hidden ? "schemeHidden" : "schemeShown") }), colorInp,
+            button("schemeSelectLine", () => { clearSelection(); sel = { kind: "line", id: l.id }; routesInspector = false; renderOverlay(); renderProps(); }),
+          ]),
+        ]);
+        if (l.group) row.append(h("small", { text: tt("schemeMergedInfo", { n: lines.filter((member) => member.group === l.group).length }) }));
+        wrap.append(row);
+        rows.push([row, l]);
       });
+      filterRows();
     }
-    if (lines.length > 1) {
-      wrap.append(
-        h("p", { class: "hint small", text: tt("schemeMergeHint") }),
-        h("div", { class: "scheme-btn-row" }, [
-          button("schemeMergeBtn", mergeLines),
-          button("schemeUnmergeBtn", () => { unmergeLines(new Set(mergePick)); mergePick.clear(); renderProps(); }),
-        ]),
-      );
-    }
+    if (routesOnly) return wrap;
     wrap.append(h("div", { class: "scheme-props-title", text: tt("schemeListStations") }));
     const search = h("input", { type: "text", placeholder: tt("schemeSearchStations") });
     const box = h("div", { class: "scheme-station-list" });
@@ -3063,7 +3210,7 @@ const NetworkScheme = (function () {
       const q = search.value.trim().toLowerCase();
       const hits = project.stations.filter((s) => !q || (s.name + " " + s.sub).toLowerCase().includes(q)).slice(0, 40);
       box.replaceChildren(...hits.map((s) => h("div", { class: "scheme-list-row" }, [
-        bindEdit(h("input", { type: "text", value: s.name, class: "scheme-list-name" }), (v) => { s.name = v; }),
+        stationNameInput(s),
         h("button", { type: "button", class: "icon-btn", text: "◎", title: tt("schemeFindStation"), onclick: () => focusStation(s.id) }),
       ])));
     };
@@ -3089,12 +3236,23 @@ const NetworkScheme = (function () {
     scheduleSave();
   }
 
+  let routesInspector = false, routeInspectorQuery = "";
   function renderProps() {
     const box = el.props;
     if (!box) return;
     box.replaceChildren();
     const title = (key) => h("div", { class: "scheme-props-title", text: tt(key) });
 
+    if (project.lines.length) {
+      const switcher = h("div", { class: "scheme-inspector-switch", role: "group" });
+      for (const [routes, key] of [[false, "schemeProperties"], [true, "tabRoutes"]]) {
+        const tab = button(key, () => { routesInspector = routes; renderProps(); });
+        tab.setAttribute("aria-pressed", String(routesInspector === routes));
+        switcher.append(tab);
+      }
+      box.append(switcher);
+      if (routesInspector) { box.append(renameLists(true)); return; }
+    }
     if (group) {
       const n = group.stations.size, m = group.shapes.size, k = group.nodes.size;
       box.append(title("schemePropGroup"), h("p", { class: "hint small", text: tt("schemeGroupInfo", { s: n, f: m, n: k }) }));
@@ -3122,7 +3280,7 @@ const NetworkScheme = (function () {
       if (!st) { sel = null; return renderProps(); }
       box.append(
         title("schemePropStation"),
-        field("schemeFieldName", textInput(st.name, (v) => { st.name = v; })),
+        field("schemeFieldName", stationNameInput(st)),
         field("schemeFieldSub", textInput(st.sub, (v) => { st.sub = v; })),
         ...stationFields(st),
         styleButtons(),
@@ -3207,6 +3365,7 @@ const NetworkScheme = (function () {
       const bump = (d) => () => { pushHistory(); line.offset = Math.max(-8, Math.min(8, line.offset + d)); shareGroupProps(line); offsetVal.textContent = String(line.offset); render(); scheduleSave(); };
       box.append(
         title("schemePropLine"),
+        sharedVertexField(),
         field("schemeFieldName", textInput(line.name, (v) => { line.name = v; })),
         field("schemeFieldNumber", textInput(line.number, (v) => { line.number = v; })),
         field("schemeFieldColor", colorInput(line.color, (v) => { line.color = v; shareGroupProps(line); })),
@@ -3252,6 +3411,7 @@ const NetworkScheme = (function () {
         h("button", { type: "button", class: "secondary-btn", text: "−", title: tt("schemeMapScaleDown"), onclick: () => scaleMap(0.5) }),
         h("button", { type: "button", class: "secondary-btn", text: "+", title: tt("schemeMapScaleUp"), onclick: () => scaleMap(2) }),
       ])),
+      sharedVertexField(),
       title("schemePropLook"),
       field("schemeFieldLineWidth", slider(st.lineWidth, 1, 24, 1, (v) => { st.lineWidth = v; })),
       field("schemeFieldLaneGap", slider(st.laneGap, 0, 8, 0.5, (v) => { st.laneGap = v; })),
@@ -3261,6 +3421,7 @@ const NetworkScheme = (function () {
       field("schemeFieldTransferScale", slider(st.transferScale, 0.2, 3, 0.1, (v) => { st.transferScale = v; })),
       field("schemeFieldStationFill", colorInput(st.stationFill, (v) => { st.stationFill = v; })),
       field("schemeFieldStationStroke", colorInput(st.stationStroke, (v) => { st.stationStroke = v; })),
+      fontField(st),
       field("schemeFieldLabelSize", numInput(st.labelSize, 6, 48, (v) => { st.labelSize = Math.max(6, Math.min(48, Number(v) || 12)); })),
       field("schemeFieldLabelColor", colorInput(st.labelColor, (v) => { st.labelColor = v; })),
       field("schemeFieldLabelAuto", checkInput(st.labelAuto, (v) => { st.labelAuto = v; })),
@@ -3327,12 +3488,52 @@ const NetworkScheme = (function () {
   }
 
   async function loadSchemeData(force) {
-    if (schemeData && !force) return schemeData;
+    const server = typeof currentServerKey === "function" ? currentServerKey() : "";
+    if (schemeData && schemeDataServer === server && !force) return schemeData;
     const res = await fetch("/api/scheme-data");
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || res.status);
+    if (typeof currentServerKey === "function" && server !== currentServerKey()) return loadSchemeData();
+    schemeDataServer = server;
     schemeData = body;
     return body;
+  }
+
+  function renderRoutePicker(entry) {
+    const picked = new Set(entry.routeIds);
+    const search = h("input", { type: "search", placeholder: tt("schemeFindRoute"), "aria-label": tt("schemeFindRoute") });
+    const list = h("div", { class: "scheme-route-choices" });
+    const routes = schemeData.routes.filter((r) => r.stationIds.length >= 2);
+    const count = h("span", { class: "hint small", role: "status" });
+    const updateCount = () => {
+      const n = routes.filter((r) => picked.has(r.id)).length;
+      count.textContent = tt("schemePickedCount", { n });
+      el.typesCount.textContent = `(${n})`;
+    };
+    const fill = () => {
+      const q = search.value.trim().toLocaleLowerCase();
+      const names = new Map(schemeData.stations.map((s) => [s.id, s.name]));
+      const rows = [];
+      for (const route of routes) {
+        const ids = route.stationIds;
+        const title = [route.number, route.name].filter(Boolean).join(" · ") || route.id;
+        const stops = [names.get(ids[0]), names.get(ids[ids.length - 1])].filter(Boolean).join(" → ");
+        if (!(title + " " + stops).toLocaleLowerCase().includes(q)) continue;
+        const cb = h("input", { type: "checkbox", checked: picked.has(route.id) });
+        cb.addEventListener("change", () => {
+          if (cb.checked) picked.add(route.id); else picked.delete(route.id);
+          entry.routeIds = [...picked];
+          updateCount();
+          scheduleSave();
+        });
+        rows.push(h("label", {}, [cb, h("span", {}, [h("strong", { text: title }), h("small", { text: stops })])]));
+      }
+      list.replaceChildren(...rows);
+    };
+    search.addEventListener("input", fill);
+    fill();
+    updateCount();
+    el.typesPanel.append(search, count, list);
   }
 
   function renderTypes() {
@@ -3344,11 +3545,27 @@ const NetworkScheme = (function () {
       const def = all.filter((x) => DEFAULT_TYPES.includes(x));
       ui.types = def.length ? def : all;
     }
+    ensureSchemes();
+    const entry = activeScheme();
+    const mode = h("select", { "aria-label": tt("schemeBuildSource") }, [
+      h("option", { value: "types", text: tt("schemeTypesBtn") }),
+      h("option", { value: "routes", text: tt("schemeSpecificRoutes") }),
+    ]);
+    mode.value = Array.isArray(entry.routeIds) ? "routes" : "types";
+    mode.addEventListener("change", () => {
+      entry.routeIds = mode.value === "routes" ? [] : null;
+      if (pop.built) showPopPreview(null);
+      renderTypes();
+      scheduleSave();
+      el.typesPanel.querySelector("select").focus();
+    });
+    el.typesPanel.replaceChildren(mode);
+    if (Array.isArray(entry.routeIds)) { renderRoutePicker(entry); return; }
     const selTypes = new Set(ui.types);
     // в ui.types могут остаться типы, которых на этом сервере нет (другой
     // сервер, старая схема) — считаем только те, что есть в списке
     const showCount = () => { el.typesCount.textContent = `(${ui.types.filter((x) => counts.has(x)).length})`; };
-    el.typesPanel.replaceChildren(...all.map((type) => {
+    el.typesPanel.append(...all.map((type) => {
       const cb = h("input", { type: "checkbox", checked: selTypes.has(type) });
       cb.addEventListener("change", () => {
         const s = new Set(ui.types);
@@ -3425,9 +3642,13 @@ const NetworkScheme = (function () {
   async function buildPreview() {
     const data = await loadSchemeData(true);
     renderTypes();
-    const types = new Set(ui.types || []);
+    const ids = activeScheme().routeIds;
+    const picked = Array.isArray(ids) ? new Set(ids) : null;
+    const routes = picked ? data.routes.filter((r) => picked.has(r.id)) : data.routes;
+    const types = new Set(routes.filter((r) => r.stationIds.length >= 2 && (picked || ui.types.includes(r.type))).map((r) => r.type));
+    if (picked && !types.size) { setStatus(tt("schemePickRoute")); return null; }
     if (!types.size) { setStatus(tt("schemeNoTypes")); return null; }
-    const next = buildFromMtr(data, types, project, { alignTol: ui.alignTol, compress: ui.compress, minGap: ui.minGap });
+    const next = buildFromMtr({ ...data, routes }, types, project, { alignTol: ui.alignTol, compress: ui.compress, minGap: ui.minGap });
     // base — схема, с которой сравнивали: если она успела смениться (undo, другая схема), применять результат нельзя
     return { next, diff: next.stats.hadMtr ? diffProjects(project, next.project) : null, base: project };
   }
@@ -3537,7 +3758,10 @@ const NetworkScheme = (function () {
     pop.btn.setAttribute("aria-expanded", "true");
     renderPopSegs();
     placePop();
-    if (!schemeData) loadSchemeData().then(renderTypes).catch((e) => popMsg(e.message));
+    if (!schemeData || (typeof currentServerKey === "function" && schemeDataServer !== currentServerKey())) {
+      el.typesPanel.replaceChildren();
+      loadSchemeData().then(renderTypes).catch((e) => { if (popOpen()) popMsg(e.message); });
+    }
     pop.go.focus();
   }
 
@@ -3557,7 +3781,7 @@ const NetworkScheme = (function () {
       popMsg(tt("schemeGenerating"));
       const built = await buildPreview();
       if (seq !== pop.seq) return; // окно закрыли (и, возможно, открыли заново), пока строилось — результат устарел
-      if (!built) { popMsg(tt("schemeNoTypes")); return; }
+      if (!built) { popMsg(tt(Array.isArray(activeScheme().routeIds) ? "schemePickRoute" : "schemeNoTypes")); return; }
       if (built.diff && built.diff.total) { popMsg(""); showPopPreview(built); return; }
       closePop();
       applyBuilt(built.next);
@@ -3605,6 +3829,109 @@ const NetworkScheme = (function () {
     window.addEventListener("resize", () => { if (popOpen()) placePop(); });
   }
 
+  // ------------------------------------------------------------
+  // Новый вид: строка документа — переключатель схем и меню «Экспорт».
+  // Сами кнопки (новая / переименовать / …, экспорт, отмена, «Живые данные», «Поделиться») переносит
+  // в #nxEdDoc / #nxEdActions nxEditorShell (NX_ED_MOVES.scheme), здесь — меню и сводка.
+  // Названия схем и сводка выводятся только через DOM-API (имена приходят с сервера MTR)
+  // ------------------------------------------------------------
+  const docMenus = [];
+  const docMenuIsOpen = (m) => m.wrap.classList.contains("open");
+  function closeDocMenus(except) {
+    docMenus.forEach((m) => {
+      if (m === except || !docMenuIsOpen(m)) return;
+      m.wrap.classList.remove("open");
+      m.btn.setAttribute("aria-expanded", "false");
+    });
+  }
+  function openDocMenu(m) {
+    closeDocMenus(m);
+    if (m.onOpen) m.onOpen();
+    m.wrap.classList.add("open");
+    m.btn.setAttribute("aria-expanded", "true");
+    const first = m.menu.querySelector('[aria-checked="true"]') || m.menu.querySelector("button:not(:disabled)");
+    if (first) first.focus();
+  }
+  // Горячие клавиши холста не должны срабатывать в меню: открытое меню забирает все клавиши,
+  // а на кнопке-переключателе — Пробел и Enter (иначе Пробел включает «панорамирование» и гасит клик)
+  function docMenuOwns(e) {
+    return docMenus.some((m) => m.wrap.contains(e.target) && (docMenuIsOpen(m) || e.code === "Space" || e.code === "Enter"));
+  }
+  function updateDocName() {
+    const n = document.getElementById("nxSchemeDocName"), cur = activeScheme();
+    if (n && cur && n.textContent !== cur.name) n.textContent = cur.name;
+  }
+  // «N линий · M станций» — моно-строка под названием
+  function updateDocStats() {
+    const box = el.docStats || (el.docStats = document.getElementById("nxSchemeDocStats"));
+    if (!box || !project) return;
+    const nl = project.lines.length, ns = project.stations.length;
+    const w = (n, kind) => (typeof pluralWord === "function" ? pluralWord(n, kind) : kind);
+    const text = `${nl} ${w(nl, "line")} · ${ns} ${w(ns, "station")}`;
+    if (box.textContent !== text) box.textContent = text;
+  }
+  // Пункты меню схем: название + число станций; щелчок — switchScheme
+  function renderSchemeMenu() {
+    const list = document.getElementById("nxSchemeDocList");
+    if (!list) return;
+    list.replaceChildren(...schemes.map((s) => {
+      const on = s.id === activeId;
+      const p = on ? project : s.project;
+      return h("button", {
+        type: "button", role: "menuitemradio", "aria-checked": on ? "true" : "false",
+        class: "nx-mi" + (on ? " on" : ""), title: s.name,
+        onclick: () => { closeDocMenus(); switchScheme(s.id); },
+      }, [
+        h("span", { class: "nx-mi-ck", text: on ? "✓" : "" }),
+        h("span", { class: "nx-mi-name", text: s.name }),
+        h("span", { class: "nx-mi-n", text: String(p && p.stations ? p.stations.length : 0) }),
+      ]);
+    }));
+    const menu = document.getElementById("nxSchemeDocMenu");
+    if (menu) menu.setAttribute("aria-label", tt("nxSchemeMapsMenu"));
+    updateDocName();
+    updateDocStats();
+  }
+  function initDocBar() {
+    [["nxSchemeDocWrap", "nxSchemeDocBtn", "nxSchemeDocMenu", renderSchemeMenu], ["nxSchemeExportWrap", "nxSchemeExportBtn", "nxSchemeExportMenu", null]].forEach(([w, b, m, onOpen]) => {
+      const wrap = document.getElementById(w), btn = document.getElementById(b), menu = document.getElementById(m);
+      if (!wrap || !btn || !menu) return;
+      const mm = { wrap, btn, menu, onOpen };
+      docMenus.push(mm);
+      btn.addEventListener("click", () => { if (docMenuIsOpen(mm)) closeDocMenus(); else openDocMenu(mm); });
+      // выбор пункта (кроме списка схем — он закрывает сам) закрывает меню
+      menu.addEventListener("click", (e) => { if (e.target.closest("button:not(.nx-mi)")) closeDocMenus(); });
+      menu.addEventListener("keydown", (e) => {
+        const items = Array.from(menu.querySelectorAll("button:not(:disabled)"));
+        const i = items.indexOf(document.activeElement);
+        let n = -1;
+        if (e.code === "ArrowDown") n = (i + 1) % items.length;
+        else if (e.code === "ArrowUp") n = (i - 1 + items.length) % items.length;
+        else if (e.code === "Home") n = 0;
+        else if (e.code === "End") n = items.length - 1;
+        if (n >= 0 && items.length) { e.preventDefault(); items[n].focus(); }
+      });
+      // фокус ушёл из меню (Tab) — закрыть; relatedTarget = null (щелчок по пустому месту меню) не считается
+      wrap.addEventListener("focusout", (e) => { if (e.relatedTarget && !wrap.contains(e.relatedTarget)) closeDocMenus(); });
+    });
+    if (!docMenus.length) return;
+    // Esc закрывает меню раньше onKey (иначе заодно снялось бы выделение на схеме); фокус — на кнопку
+    window.addEventListener("keydown", (e) => {
+      const open = docMenus.find(docMenuIsOpen);
+      if (!open) return;
+      if (!nextUi() || !visible()) { closeDocMenus(); return; }
+      if (e.key === "Escape" || e.code === "Escape") { e.preventDefault(); e.stopPropagation(); closeDocMenus(); open.btn.focus(); }
+    }, true);
+    document.addEventListener("mousedown", (e) => {
+      const open = docMenus.find(docMenuIsOpen);
+      if (!open) return;
+      if (!nextUi() || !visible() || !open.wrap.contains(e.target)) closeDocMenus();
+    }, true);
+    // «Живые данные» — переключатель
+    if (el.liveToggle) el.liveToggle.setAttribute("role", "switch");
+    renderSchemeMenu();
+  }
+
   function resetScheme() {
     if (!confirm(tt("schemeResetConfirm"))) return;
     pushHistory();
@@ -3650,18 +3977,19 @@ const NetworkScheme = (function () {
       if (!r.ok) throw new Error(`${u}: ${r.status}`);
       return r.text();
     };
-    const [page, core, icons] = await Promise.all([get("map.html"), get("schemeCore.js"), get("mapIcons.js")]);
+    const [page, core, icons, watermark] = await Promise.all([get("map.html"), get("schemeCore.js"), get("mapIcons.js"), get("exportWatermark.js")]);
     const ICON_TAG = '<script src="mapIcons.js"></script>';
     const LZ_TAG = '<script src="vendor/lz-string.min.js"></script>';
     const CORE_TAG = '<script src="schemeCore.js"></script>';
     if (!page.includes(LZ_TAG) || !page.includes(CORE_TAG)) throw new Error("map.html");
     // JSON внутри <script>: «<» экранируем, чтобы данные не закрыли тег
     const data = JSON.stringify(C().toPublished(project)).replace(/</g, "\\u003c");
-    const code = (icons + "\n" + core).replace(/<\/script/gi, "<\\/script");
+    const code = (icons + "\n" + watermark + "\n" + core).replace(/<\/script/gi, "<\\/script");
     // функции-замены: в коде и данных могут встретиться «$&» и т.п.
     return page
       .replace(LZ_TAG, () => "")
       .replace(ICON_TAG, () => "")
+      .replace('<script src="exportWatermark.js"></script>', () => "")
       .replace(CORE_TAG, () => `<script type="application/json" id="mapData">${data}</script>\n<script>\n${code}\n</script>`);
   }
   async function saveHtml() {
@@ -3835,6 +4163,7 @@ const NetworkScheme = (function () {
     e.types = ui.types;
   }
   function refreshSchemeSelect() {
+    renderSchemeMenu();
     if (!el.schemeSelect) return;
     el.schemeSelect.replaceChildren(...schemes.map((s) => h("option", { value: s.id, text: s.name })));
     el.schemeSelect.value = activeId;
@@ -3847,6 +4176,8 @@ const NetworkScheme = (function () {
     syncActive();
     activeId = id;
     project = e.project;
+    mergePick.clear();
+    routeInspectorQuery = "";
     ui.types = e.types || null;
     undoStack = []; redoStack = [];
     clearSelection();
@@ -3875,7 +4206,7 @@ const NetworkScheme = (function () {
     const types = new Set(routes.map((r) => r.type));
     const st = data.stations.find((s) => s.id === stationId);
     syncActive();
-    const e = { id: uid(), name: (st && st.name) || tt("schemeDefaultName", { n: schemes.length + 1 }), project: C().emptyProject(), types: [...types] };
+    const e = { id: uid(), name: (st && st.name) || tt("schemeDefaultName", { n: schemes.length + 1 }), project: C().emptyProject(), types: [...types], routeIds: routes.map((r) => r.id) };
     schemes.push(e);
     switchScheme(e.id);
     const res = buildFromMtr({ stations: data.stations, routes }, types, project, { alignTol: ui.alignTol, compress: ui.compress, minGap: ui.minGap });
@@ -3893,7 +4224,7 @@ const NetworkScheme = (function () {
   function duplicateScheme() {
     syncActive();
     const cur = activeScheme();
-    const copy = { id: uid(), name: cur.name + " (2)", project: C().normalize(JSON.parse(JSON.stringify(cur.project))), types: cur.types ? [...cur.types] : null };
+    const copy = { id: uid(), name: cur.name + " (2)", project: C().normalize(JSON.parse(JSON.stringify(cur.project))), types: cur.types ? [...cur.types] : null, routeIds: cur.routeIds ? [...cur.routeIds] : null };
     schemes.push(copy);
     switchScheme(copy.id);
     scheduleSave();
@@ -3913,6 +4244,8 @@ const NetworkScheme = (function () {
     activeId = null;
     activeId = next.id;
     project = next.project;
+    mergePick.clear();
+    routeInspectorQuery = "";
     ui.types = next.types || null;
     undoStack = []; redoStack = [];
     clearSelection();
@@ -3929,7 +4262,7 @@ const NetworkScheme = (function () {
     if (!window.BoardEditor || typeof window.BoardEditor.insertImageDataUrl !== "function") return;
     if (!project.stations.length && !project.lines.length) { setStatus(tt("schemePublishEmpty")); return; }
     try {
-      const blob = await C().toPngBlob(project, 2);
+      const blob = await C().toPngBlob(project, 2, false);
       const url = await new Promise((resolve, reject) => {
         const r = new FileReader();
         r.onload = () => resolve(r.result);
@@ -3967,6 +4300,8 @@ const NetworkScheme = (function () {
     if (!visible()) return;
     // фокус в окне «Построить из MTR» (кнопки, сегменты): горячие клавиши холста не трогаем
     if (popOpen() && pop.el.contains(e.target)) return;
+    // то же для меню строки документа (схемы, экспорт): открытое меню и Пробел / Enter на его кнопке
+    if (docMenuOwns(e)) return;
     const tag = (e.target && e.target.tagName) || "";
     if (/INPUT|TEXTAREA|SELECT/.test(tag)) {
       // Esc в поле правой панели: снять фокус и дальше — снять выделение
@@ -4044,6 +4379,7 @@ const NetworkScheme = (function () {
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
     el.svg.addEventListener("wheel", onWheel, { passive: false });
+    el.svg.addEventListener("mousedown", () => { if (routesInspector) { routesInspector = false; renderProps(); } }, true);
     el.svg.addEventListener("dblclick", onDblClick);
     el.svg.addEventListener("mouseleave", () => { hoverPt = null; nodeHover = null; renderOverlay(); });
     document.addEventListener("keydown", onKey);
@@ -4055,11 +4391,19 @@ const NetworkScheme = (function () {
     el.toolBtns.forEach((b) => b.addEventListener("click", () => setTool(b.dataset.tool)));
     el.btnTimetable.addEventListener("click", () => { setMode("timetable"); scheduleSave(); });
     el.btnScheme.addEventListener("click", () => { setMode("scheme"); scheduleSave(); });
-    el.typesBtn.addEventListener("click", (e) => { e.stopPropagation(); el.typesPanel.classList.toggle("open"); });
+    el.typesBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!el.typesPanel.classList.toggle("open")) return;
+      if (!schemeData || (typeof currentServerKey === "function" && schemeDataServer !== currentServerKey())) {
+        el.typesPanel.replaceChildren();
+        loadSchemeData().then(renderTypes).catch((err) => setStatus(err.message));
+      }
+    });
     document.addEventListener("click", (e) => {
       if (!el.typesPanel.contains(e.target) && !el.typesBtn.contains(e.target)) el.typesPanel.classList.remove("open");
     });
     initBuildPop();
+    initDocBar();
     $("schemeFitBtn").addEventListener("click", fitView);
     $("schemeZoomIn").addEventListener("click", () => zoomBy(1.25));
     $("schemeZoomOut").addEventListener("click", () => zoomBy(0.8));
@@ -4100,6 +4444,7 @@ const NetworkScheme = (function () {
     if (!initialized) return;
     if (schemeData) renderTypes();
     if (popOpen()) { renderPopSegs(); showPopPreview(pop.built); pop.cancel.textContent = tt("schemeAskCancel"); }
+    renderSchemeMenu();
     el.toolHint.textContent = tt("schemeToolHint_" + tool);
     renderProps();
   }
@@ -4109,8 +4454,8 @@ const NetworkScheme = (function () {
     syncActive();
     return {
       project,
-      ui: { mode: ui.mode, types: ui.types, live: ui.live, alignTol: ui.alignTol, compress: ui.compress, minGap: ui.minGap, customIcons: ui.customIcons },
-      schemes: schemes.map((e) => ({ id: e.id, name: e.name, project: e.project, types: e.types })),
+      ui: { mode: ui.mode, types: ui.types, live: ui.live, joinVertices: ui.joinVertices, alignTol: ui.alignTol, compress: ui.compress, minGap: ui.minGap, customIcons: ui.customIcons },
+      schemes: schemes.map((e) => ({ id: e.id, name: e.name, project: e.project, types: e.types, routeIds: e.routeIds })),
       activeId,
     };
   }
@@ -4121,7 +4466,7 @@ const NetworkScheme = (function () {
     if (Array.isArray(s.schemes) && s.schemes.some((e) => e && valid(e.project))) {
       schemes = s.schemes.filter((e) => e && valid(e.project)).map((e) => ({
         id: String(e.id || uid()).slice(0, 40), name: String(e.name || "").slice(0, 80) || tt("schemeDefaultName", { n: 1 }),
-        project: window.SchemeCore.normalize(e.project), types: Array.isArray(e.types) ? e.types : null,
+        project: window.SchemeCore.normalize(e.project), routeIds: Array.isArray(e.routeIds) ? e.routeIds.filter((id) => typeof id === "string") : null, types: Array.isArray(e.types) ? e.types : null,
       }));
       activeId = schemes.some((e) => e.id === s.activeId) ? s.activeId : schemes[0].id;
       project = activeScheme().project;
@@ -4134,6 +4479,7 @@ const NetworkScheme = (function () {
       if (s.ui.mode) ui.mode = s.ui.mode;
       if (Array.isArray(s.ui.types)) ui.types = s.ui.types;
       ui.live = !!s.ui.live;
+      ui.joinVertices = s.ui.joinVertices !== false;
       if ([0, 10, 15, 20].includes(s.ui.alignTol)) ui.alignTol = s.ui.alignTol;
       if ([0, 3, 5, 8].includes(s.ui.compress)) ui.compress = s.ui.compress;
       if (MIN_GAPS.includes(s.ui.minGap)) ui.minGap = s.ui.minGap;

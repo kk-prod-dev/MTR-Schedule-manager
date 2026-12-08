@@ -1549,24 +1549,24 @@ const BoardEditor = (function () {
   // ------------------------------------------------------------
   // Экспорт
   // ------------------------------------------------------------
-  function exportPng() {
+  function exportImage() {
     canvas.discardActiveObject();
     canvas.requestRenderAll();
     const scale = Number(el.exportScale.value) || 1;
-    // multiplier применяется к текущему вьюпорту, где уже сидит зум —
-    // компенсируем, чтобы экспорт всегда был в логическом размере листа
-    const dataUrl = canvas.toDataURL({ format: "png", multiplier: scale / zoomLevel });
+    const image = canvas.toCanvasElement(scale / zoomLevel);
+    ExportWatermark.addCanvas(image, scale);
+    return image.toDataURL("image/png");
+  }
+  function exportPng() {
+    const dataUrl = exportImage();
     const a = document.createElement("a");
     a.href = dataUrl;
     a.download = `msm-export-${Date.now()}.png`;
     a.click();
   }
   async function copyToClipboard() {
-    canvas.discardActiveObject();
-    canvas.requestRenderAll();
-    const scale = Number(el.exportScale.value) || 1;
-    const dataUrl = canvas.toDataURL({ format: "png", multiplier: scale / zoomLevel });
     try {
+      const dataUrl = exportImage();
       const blob = await (await fetch(dataUrl)).blob();
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
       setStatus(tt("boardCopiedToClipboard"));
@@ -2298,7 +2298,11 @@ const BoardEditor = (function () {
     };
   }
 
-  return { init, applyPersistedState, getPersistedState, insertImageDataUrl };
+  function onLanguageChange() {
+    if (!presets.length) renderPresetSelect();
+  }
+
+  return { init, applyPersistedState, getPersistedState, insertImageDataUrl, onLanguageChange };
 })();
 
 window.BoardEditor = BoardEditor;
