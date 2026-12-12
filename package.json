@@ -1,6 +1,6 @@
 {
   "name": "mtr-schedule-manager",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "private": true,
   "description": "MTR Schedule Manager — система управления расписанием Minecraft Transit Railway",
   "author": "GeoRail",
@@ -102,6 +102,7 @@
   "publish": {
     "provider": "github",
     "owner": "kk-prod-dev",
-    "repo": "MTR-Schedule-manager"
+    "repo": "MTR-Schedule-manager",
+      "releaseType": "draft"
   }
 }
