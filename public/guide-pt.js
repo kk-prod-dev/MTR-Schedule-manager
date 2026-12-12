@@ -12,6 +12,21 @@ ui: {
   order: "Ordem sugerida: “Início rápido” → “Ler o painel da estação” → “Deslocar uma viagem” → “Conflitos”. O resto, conforme necessário."
 },
 g: {
+  magic: {
+    "title": "MAGIC MTR: mapa, chegadas e associação de conta",
+    "lead": "Se o servidor Minecraft tiver MAGIC MTR, a aplicação pode mostrar o mapa geográfico, um painel de chegadas alargado e dados sobre depósitos e comboios.",
+    "steps": [
+      {
+        "t": "Escolha o servidor MTR e verifique o endereço do painel em <b>Definições → MAGIC MTR</b>. Por predefinição é utilizada a porta <code>8088</code> no mesmo anfitrião. Se o endereço for diferente, peça-o ao administrador."
+      },
+      {
+        "t": "Abra o <b>Mapa geográfico</b>. Se necessário, escolha «Abrir no navegador». Por baixo das chegadas habituais da estação está a secção <b>Próximas 24 horas</b>. A ficha da linha apresenta dados de depósitos e comboios quando o servidor os disponibiliza."
+      },
+      {
+        "t": "Os dados públicos estão disponíveis sem início de sessão. Para associar a conta, execute <code>/magic auth</code> no jogo no mesmo servidor e introduza o código de seis dígitos em <b>Definições → MAGIC MTR</b>. Aí pode verificar a permissão de edição e desassociar a conta."
+      }
+    ]
+  },
   start: {
     title: "Início rápido: ligar e abrir o primeiro horário",
     lead: "Precisa de um servidor de Minecraft com o mod Minecraft Transit Railway e o mapa web ativado. A aplicação nunca altera nada no jogo — apenas lê os dados e mostra-os de forma mais prática.",
@@ -64,7 +79,7 @@ g: {
     steps: [
       { t: "Abra o separador <b>Diagrama de tráfego</b>. Indique a estação A e a estação B (no mesmo sentido, não tendo de ser vizinhas) e prima <b>Criar diagrama</b>. O botão ⇄ troca A e B." },
       { t: "Como ler: na <b>vertical</b> — estações, na <b>horizontal</b> — tempo. Cada linha é uma viagem. Quanto mais inclinada a linha, mais rápido o comboio; um troço plano é uma paragem numa estação." },
-      { t: "Na barra lateral: <b>viagens inversas</b>, <b>linhas vizinhas</b> (que cobrem apenas parte do troço escolhido), <b>conflitos</b>, <b>tipos de comboio</b>, <b>estações no diagrama</b> e zoom. Um clique numa linha da legenda oculta-a." },
+      { t: "Na barra lateral: <b>viagens inversas</b>, <b>linhas vizinhas</b> (que cobrem apenas parte do troço escolhido), <b>conflitos</b>, <b>tipos de comboio</b>, <b>estações no diagrama</b> e zoom. Os botões no fim dos filtros à esquerda mostram ou ocultam cada linha." },
       { t: "Um marcador vermelho é um conflito. Há dois tipos: “estação” (dois comboios na mesma plataforma demasiado próximos) e “ultrapassagem” (linhas de comboios do mesmo sentido que se cruzam entre estações). Passe o rato por cima para ver o problema e uma sugestão. O cruzamento de linhas de comboios <i>em sentidos opostos</i> é perfeitamente normal." },
       { t: "Arraste uma linha para deslocar uma viagem (as regras de <code>Shift</code> e <code>Ctrl</code> são as mesmas do painel). Um clique numa linha abre a viagem. Ligações finas mostram a inversão: onde uma viagem termina e a inversa começa." }
     ]
@@ -106,8 +121,8 @@ g: {
     title: "Favoritos: acesso rápido",
     lead: "As estações e linhas de que precisa com frequência podem ser fixadas e abertas com um clique.",
     steps: [
-      { t: "<b>Estação</b>: abra-a e prima a ☆ junto ao campo de pesquisa. <b>Linha</b>: ☆ na ficha da linha ou na linha da tabela." },
-      { t: "Aparece uma barra de acesso rápido por baixo do campo de pesquisa (na nova interface — no menu lateral): um clique numa estação abre o painel, numa linha — a ficha. O × remove um item." },
+      { t: "Clique em ☆ à esquerda do nome em <b>Estações e linhas</b>. Os <b>favoritos</b> aparecem no topo." },
+      { t: "Os favoritos estão no menu lateral. Use × para remover um item." },
       { t: "Uma linha é adicionada como <b>par</b> com o seu sentido inverso; remover uma remove ambas." },
       { t: "Os favoritos pertencem a um servidor: depois de mudar de servidor só são mostradas as suas estações.", n: "As notificações e as “Áreas problemáticas” podem limitar-se apenas aos favoritos." }
     ]
@@ -126,7 +141,7 @@ g: {
     lead: "O separador “Editor” → “Horário” é uma tela para um horário imprimível, como os que estão nas paragens: o horário insere-se com um botão e o resto organiza você.",
     steps: [
       { t: "Abra o <b>Editor</b> e escolha o modo <b>Horário</b>. Escolha o tamanho da folha (A4 vertical, A4 horizontal ou personalizado) e a cor de fundo." },
-      { t: "Em baixo indique uma estação e prima <b>Inserir horário da estação</b>. A tabela aparece na folha." },
+      { t: "Selecione uma estação e clique em <b>Inserir horário da estação</b>. Para uma linha, escolha o sentido e insira as partidas da primeira estação." },
       { t: "Ajuste a tabela: <b>Colunas</b> (chegada, partida, linha, cor da linha, destino, plataforma) → “Inserir colunas”; <b>Filtros</b>; número de secções; tamanho do tipo de letra; intervalo entre horas; idioma da tela." },
       { t: "Adicione decoração com os botões <b>Inserir</b>: texto, quadrado, círculo, triângulo, linha, imagem, esquema da estação. Cada objeto pode ser arrastado, rodado pela alça do canto (<code>Shift</code> — passos de 45°) e alterado no painel “Objeto”: cor, alinhamento, camadas, grupo (<code>Ctrl+G</code>), cópia (<code>Ctrl+D</code>), estilo da linha, opacidade." },
       { t: "Texto: escolha um tipo de letra na lista pesquisável (★ para favoritos); o botão “Fontes do PC” adiciona as instaladas no seu sistema; depois tamanho, negrito, alinhamento." },
@@ -138,11 +153,11 @@ g: {
     title: "Mapa da rede: desenhar um esquema de linhas",
     lead: "O editor de mapas constrói um esquema limpo das linhas de metro ou elétrico a partir dos dados do servidor, depois deixa-o aperfeiçoar à mão e partilhar.",
     steps: [
-      { t: "Abra o <b>Editor</b> → <b>Mapa da rede</b>. Para vários mapas (metro, elétricos, rede inteira) adicione-os com o botão ＋ junto à lista “Esquema”; cada um tem as suas próprias definições." },
+      { t: "Abra <b>Mapa de rede</b> no menu lateral. Use ＋ junto à lista para acrescentar mapas com definições próprias." },
       { t: "Prima <b>Tipos de linha</b> e assinale o que desenhar. Depois prima <b>Construir a partir do MTR</b> — estações e linhas são dispostas segundo as coordenadas reais." },
       { t: "Se o mapa já existe, antes de reconstruir a aplicação mostra o que será adicionado, removido ou renomeado. As suas alterações manuais são mantidas." },
       { t: "Aperfeiçoe o resultado com as ferramentas à esquerda (os botões mostram as teclas de atalho): <code>V</code> selecionar, <code>L</code> linha, <code>S</code> estação, <code>T</code> correspondência, <code>R</code>/<code>O</code>/<code>D</code> formas, <code>A</code> texto, <code>I</code> ícone. Arraste estações e nós; um duplo clique numa linha adiciona um ponto; arrastar no espaço vazio seleciona com uma moldura." },
-      { t: "À direita estão as propriedades da seleção: cores, largura e estilo da linha, estilos de correspondência, etiquetas, ícones. As etiquetas das estações são colocadas automaticamente, mas podem ser arrastadas. Um mapa sobrecarregado alivia-se ocultando linhas (o olho na lista) e juntando linhas com o mesmo número." },
+      { t: "Selecione uma estação e use ↑ ou ↓ à direita para ordenar as linhas de cada lado. Arraste os números nos terminais. Clique na legenda para editar as linhas e as cores." },
       { t: "Ative <b>Dados em direto</b> para ver anéis vermelhos nas estações com conflitos e pulsação nas linhas atrasadas diretamente no mapa." },
       { t: "Para partilhar: o botão <b>Partilhar</b> oferece guardar um único <b>ficheiro HTML</b> (abre para qualquer pessoa, offline) ou abrir o mapa <b>num navegador</b>, onde se atualiza sozinho. <b>Exportar PNG/SVG</b> dá uma imagem e <b>Para o horário</b> coloca o mapa no horário imprimível.", n: "Anular é <code>Ctrl+Z</code>, também para uma “Construir a partir do MTR” inteira. O botão ⤢ ajusta o mapa ao ecrã." }
     ]
@@ -154,7 +169,7 @@ g: {
       { t: "<b>Idioma</b>: “Automático” segue o idioma do sistema; estão disponíveis RU, EN, DE, FR, PL, PT e CS. <b>Fuso horário</b>: todas as horas são recalculadas de uma vez, enquanto o próprio servidor as guarda em UTC." },
       { t: "<b>Servidores MTR</b> é a lista de endereços (ver “Início rápido”). Mudar de servidor recarrega os dados." },
       { t: "<b>Marcadores de rotas</b>: para cada tipo (comboio, elétrico, autocarro…) escolha a forma do emblema e o que leva dentro — um número, um ícone ou nada. Os marcadores aparecem em listas, fichas e no painel." },
-      { t: "<b>Interface</b> → “Interface experimental” ativa o novo visual: um menu lateral, uma paleta escura e novos tipos de letra. Os dados e as funções são os mesmos — pode voltar atrás a qualquer momento." },
+      { t: "O <b>menu lateral</b> dá acesso ao painel da estação, diagrama, editores e definições. O botão no topo recolhe o menu." },
       { t: "<b>Atualizações</b>: a aplicação verifica sozinha se há novas versões; “Receber versões beta” traz novidades mais cedo, mas com possíveis erros. O botão “Procurar atualizações” faz uma verificação manual." },
       { t: "<b>Diagnóstico</b> → “Ficheiro de relatório de erro” guarda um ficheiro de texto com a versão, o estado do servidor e os erros recentes. Não contém palavras-passe nem dados pessoais — anexe-o livremente a um relatório de erro." }
     ]

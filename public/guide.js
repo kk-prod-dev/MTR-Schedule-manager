@@ -2,8 +2,7 @@
  *
  * Глобальный объект Guide, зависимостей от app.js нет (язык приходит аргументом).
  * Иллюстрации — SVG, нарисованные кодом: станции и маршруты в них ВЫДУМАННЫЕ
- * (Alpha, Birch, Cedar…), никаких реальных серверов. Цвета берутся из CSS-переменных
- * темы, поэтому картинки следуют и тёмной, и новой теме без пересборки.
+ * (Alpha, Birch, Cedar…), никаких реальных серверов. Цвета интерфейса берутся из CSS-переменных приложения.
  * Тексты: ru и en полностью; остальные языки показывают en (как и весь остальной интерфейс
  * для недостающих ключей).
  */
@@ -47,7 +46,7 @@
   function addLang(lang, pack) { PACKS[lang] = pack; UI[lang] = pack.ui; }
 
   // ---------------------------------------------------------------- рисование SVG
-  const COL = { r1: "#3b82f6", r2: "#14b8a6", r3: "#a855f7", r4: "#f97316", r5: "#ec4899" };
+  const COL = { r1: "#4D86D9", r2: "#278E81", r3: "#9867C7", r4: "#C96439", r5: "#C75382" };
   const R = (x, y, w, h, cls, extra) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${(extra && extra.rx) || 6}" class="${cls || "p"}"${extra && extra.s ? " " + extra.s : ""}/>`;
   const T = (x, y, s, cls, anchor) => `<text x="${x}" y="${y}" class="${cls || "t"}"${anchor ? ` text-anchor="${anchor}"` : ""}>${esc(s)}</text>`;
   const LN = (x1, y1, x2, y2, cls) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${cls || "ln"}"/>`;
@@ -105,7 +104,7 @@
       b += BLK(X(7.3), 96, 64, COL.r1, "R1 07:33", "conflict") + BLK(X(7.3) + 70, 96, 64, COL.r3, "L3 07:41", "conflict");
       b += BLK(X(10.3), 96, 64, COL.r2, "R2 10:18", "");
       b += BLK(X(8.4), 146, 62, COL.r3, "L3 08:24", "late") + BLK(X(10.6), 146, 66, COL.r1, "R1 10:36", "edited");
-      b += LN(X(8), 34, X(8), 196, "now") + `<rect x="${X(8) - 22}" y="196" width="44" height="14" rx="4" fill="var(--accent)"/>` + T(X(8), 207, L("сейчас", "now"), "nowt", "middle");
+      b += LN(X(8), 34, X(8), 196, "now") + `<rect x="${X(8) - 22}" y="196" width="44" height="14" rx="4" fill="var(--accent)"/>` + T(X(8), 207, L("сейчас", "now"), "accent-text", "middle");
       // легенда
       const lg = [["ring-red", L("конфликт", "conflict")], ["ring-amber", L("опаздывает", "late")], ["ring-green", L("раньше", "early")], ["ring-blue", L("платф. изменена", "platform moved")], ["blk-edited", L("сдвинут вручную", "edited by hand")]];
       let lx = 20;
@@ -191,10 +190,19 @@
       b += path(COL.r3, "170,46 180,46 236,224");
       b += path(COL.r2, "150,224 190,168 202,168 256,106 266,106 306,46");
       b += path(COL.r2, "320,224 360,168 372,168 426,106 436,106 476,46");
-      b += `<circle cx="210" cy="140" r="9" fill="var(--red)"/>` + T(210, 144, "!", "nowt", "middle");
+      b += `<path d="M210 130l10 10-10 10-10-10Z" fill="var(--amber)"/>` + T(210, 144, "!", "accent-text", "middle");
       b += R(226, 118, 240, 44, "p2", { rx: 6 }) + T(236, 136, L("Обгон: L3 догоняет R1", "Overtake: L3 catches up with R1"), "t b") + T(236, 153, L("Совет: сдвиньте R1 на 3 мин раньше", "Tip: move R1 3 min earlier"), "m");
       b += PIN(210, 118, n);
-      return SVG(278, b, L("График движения Alpha — Delta", "Train graph Alpha — Delta"));
+      const filters = R(8, 8, 88, 262, "p") +
+        T(16, 29, L("Фильтры", "Filters"), "t b") +
+        T(16, 169, L("Маршруты", "Routes"), "m") +
+        [[COL.r1, "R1"], [COL.r2, "R2"], [COL.r3, "L3"]].map(([color, line], i) => {
+          const y = 178 + i * 27;
+          return R(15, y, 74, 22, "p2") +
+            `<path d="M22 ${y + 11}h12" stroke="${color}" stroke-width="3"/>` + T(42, y + 15, line, "t");
+        }).join("");
+      return SVG(278, filters + `<g transform="translate(95 0) scale(.83 1)">${b}</g>`,
+        L("График движения Alpha — Delta", "Train graph Alpha — Delta"));
     },
 
     routecard(L, n) {
@@ -259,28 +267,32 @@
           b += R(x, y, 164, 32, "p2", { rx: 6 }) + T(x + 10, y + 21, a, "t") + T(x + 154, y + 21, v, ci === 0 ? "bad" : "late", "end");
         });
       });
-      b += R(24, 198, 164, 28, "p", { rx: 6, s: 'style="fill:var(--accent);stroke:none"' }) + T(106, 216, L("Устранить сдвигом", "Fix by shifting"), "nowt", "middle");
+      b += R(24, 198, 164, 28, "p", { rx: 6, s: 'style="fill:var(--accent);stroke:none"' }) + T(106, 216, L("Устранить сдвигом", "Fix by shifting"), "accent-text", "middle");
       b += PIN(196, 200, n);
-      return SVG(248, b, L("Вкладка «Проблемные места»", "The “Problem areas” tab"));
+      return SVG(248, b, L("Вкладка «Задержки и проблемы»", "The “Delays and issues” tab"));
     },
 
     fav(L, n) {
-      let b = R(8, 8, 544, 128, "p");
-      b += R(24, 20, 300, 32, "p2") + T(36, 41, "Alpha", "t") + R(334, 20, 34, 32, "p2") + T(351, 44, "★", "amberi", "middle");
-      b += HL(328, 16, 46, 40) + PIN(380, 20, n);
-      [["★ Alpha", 24], ["★ Cedar", 120], ["★ R1 / R2", 216]].forEach(([s, x]) => { b += R(x, 72, s.length > 8 ? 108 : 88, 30, "p2", { rx: 15 }) + T(x + 12, 92, s, "t") + T(x + (s.length > 8 ? 96 : 76), 92, "×", "m"); });
-      b += T(24, 124, L("Панель быстрого доступа: клик — открыть, × — убрать", "Quick-access bar: click to open, × to remove"), "m");
-      return SVG(144, b, L("Избранное", "Favorites"));
+      let b = R(8, 8, 544, 152, "p");
+      b += R(18, 18, 116, 132, "p2") + T(28, 40, L("Избранное", "Favorites"), "t b");
+      b += T(28, 67, "★ Alpha", "t") + T(112, 67, "×", "m") + T(28, 92, "★ R1 / R2", "t") + T(112, 92, "×", "m");
+      b += T(154, 40, L("Станции и маршруты", "Stations and routes"), "t b");
+      [["★", "Alpha"], ["☆", "Birch"], ["☆", "Cedar"]].forEach(([star, name], i) => {
+        const y = 50 + i * 31;
+        b += R(152, y, 378, 27, "p2") + T(166, y + 19, star, i ? "t" : "amberi") + T(193, y + 19, name, "t");
+      });
+      b += HL(153, 49, 31, 31) + PIN(152, 49, n);
+      return SVG(168, b, L("Избранное", "Favorites"));
     },
 
     notif(L, n) {
       const sw = (x, y, on) => `<rect x="${x}" y="${y}" width="36" height="20" rx="10" fill="${on ? "var(--green)" : "var(--border)"}"/><circle cx="${on ? x + 26 : x + 10}" cy="${y + 10}" r="8" fill="#fff"/>`;
-      let b = R(8, 8, 544, 188, "p") + T(24, 32, L("Уведомления", "Notifications"), "t b");
-      [[L("О новых конфликтах платформ", "New platform conflicts"), 1], [L("О новых опозданиях", "New delays"), 1]].forEach(([s, on], i) => { b += sw(24, 46 + i * 34, on) + T(70, 61 + i * 34, s, "t"); });
-      b += T(24, 130, L("Порог опоздания", "Delay threshold"), "m") + R(160, 114, 70, 24, "p2", { rx: 5 }) + T(172, 131, "5 ▾", "t") + T(238, 131, L("мин", "min"), "m");
-      b += sw(24, 150, 0) + T(70, 165, L("Только по избранному", "Favorites only"), "t");
+      let b = R(8, 8, 544, 222, "p") + T(24, 32, L("Уведомления", "Notifications"), "t b");
+      [[L("Запускать в фоне", "Start in the background"), 0], [L("О новых конфликтах платформ", "New platform conflicts"), 1], [L("О новых опозданиях", "New delays"), 1]].forEach(([s, on], i) => { b += sw(24, 46 + i * 34, on) + T(70, 61 + i * 34, s, "t"); });
+      b += T(24, 164, L("Порог опоздания", "Delay threshold"), "m") + R(160, 148, 70, 24, "p2", { rx: 5 }) + T(172, 165, "5 ▾", "t") + T(238, 165, L("мин", "min"), "m");
+      b += sw(24, 184, 0) + T(70, 199, L("Только по избранному", "Favorites only"), "t");
       b += PIN(16, 56, n);
-      return SVG(204, b, L("Настройки уведомлений", "Notification settings"));
+      return SVG(238, b, L("Настройки уведомлений", "Notification settings"));
     },
 
     editor(L, n) {
@@ -296,7 +308,7 @@
         b += `<text x="162" y="${y - 2}" style="fill:#111;font:11px system-ui">${a}</text><text x="206" y="${y - 2}" style="fill:#111;font:11px system-ui">${l}</text><text x="244" y="${y - 2}" style="fill:#111;font:11px system-ui">${d}</text><text x="410" y="${y - 2}" style="fill:#111;font:11px system-ui">${p}</text>`;
       });
       b += R(20, 258, 160, 28, "p2", { rx: 6 }) + T(30, 277, "Alpha ▾", "t");
-      b += R(190, 258, 190, 28, "p", { rx: 6, s: 'style="fill:var(--accent);stroke:none"' }) + T(285, 277, L("Вставить расписание станции", "Insert station schedule"), "nowt", "middle");
+      b += R(190, 258, 190, 28, "p", { rx: 6, s: 'style="fill:var(--accent);stroke:none"' }) + T(285, 277, L("Вставить расписание станции", "Insert station schedule"), "accent-text", "middle");
       b += R(390, 258, 100, 28, "p2", { rx: 6 }) + T(440, 277, "PNG", "t b", "middle");
       b += PIN(380, 258, n);
       return SVG(308, b, L("Редактор: бумажное расписание станции", "Editor: printable station timetable"));
@@ -305,7 +317,7 @@
     scheme(L, n) {
       let b = R(8, 8, 544, 304, "p");
       ["V", "L", "S", "T", "▢", "A"].forEach((s, i) => { b += R(18, 52 + i * 34, 30, 28, "p2", { rx: 5 }) + T(33, 71 + i * 34, s, "t b", "middle"); });
-      b += R(18, 18, 168, 26, "p", { rx: 6, s: 'style="fill:var(--accent);stroke:none"' }) + T(102, 36, L("Построить из MTR", "Build from MTR"), "nowt", "middle");
+      b += R(18, 18, 168, 26, "p", { rx: 6, s: 'style="fill:var(--accent);stroke:none"' }) + T(102, 36, L("Построить из MTR", "Build from MTR"), "accent-text", "middle");
       b += R(194, 18, 120, 26, "p2", { rx: 6 }) + T(254, 36, L("Экспорт PNG", "Export PNG"), "t", "middle");
       b += R(320, 18, 110, 26, "p2", { rx: 6 }) + T(375, 36, L("Поделиться", "Share"), "t", "middle");
       const pl = (c, pts) => `<polyline points="${pts}" fill="none" stroke="${c}" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>`;
@@ -315,7 +327,12 @@
       const st = (x, y, name, dx, dy, tr) => (tr ? `<rect x="${x - 7}" y="${y - 14}" width="14" height="28" rx="7" fill="#fff" stroke="#222" stroke-width="2"/>` : `<circle cx="${x}" cy="${y}" r="7" fill="#fff" stroke="#222" stroke-width="2"/>`) + `<text x="${x + dx}" y="${y + dy}" class="map-l">${name}</text>`;
       b += st(90, 130, "Alpha", -8, -14) + st(200, 130, "Birch", -14, -16) + st(250, 180, "Cedar", 14, 4, 1) + st(400, 180, "Delta", -14, 24) + st(250, 96, "Elm", 12, 4) + st(250, 280, "Fern", 12, 4) + st(170, 260, "Grove", -4, 22) + st(320, 110, "Hill", -10, -14) + st(420, 110, "Lake", -16, -14);
       [[COL.r1, 90, 130, "1"], [COL.r4, 250, 82, "2"], [COL.r2, 170, 260, "3"]].forEach(([c, x, y, s]) => { b += `<rect x="${x - 26}" y="${y - 30}" width="20" height="16" rx="4" fill="${c}"/>` + T(x - 16, y - 18, s, "nowt", "middle"); });
-      b += R(458, 54, 86, 250, "p2", { rx: 6 }) + T(468, 74, L("Свойства", "Properties"), "m") + LN(468, 84, 534, 84, "grid") + LN(468, 104, 520, 104, "grid") + LN(468, 124, 530, 124, "grid");
+      b += R(458, 54, 86, 250, "p2", { rx: 6 }) + T(468, 74, L("Свойства", "Properties"), "m") + LN(468, 84, 534, 84, "grid") + T(468, 104, "→", "t b");
+      [[COL.r1, "R1", "↓"], [COL.r2, "R2", "↑"]].forEach(([color, line, move], i) => {
+        const y = 112 + i * 26;
+        b += `<path d="M468 ${y + 10}h12" stroke="${color}" stroke-width="3"/>` +
+          T(484, y + 14, line, "m") + R(518, y, 20, 20, "p") + T(528, y + 14, move, "t", "middle");
+      });
       b += PIN(176, 18, n);
       return SVG(320, b, L("Схема сети (выдуманная)", "Network map (made-up)"));
     },
@@ -376,6 +393,22 @@
 
   const GUIDES = [
     {
+      id: "magic", icon: "✦", level: 0, min: 3,
+      title: { ru: "MAGIC MTR: карта, прибытия и привязка аккаунта", en: "MAGIC MTR: map, arrivals and account linking" },
+      lead: {
+        ru: "Если на сервере Minecraft установлен MAGIC MTR, приложение может показать его геокарту, расширенное табло прибытий и данные о депо и поездах.",
+        en: "If the Minecraft server runs MAGIC MTR, the app can show its geographic map, extended arrivals board, depot and train data.",
+      },
+      steps: [
+        S("Выберите нужный MTR-сервер. В разделе <b>Настройки → MAGIC MTR</b> проверьте адрес панели MAGIC. По умолчанию используется порт <code>8088</code> на том же хосте. Если у панели другой адрес, нажмите «Указать адрес MAGIC» и введите адрес, который дал администратор.",
+          "Select your MTR server. In <b>Settings → MAGIC MTR</b>, check the MAGIC dashboard address. By default it uses port <code>8088</code> on the same host. If the dashboard uses a different address, choose “Set MAGIC address” and enter the address from your administrator."),
+        S("Откройте <b>Географическую карту</b>. Если она доступна только в отдельной вкладке, нажмите «Открыть в браузере». В расписании станции под обычными прибытиями есть блок <b>Следующие 24 часа</b>, а в карточке маршрута — данные о депо и поездах, если сервер их предоставляет.",
+          "Open the <b>Geographic map</b>. If the map requires a separate tab, select “Open in browser”. Below the regular station arrivals, look for <b>Next 24 hours</b>. Route cards show depot and train details when the server provides them."),
+        S("Публичные данные доступны без входа. Для привязки аккаунта выполните <code>/magic auth</code> в игре на том же сервере и введите шестизначный код в <b>Настройки → MAGIC MTR</b>. Статус привязки покажет, разрешено ли редактирование карты. Там же можно отвязать аккаунт.",
+          "Public data is available without signing in. To link an account, run <code>/magic auth</code> in-game on the same server and enter the six-digit code in <b>Settings → MAGIC MTR</b>. The link status shows whether you can edit the map. You can unlink the account from the same settings."),
+      ],
+    },
+    {
       id: "start", icon: "🚀", level: 0, min: 3, hot: true,
       title: { ru: "Быстрый старт: подключиться и открыть первое расписание", en: "Quick start: connect and open your first timetable" },
       lead: {
@@ -391,8 +424,8 @@
         S("Подождите несколько секунд. Когда в строке состояния появится <b>MTR онлайн</b>, станции и маршруты загружены; дальше приложение само обновляет данные.",
           "Wait a few seconds. When the status line shows <b>MTR online</b>, stations and routes are loaded; after that the app refreshes the data on its own.", null,
           warn("Если вместо этого написано «Нет связи с MTR» — загляните в инструкцию «Если что-то не работает».", "If it says “No connection to MTR” instead, see the guide “If something doesn’t work”.")),
-        S("Откройте вкладку <b>Расписание по станции</b> и начните вводить название станции. Нажмите нужную в списке подсказок.",
-          "Open the <b>Station schedule</b> tab and start typing a station name. Click the one you need in the suggestion list.", "search"),
+        S("Откройте раздел <b>Табло станции</b> и начните вводить название станции. Выберите её мышью или клавишами ↑ / ↓ и нажмите Enter.",
+          "Open <b>Station board</b> in the sidebar and start typing a station name. Pick a suggestion with the mouse, or use ↑ / ↓ and press Enter.", "search"),
         S("Готово — под полем появилось табло станции. Как его читать, рассказано в следующей инструкции.",
           "Done — the station board appears below the field. How to read it is covered in the next guide."),
       ],
@@ -451,12 +484,12 @@
       steps: [
         S("Задайте строгость: слайдер <b>Мин. интервал для конфликта</b> в боковой панели (по умолчанию 3 минуты). Чем он больше, тем больше конфликтов найдётся.",
           "Set how strict to be: the <b>Min. interval for a conflict</b> slider in the sidebar (3 minutes by default). The larger it is, the more conflicts are found.", "slider"),
-        S("Найдите проблему. На табло это красная рамка у блока (в новом интерфейсе справа ещё список «Конфликты» с кнопкой «Решить все»), на графике — красные маркеры, а по всей сети — вкладка «Проблемные места».",
-          "Spot the problem. On the board it is a red ring around a block (the new interface also has a “Conflicts” list on the right with a “Resolve all” button), on the graph — red markers, and for the whole network — the “Problem areas” tab."),
+        S("Найдите проблему. На табло это красная рамка у блока (справа список «Конфликты» с кнопкой «Решить все»), на графике — красные маркеры, а по всей сети — вкладка «Задержки и проблемы».",
+          "Spot the problem. On the board it is a red ring around a block (there is also a “Conflicts” list on the right with a “Resolve all” button), on the graph — red markers, and for the whole network — the “Delays and issues” tab."),
         S("Правый клик по блоку в конфликте → «Найден конфликт — предложение»: приложение подскажет, на сколько минут сдвинуть рейс. Нажмите <b>Применить</b>.",
           "Right-click a block in conflict → “Conflict found — suggestion”: the app tells by how many minutes to shift the trip. Press <b>Apply</b>.", "ctx"),
-        S("Конфликтов много? На вкладке «Проблемные места» нажмите <b>Устранить сдвигом</b> на карточке станции — приложение по очереди сдвинет более поздние поезда (каждый — не более чем на 20 минут).",
-          "Lots of conflicts? On the “Problem areas” tab press <b>Fix by shifting</b> on a station card — the app moves the later trains one by one (each by at most 20 minutes)."),
+        S("Конфликтов много? На вкладке «Задержки и проблемы» нажмите <b>Устранить сдвигом</b> на карточке станции — приложение по очереди сдвинет более поздние поезда (каждый — не более чем на 20 минут).",
+          "Lots of conflicts? On the “Delays and issues” tab press <b>Fix by shifting</b> on a station card — the app moves the later trains one by one (each by at most 20 minutes)."),
         S("Проверьте результат на табло. Не понравилось — <code>Ctrl+Z</code>.", "Check the result on the board. Don’t like it — press <code>Ctrl+Z</code>.", null,
           warn("Автосдвиг двигает каждый рейс отдельно и не выравнивает цепочку оборота, поэтому после него проверьте обратное направление.", "The auto-shift moves each trip on its own and does not align the turnaround chain, so check the opposite direction afterwards.")),
       ],
@@ -473,9 +506,9 @@
           "Open the <b>Train graph</b> tab. Enter station A and station B (on the same direction, not necessarily neighbours) and press <b>Build graph</b>. The ⇄ button swaps A and B."),
         S("Как читать: <b>по вертикали</b> — станции, <b>по горизонтали</b> — время. Каждая линия — один рейс. Чем круче линия, тем быстрее едет поезд; горизонтальный участок — стоянка на станции.",
           "How to read: <b>vertical</b> — stations, <b>horizontal</b> — time. Each line is one trip. The steeper the line, the faster the train; a flat piece is a stop at a station.", "graph"),
-        S("В боковой панели: <b>обратные рейсы</b>, <b>маршруты-соседи</b> (идут лишь по части выбранного участка), <b>конфликты</b>, <b>типы поездов</b>, <b>станции на графике</b> и масштаб. Щелчок по маршруту в легенде прячет его.",
-          "In the sidebar: <b>reverse trips</b>, <b>neighbouring routes</b> (that run only a part of the chosen stretch), <b>conflicts</b>, <b>train types</b>, <b>stations on the graph</b> and zoom. A click on a route in the legend hides it."),
-        S("Красный маркер — конфликт. Бывает двух видов: «станция» (два поезда на одной платформе слишком близко) и «обгон» (линии поездов одного направления пересеклись между станциями). Наведите курсор — получите описание проблемы и совет. Пересечение линий <i>встречных</i> поездов — это нормально.",
+        S("В боковой панели: <b>обратные рейсы</b>, <b>маршруты-соседи</b> (идут лишь по части выбранного участка), <b>конфликты</b>, <b>типы поездов</b>, <b>станции на графике</b> и масштаб. Внизу левой панели выберите маршрут, чтобы скрыть или снова показать его.",
+          "In the sidebar: <b>reverse trips</b>, <b>neighbouring routes</b> (that run only a part of the chosen stretch), <b>conflicts</b>, <b>train types</b>, <b>stations on the graph</b> and zoom. Use the route buttons at the bottom of the left panel to hide or show individual routes."),
+        S("Красный круг отмечает конфликт на платформе, когда поезда идут слишком близко. Жёлтый ромб отмечает обгон между станциями, когда линии поездов одного направления пересекаются. Наведите курсор — получите описание проблемы и совет. Пересечение линий <i>встречных</i> поездов — это нормально.",
           "A red marker is a conflict. There are two kinds: “station” (two trains on one platform too close) and “overtake” (lines of same-direction trains cross between stations). Hover it to get the problem and a suggestion. Lines of <i>opposite</i> trains crossing is perfectly normal."),
         S("Тяните линию, чтобы сдвинуть рейс (правила <code>Shift</code> и <code>Ctrl</code> те же, что на табло). Клик по линии открывает рейс. Тонкие соединители показывают оборот: где один рейс кончается и начинается обратный.",
           "Drag a line to shift a trip (the <code>Shift</code> and <code>Ctrl</code> rules are the same as on the board). A click on a line opens the trip. Thin connectors show the turnaround: where one trip ends and the reverse one begins."),
@@ -489,8 +522,8 @@
         en: "The “Routes” tab lists every line of the server. From there you open the card: the full-day timetable of a route.",
       },
       steps: [
-        S("Откройте вкладку <b>Маршруты</b>. Список можно искать по названию, фильтровать по типу и источнику (настоящие / пробные), сортировать щелчком по заголовку столбца. Столбцы справа — статистика опозданий; она копится с момента запуска приложения.",
-          "Open the <b>Routes</b> tab. The list can be searched by name, filtered by type and source (real / draft) and sorted by clicking a column header. The columns on the right are delay statistics; they accumulate from the moment the app starts."),
+        S("Откройте раздел <b>Станции и маршруты</b>. Список можно искать по названию, фильтровать по типу и источнику (настоящие / пробные), сортировать щелчком по заголовку столбца. Столбцы справа — статистика опозданий; она копится с момента запуска приложения.",
+          "Open <b>Stations and routes</b> from the sidebar. The list can be searched by name, filtered by type and source (real / draft) and sorted by clicking a column header. The columns on the right are delay statistics; they accumulate from the moment the app starts."),
         S("Нажмите на строку — откроется карточка маршрута: остановки (кнопка ⧉ копирует координаты), схема состава поезда и таблица времени.",
           "Click a row to open the route card: stops (the ⧉ button copies coordinates), the train consist diagram and the timetable.", "routecard"),
         S("Как читать таблицу: <b>столбец</b> — один рейс, <b>строка</b> — станция. В ячейке плановое время; в скобках — живое отклонение; <b>!</b> — конфликт; пунктир — ручная правка. Опоздание показывается только на станциях, до которых поезд ещё не доехал.",
@@ -525,20 +558,20 @@
     },
     {
       id: "problems", icon: "🩺", level: 0, min: 3,
-      title: { ru: "Проблемные места: сводка по всей сети", en: "Problem areas: a summary of the whole network" },
+      title: { ru: "Задержки и проблемы: сводка по всей сети", en: "Delays and issues: a summary of the whole network" },
       lead: {
         ru: "Здесь собрано то, что требует внимания: станции с конфликтами и маршруты, которые опаздывают.",
         en: "This tab collects what needs attention: stations with conflicts and routes that run late.",
       },
       steps: [
-        S("Откройте вкладку <b>Проблемные места</b>. Переключатель вверху ограничивает сводку всей сетью или только избранным.",
-          "Open the <b>Problem areas</b> tab. The switch at the top limits the summary to the whole network or to favorites only.", "problems"),
+        S("Откройте вкладку <b>Задержки и проблемы</b>. Переключатель вверху ограничивает сводку всей сетью или только избранным.",
+          "Open the <b>Delays and issues</b> tab. The switch at the top limits the summary to the whole network or to favorites only.", "problems"),
         S("Разделы: <b>конфликты по станциям</b>, <b>конфликты по маршрутам</b>, <b>«Опаздывают сейчас»</b> и <b>наибольшее среднее опоздание</b>. Прямой и обратный маршрут показаны одной карточкой — это один и тот же поезд на обороте.",
           "Sections: <b>conflicts by station</b>, <b>conflicts by route</b>, <b>“Delayed now”</b> and <b>largest average delay</b>. A route and its reverse are shown as one card — it is the same train on a turnaround."),
         S("Клик по станции открывает её табло, клик по маршруту — его карточку. На карточке станции есть кнопка <b>Устранить сдвигом</b> (см. «Конфликты»).",
           "A click on a station opens its board, a click on a route opens its card. A station card has the <b>Fix by shifting</b> button (see “Conflicts”)."),
-        S("Данные копятся по мере работы: приложение анализирует станции в фоне, поэтому через пару минут после запуска сводка станет полнее. Кнопка «Пересчитать» в новом интерфейсе запускает анализ заново.",
-          "Data accumulates while you work: the app analyses stations in the background, so the summary gets fuller a couple of minutes after launch. The “Rescan” button in the new interface starts the analysis again."),
+        S("Данные копятся по мере работы: приложение анализирует станции в фоне, поэтому через пару минут после запуска сводка станет полнее. Кнопка «Пересчитать» запускает анализ заново.",
+          "Data accumulates while you work: the app analyses stations in the background, so the summary gets fuller a couple of minutes after launch. The “Rescan” button starts the analysis again."),
       ],
     },
     {
@@ -546,13 +579,13 @@
       title: { ru: "Избранное: быстрый доступ", en: "Favorites: quick access" },
       lead: { ru: "Часто нужные станции и маршруты можно закрепить, чтобы открывать одним щелчком.", en: "Stations and routes you need often can be pinned and opened in one click." },
       steps: [
-        S("<b>Станция</b>: откройте её и нажмите ☆ рядом с полем поиска. <b>Маршрут</b>: ☆ в карточке маршрута или в строке таблицы.",
-          "<b>Station</b>: open it and press ☆ next to the search field. <b>Route</b>: ☆ in the route card or in the table row.", "fav"),
-        S("Ниже поля поиска (в новом интерфейсе — в боковом меню) появится панель быстрого доступа: щелчок по станции открывает табло, по маршруту — карточку. Крестик × убирает пункт.",
-          "A quick-access bar appears below the search field (in the new interface — in the side menu): a click on a station opens the board, on a route — the card. The × removes an item."),
+        S("Нажмите ☆ слева от названия в списке <b>Станции и маршруты</b>. <b>Избранное</b> поднимается вверх списка.",
+          "Press ☆ to the left of a name in <b>Stations and routes</b>. <b>Favorites</b> move to the top of the list.", "fav"),
+        S("В боковом меню откройте «Избранное». Станция открывает табло, маршрут — карточку. Крестик × убирает пункт.",
+          "Open Favorites in the sidebar. A station opens its board and a route opens its card. The × removes an item."),
         S("Маршрут добавляется <b>парой</b> с обратным направлением; убрав одно, вы убираете оба.", "A route is added as a <b>pair</b> with its reverse direction; removing one removes both."),
         S("Избранное привязано к серверу: при переключении сервера показываются только его станции.", "Favorites belong to a server: after switching servers only its stations are shown.", null,
-          tip("Уведомления и «Проблемные места» можно ограничить только избранным.", "Notifications and “Problem areas” can be limited to favorites only.")),
+          tip("Уведомления и «Задержки и проблемы» можно ограничить только избранным.", "Notifications and “Delays and issues” can be limited to favorites only.")),
       ],
     },
     {
@@ -561,8 +594,8 @@
       lead: { ru: "Приложение может предупредить, пока вы заняты другим окном.", en: "The app can warn you while you are busy in another window." },
       steps: [
         S("Откройте <b>Настройки</b> → блок <b>Уведомления</b>.", "Open <b>Settings</b> → the <b>Notifications</b> block."),
-        S("Включите нужные переключатели: уведомления о новых конфликтах платформ и о новых опозданиях. Для опозданий выберите порог в минутах.",
-          "Switch on what you need: notifications about new platform conflicts and new delays. For delays choose the threshold in minutes.", "notif"),
+        S("Включите нужные переключатели: уведомления о новых конфликтах платформ и о новых опозданиях. Для опозданий выберите порог в минутах. В установленном приложении можно включить запуск в фоне при входе в систему.",
+          "Switch on what you need: notifications about new platform conflicts and new delays. For delays, choose a threshold in minutes. In the installed app, enable background startup to receive notifications after signing in.", "notif"),
         S("Чтобы не получать лишнего, включите «Только по избранному» и задайте паузу между уведомлениями.", "To avoid noise switch on “Favorites only” and set the pause between notifications.", null,
           warn("Если система запретила уведомления, под блоком появится подсказка — разрешите их в настройках системы.", "If the system blocks notifications a hint appears under the block — allow them in the system settings.")),
       ],
@@ -571,12 +604,12 @@
       id: "boards", icon: "🖨️", level: 1, min: 8,
       title: { ru: "Редактор: бумажное расписание станции", en: "Editor: a printable station timetable" },
       lead: {
-        ru: "Вкладка «Редактор» → «Табло» — холст для печатного расписания вроде тех, что висят на остановках: расписание вставляется кнопкой, остальное вы раскладываете сами.",
-        en: "The “Editor” tab → “Timetable” is a canvas for a printable schedule like those hanging at stops: the schedule is inserted with a button, the rest you arrange yourself.",
+        ru: "Раздел «Генераторы табло» — холст для печатного расписания вроде тех, что висят на остановках: расписание вставляется кнопкой, остальное вы раскладываете сами.",
+        en: "The “Board generators” section is a canvas for a printable schedule like those hanging at stops: the schedule is inserted with a button, the rest you arrange yourself.",
       },
       steps: [
-        S("Откройте <b>Редактор</b> и выберите режим <b>Табло</b>. Выберите размер листа (A4 портрет, A4 альбом или свой) и цвет фона.", "Open the <b>Editor</b> and choose the <b>Timetable</b> mode. Pick the sheet size (A4 portrait, A4 landscape or custom) and the background colour."),
-        S("Внизу введите станцию и нажмите <b>Вставить расписание станции</b>. Таблица появится на листе.", "At the bottom enter a station and press <b>Insert station schedule</b>. The table appears on the sheet.", "editor"),
+        S("Откройте <b>Генераторы табло</b> и выберите <b>размер листа</b> в левой панели. Там же можно задать цвет фона.", "Open <b>Board generators</b> and select the <b>sheet size</b> in the left panel. You can also set the background colour there."),
+        S("Выберите станцию и нажмите <b>Вставить расписание станции</b>. Для отдельного маршрута выберите его направление и нажмите «Вставить отправления маршрута». Таблица покажет отправления с начальной станции.", "Select a station and press <b>Insert station schedule</b>. For a single route, pick a direction and press “Insert route departures”. The table lists departures from the first station.", "editor"),
         S("Настройте таблицу: <b>Столбцы</b> (прибытие, отправление, линия, цвет маршрута, направление, платформа) → «Вставить столбцы»; <b>Фильтры</b>; число секций; размер шрифта; пробел между часами; язык холста.", "Tune the table: <b>Columns</b> (arrival, departure, line, route colour, destination, platform) → “Insert columns”; <b>Filters</b>; number of sections; font size; gap between hours; canvas language."),
         S("Добавьте оформление кнопками <b>Вставка</b>: текст, квадрат, круг, треугольник, линия, картинка, схема станции. Каждый объект можно двигать, вращать за угловой маркер (<code>Shift</code> — шаг 45°) и менять в панели «Объект»: цвет, выравнивание, слои, группа (<code>Ctrl+G</code>), копия (<code>Ctrl+D</code>), вид линии, прозрачность.", "Add decoration with the <b>Insert</b> buttons: text, square, circle, triangle, line, image, station scheme. Every object can be dragged, rotated by the corner handle (<code>Shift</code> — 45° steps) and changed in the “Object” panel: colour, alignment, layers, group (<code>Ctrl+G</code>), copy (<code>Ctrl+D</code>), line style, opacity."),
         S("Текст: выберите шрифт в списке с поиском (★ — избранные), кнопка «Шрифты с ПК» подключает установленные в системе, дальше размер, жирность, выравнивание.", "Text: choose a font from the searchable list (★ for favorites); the “PC fonts” button adds those installed in your system; then size, bold, alignment."),
@@ -593,11 +626,11 @@
         en: "The map editor builds a neat line diagram of metro or tram lines from the server data, then lets you polish it by hand and share it.",
       },
       steps: [
-        S("Откройте <b>Редактор</b> → <b>Схема сети</b>. Если хотите несколько карт (метро, трамваи, вся сеть), добавьте их кнопкой ＋ рядом со списком «Схема»; у каждой свои настройки.", "Open the <b>Editor</b> → <b>Network map</b>. For several maps (metro, trams, whole network) add them with the ＋ button next to the “Scheme” list; each has its own settings."),
+        S("Откройте раздел <b>Схема сети</b> в боковом меню. Если хотите несколько карт (метро, трамваи, вся сеть), добавьте их кнопкой ＋ рядом со списком «Схема»; у каждой свои настройки.", "Open <b>Network map</b> from the sidebar. For several maps (metro, trams, whole network) add them with the ＋ button next to the “Scheme” list; each has its own settings."),
         S("Нажмите <b>Типы маршрутов</b> и отметьте, что рисовать. Затем нажмите <b>Построить из MTR</b> — станции и линии разложатся по реальным координатам.", "Press <b>Route types</b> and tick what to draw. Then press <b>Build from MTR</b> — stations and lines are laid out by real coordinates.", "scheme"),
         S("Если карта уже есть, перед повторным построением приложение покажет, что добавится, исчезнет или переименуется. Ваши ручные правки при этом сохраняются.", "If the map already exists, before a rebuild the app shows what will be added, removed or renamed. Your manual edits are kept."),
         S("Подправьте результат инструментами слева (кнопки подписаны горячими клавишами): <code>V</code> выбор, <code>L</code> линия, <code>S</code> станция, <code>T</code> пересадка, <code>R</code>/<code>O</code>/<code>D</code> фигуры, <code>A</code> текст, <code>I</code> значок. Тяните станции и узлы; двойной щелчок по линии добавляет точку; пустое место с зажатой кнопкой выделяет рамкой.", "Polish the result with the tools on the left (buttons show their hotkeys): <code>V</code> select, <code>L</code> line, <code>S</code> station, <code>T</code> transfer, <code>R</code>/<code>O</code>/<code>D</code> shapes, <code>A</code> text, <code>I</code> icon. Drag stations and nodes; a double click on a line adds a point; dragging on empty space selects with a frame."),
-        S("Справа — свойства выбранного: цвета, толщина и вид линий, стили пересадок, подписи, значки. Подписи станций расставляются сами, но их можно перетащить. Слишком загруженную карту облегчат скрытие линий (глаз в списке) и слияние линий одного номера.", "On the right are the properties of the selection: colours, line width and style, interchange styles, labels, icons. Station labels are placed automatically but can be dragged. An overloaded map is eased by hiding lines (the eye in the list) and merging lines of one number."),
+        S("Выберите станцию. Справа в «Порядок линий у станции» задайте порядок на каждой стороне кнопками ↑ / ↓. Номера на конечных можно перетащить. Нажмите на легенду, чтобы настроить строки, заголовок и цвета.", "Select a station. Under “Line order at the station”, use ↑ / ↓ to arrange the lines on each side. Drag route numbers at termini to position them. Select the legend to edit its rows, title, and colours."),
         S("Включите <b>Живые данные</b>, чтобы видеть прямо на схеме красные кольца у станций с конфликтами и пульсацию у опаздывающих линий.", "Switch on <b>Live data</b> to see red rings on stations with conflicts and pulsing on late lines right on the map."),
         S("Поделиться: кнопка <b>Поделиться</b> предлагает сохранить один <b>HTML-файл</b> (откроется у кого угодно, без интернета) или открыть схему <b>в браузере</b>, где она обновляется сама. <b>Экспорт PNG/SVG</b> даёт картинку, а <b>В табло</b> вставляет схему на бумажное расписание.", "To share: the <b>Share</b> button offers to save a single <b>HTML file</b> (opens for anyone, offline) or to open the map <b>in a browser</b> where it refreshes itself. <b>Export PNG/SVG</b> gives a picture and <b>To timetable</b> puts the map onto the printable schedule.", "share",
           tip("Отмена — <code>Ctrl+Z</code>, в том числе для целого «Построить из MTR». Кнопка ⤢ вписывает карту в экран.", "Undo is <code>Ctrl+Z</code>, also for a whole “Build from MTR”. The ⤢ button fits the map to the screen.")),
@@ -608,10 +641,10 @@
       title: { ru: "Настройки: язык, время, внешний вид, обновления", en: "Settings: language, time, looks, updates" },
       lead: { ru: "Настройки сохраняются автоматически и переживают перезапуск.", en: "Settings are saved automatically and survive a restart." },
       steps: [
-        S("<b>Язык</b>: «Авто» следует языку системы; доступны RU, EN, DE, FR, PL, PT, CS. <b>Часовой пояс</b>: все времена пересчитываются мгновенно, а сам сервер хранит их в UTC.", "<b>Language</b>: “Auto” follows the system language; RU, EN, DE, FR, PL, PT and CS are available. <b>Time zone</b>: all times are recalculated at once, while the server itself stores them in UTC.", "settings"),
+        S("<b>Язык</b>: «Авто» следует языку системы; язык можно выбрать вручную в списке. <b>Часовой пояс</b>: все времена пересчитываются мгновенно, а сам сервер хранит их в UTC.", "<b>Language</b>: “Auto” follows the system language; you can also pick a language from the list. <b>Time zone</b>: all times are recalculated at once, while the server itself stores them in UTC.", "settings"),
         S("<b>Серверы MTR</b> — список адресов (см. «Быстрый старт»). При смене сервера данные загружаются заново.", "<b>MTR Servers</b> is the list of addresses (see “Quick start”). Switching a server reloads the data."),
         S("<b>Метки маршрутов</b>: для каждого типа (поезд, трамвай, автобус…) выберите форму значка и что внутри — номер, пиктограмма или ничего. Метки появятся в списках, карточках и на табло.", "<b>Route markers</b>: for each type (train, tram, bus…) pick the badge shape and what is inside — a number, an icon or nothing. Markers appear in lists, cards and on the board.", "markers"),
-        S("<b>Интерфейс</b> → «Экспериментальный интерфейс» включает новый вид: боковое меню, тёмную палитру и новые шрифты. Данные и функции те же — переключатель можно вернуть в любой момент.", "<b>Interface</b> → “Experimental interface” turns on the new look: a side menu, a dark palette and new fonts. Data and features are the same — you can switch it back any time."),
+        S("<b>Боковое меню</b> открывает табло, график, редакторы и настройки. Кнопка вверху меню сворачивает его до значков.", "Use the <b>sidebar</b> to open the station board, graph, editors, and settings. The button at the top collapses the menu to icons."),
         S("<b>Обновления</b>: приложение само проверяет новые версии; «Получать бета-версии» даёт новинки раньше, но с возможными ошибками. Кнопка «Проверить обновления» запускает проверку вручную.", "<b>Updates</b>: the app checks for new versions itself; “Receive beta versions” gives new things earlier but with possible bugs. The “Check for updates” button runs a check manually."),
         S("<b>Диагностика</b> → «Отчёт для баг-репорта» сохраняет текстовый файл с версией, состоянием сервера и последними ошибками. Паролей и личных данных в нём нет — смело прикладывайте к сообщению об ошибке.", "<b>Diagnostics</b> → “Bug-report file” saves a text file with the version, server state and recent errors. It contains no passwords or personal data — attach it to a bug report freely."),
       ],
@@ -658,7 +691,7 @@
     container._gdInit = true;
 
     const text = (g) => (gTitle(g) + " " + g.steps.map((s, i) => sText(g, i)).join(" ")).replace(/<[^>]+>/g, " ").toLowerCase();
-    const list = GUIDES.filter((g) => !q || text(g).indexOf(q) >= 0);
+    const list = GUIDES.filter((g) => !q || text(g).includes(q) || (g.id === "magic" && q === "магик"));
 
     const items = list.map((g) => {
       const steps = g.steps.map((s, i) => {

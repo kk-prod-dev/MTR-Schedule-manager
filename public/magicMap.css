@@ -1,0 +1,47 @@
+#tab-geo {
+  gap: 6px;
+}
+#tab-geo [hidden] {
+  display: none;
+}
+#geoMagicExternal {
+  color: var(--muted);
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 11.5px;
+  text-decoration: none;
+}
+#geoMagicExternal:hover,
+#geoMagicExternal:focus-visible {
+  color: var(--text);
+  border-color: var(--accent);
+}
+#geoMagicRetry {
+  align-self: flex-start;
+}
+.geo-magic-frame {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.geo-magic-frame iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+}
+.geo-status {
+  color: var(--muted);
+  font-size: 13px;
+}
+.geo-status:empty {
+  display: none;
+}
+@media (max-width: 900px) {
+  .geo-magic-frame {
+    min-height: 70vh;
+  }
+}

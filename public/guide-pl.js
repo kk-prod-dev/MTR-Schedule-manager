@@ -12,6 +12,21 @@ ui: {
   order: "Proponowana kolejność: „Szybki start” → „Jak czytać tablicę” → „Przesuń kurs” → „Konflikty”. Resztę — w miarę potrzeby."
 },
 g: {
+  magic: {
+    "title": "MAGIC MTR: mapa, przyjazdy i powiązanie konta",
+    "lead": "Jeśli serwer Minecraft używa MAGIC MTR, aplikacja może wyświetlić mapę geograficzną, rozszerzoną tablicę przyjazdów oraz dane o zajezdniach i pociągach.",
+    "steps": [
+      {
+        "t": "Wybierz serwer MTR i sprawdź adres panelu w <b>Ustawienia → MAGIC MTR</b>. Domyślnie panel działa na porcie <code>8088</code> tego samego hosta. Jeśli adres jest inny, poproś o niego administratora."
+      },
+      {
+        "t": "Otwórz <b>Mapę geograficzną</b>. W razie potrzeby wybierz „Otwórz w przeglądarce”. Pod zwykłymi przyjazdami stacji znajdziesz <b>Najbliższe 24 godziny</b>. Karta trasy pokazuje zajezdnie i pociągi, jeśli serwer udostępnia te dane."
+      },
+      {
+        "t": "Dane publiczne są dostępne bez logowania. Aby powiązać konto, wpisz <code>/magic auth</code> w grze na tym samym serwerze i podaj sześciocyfrowy kod w <b>Ustawienia → MAGIC MTR</b>. Tam sprawdzisz uprawnienia do edycji i odłączysz konto."
+      }
+    ]
+  },
   start: {
     title: "Szybki start: połącz się i otwórz pierwszy rozkład",
     lead: "Potrzebujesz serwera Minecrafta z modem Minecraft Transit Railway i włączoną mapą internetową. Aplikacja niczego nie zmienia w grze — tylko czyta dane i pokazuje je w wygodniejszy sposób.",
@@ -64,7 +79,7 @@ g: {
     steps: [
       { t: "Otwórz kartę <b>Diagram ruchu</b>. Wpisz stację A i stację B (na tym samym kierunku, niekoniecznie sąsiednie) i naciśnij <b>Utwórz diagram</b>. Przycisk ⇄ zamienia A i B." },
       { t: "Jak czytać: <b>pionowo</b> — stacje, <b>poziomo</b> — czas. Każda linia to jeden kurs. Im bardziej stroma linia, tym szybszy pociąg; płaski odcinek to postój na stacji." },
-      { t: "W panelu: <b>kursy powrotne</b>, <b>linie sąsiednie</b> (jadące tylko część wybranego odcinka), <b>konflikty</b>, <b>typy pociągów</b>, <b>stacje na diagramie</b> i powiększenie. Kliknięcie linii w legendzie ukrywa ją." },
+      { t: "W panelu: <b>kursy powrotne</b>, <b>linie sąsiednie</b> (jadące tylko część wybranego odcinka), <b>konflikty</b>, <b>typy pociągów</b>, <b>stacje na diagramie</b> i powiększenie. Przyciski na dole lewego panelu filtrów pokazują lub ukrywają poszczególne linie." },
       { t: "Czerwony znacznik to konflikt. Są dwa rodzaje: „stacyjny” (dwa pociągi na jednym peronie zbyt blisko) i „wyprzedzanie” (linie pociągów jadących w tym samym kierunku przecinają się między stacjami). Najedź na znacznik, aby zobaczyć problem i propozycję. Przecinanie się linii pociągów jadących w <i>przeciwnych</i> kierunkach jest zupełnie normalne." },
       { t: "Przeciągnij linię, aby przesunąć kurs (zasady <code>Shift</code> i <code>Ctrl</code> jak na tablicy). Kliknięcie linii otwiera kurs. Cienkie łączniki pokazują zawracanie: gdzie kończy się jeden kurs, a zaczyna powrotny." }
     ]
@@ -106,8 +121,8 @@ g: {
     title: "Ulubione: szybki dostęp",
     lead: "Stacje i linie, których często potrzebujesz, można przypiąć i otwierać jednym kliknięciem.",
     steps: [
-      { t: "<b>Stacja</b>: otwórz ją i naciśnij ☆ obok pola wyszukiwania. <b>Linia</b>: ☆ w karcie linii lub w wierszu tabeli." },
-      { t: "Pod polem wyszukiwania pojawia się pasek szybkiego dostępu (w nowym interfejsie — w menu bocznym): kliknięcie stacji otwiera tablicę, linii — kartę. Znak × usuwa pozycję." },
+      { t: "Kliknij ☆ po lewej stronie nazwy w sekcji <b>Stacje i linie</b>. <b>Ulubione</b> pojawią się na górze." },
+      { t: "Ulubione znajdują się w menu bocznym. Przycisk × usuwa pozycję." },
       { t: "Linia jest dodawana jako <b>para</b> ze swoim kierunkiem przeciwnym; usunięcie jednej usuwa obie." },
       { t: "Ulubione należą do serwera: po zmianie serwera widać tylko jego stacje.", n: "Powiadomienia i „Miejsca problemowe” można ograniczyć tylko do ulubionych." }
     ]
@@ -126,7 +141,7 @@ g: {
     lead: "Karta „Edytor” → „Rozkład” to płótno do drukowanego rozkładu, takiego jak wiszą na przystankach: rozkład wstawia się przyciskiem, resztę układasz samodzielnie.",
     steps: [
       { t: "Otwórz <b>Edytor</b> i wybierz tryb <b>Rozkład</b>. Wybierz rozmiar arkusza (A4 pionowo, A4 poziomo lub własny) oraz kolor tła." },
-      { t: "Na dole wpisz stację i naciśnij <b>Wstaw rozkład stacji</b>. Tabela pojawi się na arkuszu." },
+      { t: "Wybierz stację i kliknij <b>Wstaw rozkład stacji</b>. Dla pojedynczej linii wybierz kierunek i wstaw odjazdy ze stacji początkowej." },
       { t: "Dostosuj tabelę: <b>Kolumny</b> (przyjazd, odjazd, linia, kolor linii, kierunek, peron) → „Wstaw kolumny”; <b>Filtry</b>; liczba sekcji; rozmiar czcionki; odstęp między godzinami; język płótna." },
       { t: "Dodawaj ozdoby przyciskami <b>Wstaw</b>: tekst, kwadrat, koło, trójkąt, linia, obraz, schemat stacji. Każdy obiekt można przeciągać, obracać za narożny uchwyt (<code>Shift</code> — kroki co 45°) i zmieniać w panelu „Obiekt”: kolor, wyrównanie, warstwy, grupa (<code>Ctrl+G</code>), kopia (<code>Ctrl+D</code>), styl linii, przezroczystość." },
       { t: "Tekst: wybierz czcionkę z listy z wyszukiwaniem (★ dla ulubionych); przycisk „Czcionki PC” dodaje te zainstalowane w systemie; potem rozmiar, pogrubienie, wyrównanie." },
@@ -138,11 +153,11 @@ g: {
     title: "Mapa sieci: narysuj schemat linii",
     lead: "Edytor map buduje czytelny schemat linii metra lub tramwajów z danych serwera, a potem pozwala dopracować go ręcznie i udostępnić.",
     steps: [
-      { t: "Otwórz <b>Edytor</b> → <b>Mapa sieci</b>. Dla kilku map (metro, tramwaje, cała sieć) dodawaj je przyciskiem ＋ obok listy „Schemat”; każda ma własne ustawienia." },
+      { t: "Otwórz <b>Schemat sieci</b> w menu bocznym. Przycisk ＋ obok listy dodaje kolejne schematy z osobnymi ustawieniami." },
       { t: "Naciśnij <b>Typy tras</b> i zaznacz, co rysować. Potem naciśnij <b>Zbuduj z MTR</b> — stacje i linie zostaną rozmieszczone według prawdziwych współrzędnych." },
       { t: "Jeśli mapa już istnieje, przed przebudową aplikacja pokaże, co zostanie dodane, usunięte lub przemianowane. Twoje ręczne zmiany są zachowane." },
       { t: "Dopracuj wynik narzędziami po lewej (przyciski pokazują skróty): <code>V</code> zaznaczanie, <code>L</code> linia, <code>S</code> stacja, <code>T</code> przesiadka, <code>R</code>/<code>O</code>/<code>D</code> kształty, <code>A</code> tekst, <code>I</code> ikona. Przeciągaj stacje i węzły; dwukrotne kliknięcie linii dodaje punkt; przeciąganie po pustym miejscu zaznacza ramką." },
-      { t: "Po prawej są właściwości zaznaczenia: kolory, grubość i styl linii, style przesiadek, etykiety, ikony. Etykiety stacji są rozmieszczane automatycznie, ale można je przeciągać. Przeładowaną mapę odciążysz, ukrywając linie (oko na liście) i łącząc linie o jednym numerze." },
+      { t: "Wybierz stację i zmień kolejność linii po każdej stronie strzałkami ↑ i ↓ w prawym panelu. Możesz przeciągać numery na stacjach końcowych. Kliknij legendę, by edytować wiersze i kolory." },
       { t: "Włącz <b>Dane na żywo</b>, aby widzieć na mapie czerwone obwódki na stacjach z konfliktami i pulsowanie spóźnionych linii." },
       { t: "Udostępnianie: przycisk <b>Udostępnij</b> proponuje zapis jednego <b>pliku HTML</b> (otwiera się u każdego, offline) lub otwarcie mapy <b>w przeglądarce</b>, gdzie sama się odświeża. <b>Eksport PNG/SVG</b> daje obraz, a <b>Do rozkładu</b> umieszcza mapę na drukowanym rozkładzie.", n: "Cofanie to <code>Ctrl+Z</code>, także dla całego „Zbuduj z MTR”. Przycisk ⤢ dopasowuje mapę do ekranu." }
     ]
@@ -154,7 +169,7 @@ g: {
       { t: "<b>Język</b>: „Auto” podąża za językiem systemu; dostępne są RU, EN, DE, FR, PL, PT i CS. <b>Strefa czasowa</b>: wszystkie czasy są przeliczane od razu, a sam serwer przechowuje je w UTC." },
       { t: "<b>Serwery MTR</b> to lista adresów (zob. „Szybki start”). Zmiana serwera ponownie wczytuje dane." },
       { t: "<b>Znaczniki tras</b>: dla każdego typu (pociąg, tramwaj, autobus…) wybierz kształt odznaki i zawartość — numer, ikonę lub nic. Znaczniki pojawiają się na listach, kartach i tablicy." },
-      { t: "<b>Interfejs</b> → „Eksperymentalny interfejs” włącza nowy wygląd: menu boczne, ciemną paletę i nowe czcionki. Dane i funkcje są te same — w każdej chwili możesz wrócić." },
+      { t: "<b>Menu boczne</b> otwiera tablicę stacji, diagram, edytory i ustawienia. Przycisk u góry zwija menu." },
       { t: "<b>Aktualizacje</b>: aplikacja sama sprawdza nowe wersje; „Otrzymuj wersje beta” daje nowości wcześniej, ale z możliwymi błędami. Przycisk „Sprawdź aktualizacje” uruchamia sprawdzenie ręcznie." },
       { t: "<b>Diagnostyka</b> → „Plik diagnostyczny do zgłoszenia błędu” zapisuje plik tekstowy z wersją, stanem serwera i ostatnimi błędami. Nie zawiera haseł ani danych osobowych — śmiało dołącz go do zgłoszenia błędu." }
     ]

@@ -53,6 +53,21 @@ macOS builds are unsigned — on first launch, right-click the app and choose **
 
 `http://localhost:8888` is always available as the default for local worlds.
 
+### MAGIC MTR
+
+Select an MTR server and scroll past the regular arrivals in **Upcoming arrivals** to reach **Next 24 hours**. Open a route card to see **Depots and trains · MAGIC** and copy depot coordinates when the server provides them. These views use the public API. The **MAGIC MTR** settings accept a dashboard address per MTR server and default to port `8088` on the same host.
+
+The integration was checked against the MAGIC 1.6.0 source and a simulated server. The following differences matter when checking a live installation.
+
+- **IDs.** The MTR map uses padded hex strings such as `00000000000000AB`. MAGIC arrivals use unpadded lowercase hex such as `ab`. The two match. Compound IDs such as `0001-0002-0000-0004-0000-0006` keep their segment boundaries. The examples of compound route IDs in the endpoint reference do not establish an alias for the single-part MTR route ID.
+- **Speed and platforms.** The reference labels `speed` as blocks per tick. MAGIC 1.6.0 reads the MTR speed field directly and its own Livemap multiplies by 3600, so `0.02` is displayed as 72 km/h. MAGIC supplies a platform ID such as `000000000000004C` on the train. If the name is absent, Schedule Manager asks MTR for arrivals at that exact platform ID and uses the name only if the answer agrees.
+- **Depot data.** MAGIC reads configured counts, lengths and depot route lists via reflection. Some versions may omit the counts and lengths or produce an empty route list. The card can also link depots through a train's route and siding IDs. Missing values are shown as dashes.
+- **Station board limits.** MAGIC 1.6.0 caps the result at 120 arrivals per platform and 300 per station. On an internal simulator timeout it can return its last response or an empty list with HTTP 200. A repeated snapshot clock can be detected, but a fresh empty response is indistinguishable from a genuine empty timetable.
+
+[MAGIC API reference](https://justnoone.gitbook.io/magic-mtr/api-reference/endpoints) · [MAGIC 1.6.0 dashboard source](https://github.com/JustN00ne/magic-mtr/blob/1.6.0/common/src/main/java/org/justnoone/jme/dashboard/MagicDashboardServer.java)
+
+On the live GeoRail profile, the MTR map uses HTTPS and MAGIC listens over HTTP on port `8088`. All four public endpoints responded with the profile set to `http://system.georail.eu:8088`. Depot, siding and train IDs were 16-character hex strings. Depot route lists were empty, and counts, lengths and speeds were omitted. The route card linked a depot through a train's siding ID and confirmed a platform name through the MTR map API.
+
 ---
 
 ## Development

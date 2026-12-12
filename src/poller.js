@@ -2,22 +2,29 @@ const config = require("../config");
 const mtrApi = require("./mtrApi");
 const store = require("./store");
 
+let generation = 0;
+
 async function pollTopology() {
+  const started = generation;
   try {
     const data = await mtrApi.fetchStationsAndRoutes();
+    if (started !== generation) return;
     store.setTopology(data);
     console.log(
       `[topology] OK: ${data.stations.length} станций, ${data.routes.length} маршрутов`
     );
   } catch (err) {
+    if (started !== generation) return;
     store.setTopologyError(err.message);
     console.error("[topology] Ошибка:", err.message);
   }
 }
 
 async function pollDepartures() {
+  const started = generation;
   try {
     const data = await mtrApi.fetchDepartures();
+    if (started !== generation) return;
     store.setDepartures(data);
 
     // Складываем снимок отклонений в историю для аналитики.
@@ -42,6 +49,7 @@ async function pollDepartures() {
         `(${rows.length} записей отклонений)`
     );
   } catch (err) {
+    if (started !== generation) return;
     store.setDeparturesError(err.message);
     console.error("[departures] Ошибка:", err.message);
   }
@@ -68,6 +76,7 @@ function start() {
 // перезагружал списки уже с готовыми данными нового сервера.
 async function restart() {
   console.log("[poller] Перезапуск после смены URL сервера...");
+  generation++;
   store.clearData();
   await Promise.all([pollTopology(), pollDepartures()]);
 }

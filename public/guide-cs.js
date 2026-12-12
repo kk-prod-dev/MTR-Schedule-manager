@@ -13,6 +13,21 @@
       order: "Doporučené pořadí: „Rychlý start“ → „Jak číst tabuli“ → „Posunout spoj“ → „Konflikty“. Zbytek podle potřeby."
     },
     g: {
+      magic: {
+        "title": "MAGIC MTR: mapa, příjezdy a propojení účtu",
+        "lead": "Pokud je na serveru Minecraft nainstalovaný MAGIC MTR, aplikace může zobrazit geografickou mapu, rozšířenou tabuli příjezdů a údaje o depech a vlacích.",
+        "steps": [
+          {
+            "t": "Vyberte server MTR a v části <b>Nastavení → MAGIC MTR</b> zkontrolujte adresu panelu. Ve výchozím nastavení se používá port <code>8088</code> na stejném hostiteli. Pokud panel používá jinou adresu, vyžádejte si ji od správce."
+          },
+          {
+            "t": "Otevřete <b>Geografickou mapu</b>. V případě potřeby zvolte „Otevřít v prohlížeči“. Pod běžnými příjezdy stanice najdete <b>Následujících 24 hodin</b>. Karta linky obsahuje údaje o depech a vlacích, pokud je server poskytuje."
+          },
+          {
+            "t": "Veřejná data jsou dostupná bez přihlášení. Pro propojení účtu spusťte <code>/magic auth</code> ve hře na stejném serveru a zadejte šestimístný kód do <b>Nastavení → MAGIC MTR</b>. Tam lze ověřit právo upravovat mapu a účet odpojit."
+          }
+        ]
+      },
       start: {
         title: "Rychlý start: připojení a první jízdní řád",
         lead: "Potřebujete Minecraft server s modem Minecraft Transit Railway a zapnutou webovou mapou. Aplikace ve hře nic nemění — data jen čte a zobrazuje je přehledněji.",
@@ -65,7 +80,7 @@
         steps: [
           { t: "Otevřete záložku <b>Vlakový diagram</b>. Zadejte stanici A a stanici B (na stejném směru, nemusí být sousední) a stiskněte <b>Vytvořit diagram</b>. Tlačítko ⇄ vymění A a B." },
           { t: "Jak číst: <b>svisle</b> jsou stanice, <b>vodorovně</b> čas. Každá čára je jeden spoj. Čím strmější čára, tím rychlejší vlak; vodorovný kus je stání ve stanici." },
-          { t: "V postranním panelu: <b>spoje opačným směrem</b>, <b>sousední linky</b> (jedoucí jen část zvoleného úseku), <b>konflikty</b>, <b>typy vlaků</b>, <b>stanice v diagramu</b> a zvětšení. Kliknutí na linku v legendě ji skryje." },
+          { t: "V postranním panelu: <b>spoje opačným směrem</b>, <b>sousední linky</b> (jedoucí jen část zvoleného úseku), <b>konflikty</b>, <b>typy vlaků</b>, <b>stanice v diagramu</b> a zvětšení. Tlačítky dole v levém panelu filtrů zobrazíte nebo skryjete jednotlivé linky." },
           { t: "Červená značka je konflikt. Jsou dva druhy: „stanice“ (dva vlaky na jednom nástupišti příliš blízko) a „předjíždění“ (čáry vlaků stejného směru se kříží mezi stanicemi). Najetím zobrazíte problém a návrh řešení. Křížení čar vlaků <i>opačných</i> směrů je naprosto normální." },
           { t: "Přetažením čáry posunete spoj (pravidla pro <code>Shift</code> a <code>Ctrl</code> jsou stejná jako na tabuli). Kliknutí na čáru otevře spoj. Tenké spojnice ukazují obrat: kde jeden spoj končí a opačný začíná." }
         ]
@@ -107,8 +122,8 @@
         title: "Oblíbené: rychlý přístup",
         lead: "Stanice a linky, které potřebujete často, můžete připnout a otevřít jedním kliknutím.",
         steps: [
-          { t: "<b>Stanice</b>: otevřete ji a stiskněte ☆ vedle vyhledávacího pole. <b>Linka</b>: ☆ v kartě linky nebo v řádku tabulky." },
-          { t: "Pod vyhledávacím polem se objeví lišta rychlého přístupu (v novém rozhraní v postranním menu): kliknutí na stanici otevře tabuli, na linku její kartu. Křížek × položku odstraní." },
+          { t: "Klikněte na ☆ vlevo od názvu v části <b>Stanice a linky</b>. <b>Oblíbené</b> se zobrazí nahoře." },
+          { t: "Oblíbené položky najdete v postranní nabídce. Křížek × položku odebere." },
           { t: "Linka se přidá jako <b>dvojice</b> s opačným směrem; odebráním jedné se odeberou obě." },
           { t: "Oblíbené patří serveru: po přepnutí serveru se zobrazí jen jeho stanice.", n: "Upozornění a „Problémová místa“ lze omezit jen na oblíbené." }
         ]
@@ -127,7 +142,7 @@
         lead: "Záložka „Editor“ → „Jízdní řád“ je plátno pro tisknutelný řád, jaký visí na zastávkách: řád se vloží tlačítkem, zbytek si uspořádáte sami.",
         steps: [
           { t: "Otevřete <b>Editor</b> a zvolte režim <b>Jízdní řád</b>. Vyberte velikost listu (A4 na výšku, A4 na šířku nebo vlastní) a barvu pozadí." },
-          { t: "Dole zadejte stanici a stiskněte <b>Vložit jízdní řád stanice</b>. Na listu se objeví tabulka." },
+          { t: "Vyberte stanici a klikněte na <b>Vložit jízdní řád stanice</b>. Pro jednu linku vyberte směr a vložte odjezdy z první stanice." },
           { t: "Upravte tabulku: <b>Sloupce</b> (příjezd, odjezd, linka, barva linky, cíl, nástupiště) → „Vložit sloupce“; <b>Filtry</b>; počet sekcí; velikost písma; mezera mezi hodinami; jazyk plátna." },
           { t: "Přidejte výzdobu tlačítky <b>Vložit</b>: text, čtverec, kruh, trojúhelník, čára, obrázek, schéma stanice. Každý objekt lze přetahovat, otáčet rohovým úchytem (<code>Shift</code> — kroky po 45°) a měnit v panelu „Objekt“: barva, zarovnání, vrstvy, skupina (<code>Ctrl+G</code>), kopie (<code>Ctrl+D</code>), styl čáry, průhlednost." },
           { t: "Text: vyberte písmo ze seznamu s vyhledáváním (★ pro oblíbená); tlačítko „Písma z PC“ přidá ta, která máte v systému; pak velikost, tučné, zarovnání." },
@@ -139,11 +154,11 @@
         title: "Mapa sítě: nakreslete schéma linek",
         lead: "Editor map z dat serveru sestaví přehledné schéma linek metra či tramvají, které pak můžete ručně vyladit a sdílet.",
         steps: [
-          { t: "Otevřete <b>Editor</b> → <b>Mapa sítě</b>. Pro více map (metro, tramvaje, celá síť) je přidejte tlačítkem ＋ vedle seznamu „Schéma“; každá má vlastní nastavení." },
+          { t: "Otevřete <b>Schéma sítě</b> v postranní nabídce. Tlačítkem ＋ vedle seznamu přidáte schémata s vlastním nastavením." },
           { t: "Stiskněte <b>Typy linek</b> a zaškrtněte, co kreslit. Pak stiskněte <b>Sestavit z MTR</b> — stanice a linky se rozloží podle skutečných souřadnic." },
           { t: "Pokud mapa už existuje, aplikace před přestavbou ukáže, co se přidá, odebere či přejmenuje. Vaše ruční úpravy zůstanou." },
           { t: "Výsledek vylaďte nástroji vlevo (tlačítka ukazují klávesové zkratky): <code>V</code> výběr, <code>L</code> linka, <code>S</code> stanice, <code>T</code> přestup, <code>R</code>/<code>O</code>/<code>D</code> tvary, <code>A</code> text, <code>I</code> ikona. Přetahujte stanice a uzly; dvojklik na čáru přidá bod; tažení po prázdném místě vybírá rámečkem." },
-          { t: "Vpravo jsou vlastnosti výběru: barvy, šířka a styl čáry, styly přestupů, popisky, ikony. Popisky stanic se umisťují automaticky, ale lze je přetáhnout. Přeplněnou mapu odlehčíte skrytím linek (oko v seznamu) a slučováním linek téhož čísla." },
+          { t: "Vyberte stanici a pomocí ↑ a ↓ v pravém panelu seřaďte linky na každé straně. Čísla na konečných lze přetahovat. Kliknutím na legendu upravíte její řádky a barvy." },
           { t: "Zapněte <b>Živá data</b>, abyste přímo na mapě viděli červené prstence u stanic s konflikty a pulzování u zpožděných linek." },
           { t: "Sdílení: tlačítko <b>Sdílet</b> nabídne uložení jediného <b>souboru HTML</b> (otevře se komukoli, i offline) nebo otevření mapy <b>v prohlížeči</b>, kde se sama obnovuje. <b>Exportovat PNG/SVG</b> dá obrázek a <b>Do jízdního řádu</b> vloží mapu do tisknutelného řádu.", n: "Zpět je <code>Ctrl+Z</code>, i pro celé „Sestavit z MTR“. Tlačítko ⤢ přizpůsobí mapu obrazovce." }
         ]
@@ -155,7 +170,7 @@
           { t: "<b>Jazyk</b>: „Auto“ sleduje jazyk systému; k dispozici jsou RU, EN, DE, FR, PL, PT a CS. <b>Časové pásmo</b>: všechny časy se přepočítají hned, zatímco server je sám ukládá v UTC." },
           { t: "<b>MTR servery</b> je seznam adres (viz „Rychlý start“). Přepnutí serveru načte data znovu." },
           { t: "<b>Značky tras</b>: pro každý typ (vlak, tramvaj, autobus…) vyberte tvar značky a co je uvnitř — číslo, ikonu nebo nic. Značky se objeví v seznamech, kartách i na tabuli." },
-          { t: "<b>Rozhraní</b> → „Experimentální rozhraní“ zapne nový vzhled: postranní menu, tmavou paletu a nová písma. Data i funkce jsou stejné — kdykoli to lze vrátit." },
+          { t: "<b>Postranní nabídka</b> otevírá staniční tabuli, diagram, editory a nastavení. Tlačítko nahoře nabídku sbalí." },
           { t: "<b>Aktualizace</b>: aplikace sama hledá nové verze; „Přijímat beta verze“ dává novinky dříve, ale s možnými chybami. Tlačítko „Zkontrolovat aktualizace“ spustí kontrolu ručně." },
           { t: "<b>Diagnostika</b> → „Soubor pro hlášení chyb“ uloží textový soubor s verzí, stavem serveru a posledními chybami. Neobsahuje hesla ani osobní údaje — klidně ho přiložte k hlášení chyby." }
         ]

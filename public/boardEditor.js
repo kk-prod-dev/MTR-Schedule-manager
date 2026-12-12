@@ -79,8 +79,12 @@ const BoardEditor = (function () {
 
   // Данные
   let stationsCache = null; // [{id,name,color}]
+  let routesCacheServer = null;
   let routesCache = null; // Map(routeId -> route)
   let selectedStationId = null;
+  let routeAutocomplete = null;
+  let routeSelectionServer = null;
+  let scheduleRequest = 0;
 
   // Пресеты + автосохранение (пришедшие из prefs.json, ждут инициализации canvas)
   let presets = [];
@@ -248,26 +252,31 @@ const BoardEditor = (function () {
     } catch (e) { stationsCache = []; }
     return stationsCache;
   }
-  async function fetchRoutesCached() {
-    if (routesCache) return routesCache;
+  async function fetchRoutesCached(force = false) {
+    const server = currentServerKey();
+    if (routesCache && routesCacheServer === server && !force) return routesCache;
     try {
       const res = await fetch("/api/routes");
       const list = res.ok ? await res.json() : [];
-      routesCache = new Map(list.map((r) => [r.id, r]));
-    } catch (e) { routesCache = new Map(); }
-    return routesCache;
+      if (server === currentServerKey()) {
+        routesCache = new Map(list.map((r) => [r.id, r]));
+        routesCacheServer = server;
+      }
+    } catch (e) {}
+    return routesCacheServer === currentServerKey() ? routesCache : new Map();
   }
+  async function refreshRoutePicker() {
+    await fetchRoutesCached(true);
+    routeAutocomplete?.refresh();
+  }
+
   // Принудительное обновление кешей: юзер мог переключить MTR-сервер в
   // настройках — иначе автокомплит станций и конечные в расписании
   // оставались от старого сервера. Дёргается при фокусе на поле станции.
   async function refreshDataCaches() {
     try {
-      const [stRes, rtRes] = await Promise.all([fetch("/api/stations"), fetch("/api/routes")]);
+      const stRes = await fetch("/api/stations");
       if (stRes.ok) stationsCache = await stRes.json();
-      if (rtRes.ok) {
-        const list = await rtRes.json();
-        routesCache = new Map(list.map((r) => [r.id, r]));
-      }
     } catch (e) {}
   }
 
@@ -382,7 +391,7 @@ const BoardEditor = (function () {
     const mk = (text, extra) => new fabric.Textbox(ovCellText(colKey, text), extra);
     switch (colKey) {
       case "arrival":
-        return [mk(fmtStationTime(e.plannedArrivalMs), { left: 0, top: y, width: S(62), ...cellFont, ...boldIf("normal") })];
+        return [mk(e.isRouteDeparture ? "—" : fmtStationTime(e.plannedArrivalMs), { left: 0, top: y, width: S(62), ...cellFont, ...boldIf("normal") })];
       case "departure":
         return [mk(e.plannedDepartureMs == null ? "—" : fmtStationTime(e.plannedDepartureMs), { left: 0, top: y, width: S(62), ...cellFont, ...boldIf("normal") })];
       case "line": {
@@ -397,7 +406,7 @@ const BoardEditor = (function () {
       }
       case "dest": {
         const route = routes.get(e.routeId);
-        return [mk((route && route.terminus) || "—", { left: 0, top: y, width: S(166), ...cellFont, ...boldIf("normal") })];
+        return [mk(e.destination || (route && route.terminus) || "—", { left: 0, top: y, width: S(166), ...cellFont, ...boldIf("normal") })];
       }
       case "platform":
         return [mk(e.platformName || "", { left: 0, top: y, width: S(70), ...cellFont, ...boldIf("normal") })];
@@ -586,6 +595,8 @@ const BoardEditor = (function () {
   }
 
   async function insertStationSchedule(stationId) {
+    const call = ++scheduleRequest;
+    const server = currentServerKey();
     setStatus(tt("boardLoadingSchedule"));
     try {
       const [schedRes] = await Promise.all([
@@ -593,6 +604,7 @@ const BoardEditor = (function () {
         fetchRoutesCached(),
       ]);
       const data = await schedRes.json();
+      if (call !== scheduleRequest || server !== currentServerKey()) return;
       if (!schedRes.ok) throw new Error(data.error || ("HTTP " + schedRes.status));
 
       const norm = (ms) => ((ms % 86400000) + 86400000) % 86400000;
@@ -615,7 +627,39 @@ const BoardEditor = (function () {
       lastSchedule = { stationId, stationName: data.stationName, entries };
       rebuildTimetable();
     } catch (err) {
-      setStatus(tt("boardScheduleError") + ": " + err.message);
+      if (call === scheduleRequest && server === currentServerKey()) setStatus(tt("boardScheduleError") + ": " + err.message);
+    }
+  }
+
+  async function insertRouteSchedule(route) {
+    const call = ++scheduleRequest;
+    const server = currentServerKey();
+    setStatus(tt("boardLoadingSchedule"));
+    try {
+      const res = await fetch(`/api/routes/${encodeURIComponent(route.id)}/timetable`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+      if (call !== scheduleRequest || server !== currentServerKey()) return;
+      const origin = data.stations[0];
+      const destination = data.stations.at(-1)?.stationName;
+      const entries = data.trips.flatMap((trip) => {
+        const depart = trip.times[0]?.departureMs;
+        if (depart == null) return [];
+        const plannedDepartureMs = ((depart - (trip.deviationMs || 0)) % 86400000 + 86400000) % 86400000;
+        return [{
+          plannedDepartureMs, plannedArrivalMs: plannedDepartureMs, isRouteDeparture: true,
+          routeId: route.id, routeName: data.name, routeNumber: data.number, routeType: route.type,
+          color: route.color, platformName: origin.platformName, isOrigin: true, destination,
+        }];
+      });
+      if (!entries.length) { setStatus(tt("boardNoDepartures")); return; }
+      filterStationId = null;
+      deriveFilterOptions(entries);
+      renderFiltersPanel();
+      lastSchedule = { routeId: route.id, stationName: `${data.name} · ${origin.stationName}`, entries };
+      rebuildTimetable();
+    } catch (err) {
+      if (call === scheduleRequest && server === currentServerKey()) setStatus(tt("boardScheduleError") + ": " + err.message);
     }
   }
 
@@ -1953,6 +1997,17 @@ const BoardEditor = (function () {
       insertStationSchedule(selectedStationId);
     });
 
+    document.getElementById("boardInsertRouteScheduleBtn").addEventListener("click", async (e) => {
+      const server = currentServerKey();
+      const route = routeSelectionServer === server && routesCacheServer === server &&
+        routesCache?.get(routeAutocomplete?.getSelectedId());
+      if (!route) { setStatus(tt("boardSelectRouteFirst")); return; }
+      const button = e.currentTarget;
+      button.disabled = true;
+      try { await insertRouteSchedule(route); }
+      finally { button.disabled = false; }
+    });
+
     // Выпадающие панели "Столбцы" и "Фильтры"
     function setupDropdown(btn, panel) {
       if (!btn || !panel) return;
@@ -2084,6 +2139,21 @@ const BoardEditor = (function () {
       });
       // Синхронизация с актуальным MTR-сервером (мог смениться в настройках)
       el.stationInput.addEventListener("focus", refreshDataCaches);
+      const routeInput = document.getElementById("boardRouteInput");
+      routeAutocomplete = makeAutocomplete({
+        inputEl: routeInput,
+        listEl: document.getElementById("boardRouteACList"),
+        getItems: () => routesCacheServer === currentServerKey() ? [...routesCache.values()] : [],
+        getText: (route) => [route.number, route.name].filter(Boolean).join(" · "),
+        onSelect: () => { routeSelectionServer = currentServerKey(); },
+      });
+      routeInput.addEventListener("focus", () => {
+        if (routeAutocomplete.getSelectedId() && routeSelectionServer !== currentServerKey()) {
+          routeAutocomplete.setSelected(null, "");
+          routeInput.dispatchEvent(new Event("input"));
+        }
+        refreshRoutePicker();
+      });
     }
 
     const ARROW_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -2226,7 +2296,12 @@ const BoardEditor = (function () {
     // Восстанавливаем кеш расписания: система должна «помнить», что таблица
     // уже вставлена (иначе смена столбцов/шрифта затирала восстановленную
     // таблицу как будто расписания нет).
-    if (pendingLastSchedule) lastSchedule = pendingLastSchedule;
+    if (Array.isArray(pendingLastSchedule?.entries)) {
+      lastSchedule = pendingLastSchedule;
+      filterStationId = lastSchedule.stationId ?? null;
+      deriveFilterOptions(lastSchedule.entries);
+      renderFiltersPanel();
+    }
     if (pendingLastCanvas) {
       loadSerializedCanvas(pendingLastCanvas);
     } else {
@@ -2260,7 +2335,7 @@ const BoardEditor = (function () {
   function applyPersistedState(data) {
     if (data && Array.isArray(data.presets)) presets = data.presets;
     if (data && data.lastCanvas && typeof data.lastCanvas === "object") pendingLastCanvas = data.lastCanvas;
-    if (data && data.lastSchedule && typeof data.lastSchedule === "object") pendingLastSchedule = data.lastSchedule;
+    if (Array.isArray(data?.lastSchedule?.entries)) pendingLastSchedule = data.lastSchedule;
     if (data && data.tableEdits && typeof data.tableEdits === "object") {
       tableEdits = {
         cellText: data.tableEdits.cellText || {},
@@ -2302,7 +2377,7 @@ const BoardEditor = (function () {
     if (!presets.length) renderPresetSelect();
   }
 
-  return { init, applyPersistedState, getPersistedState, insertImageDataUrl, onLanguageChange };
+  return { init, applyPersistedState, getPersistedState, insertImageDataUrl, onLanguageChange, refreshRoutePicker };
 })();
 
 window.BoardEditor = BoardEditor;

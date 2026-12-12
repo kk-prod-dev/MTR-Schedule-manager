@@ -34,6 +34,19 @@ window.addEventListener("unhandledrejection", (e) => {
 // ============================================================
 const I18N = {
   ru: {
+    notifAutostart: "Запускать в фоне при входе в систему",
+    notifAutostartError: "Не удалось изменить настройку автозапуска.",
+    boardInsertRouteScheduleBtn: "Вставить отправления маршрута",
+    boardSelectRouteFirst: "Выберите маршрут из списка подсказок.",
+    schemeTrackOrder: "Порядок линий у станции",
+    schemeTrackOrderHint: "Стрелка показывает сторону станции. Кнопки меняют порядок линий на этой стороне.",
+    schemeMoveUp: "Поднять",
+    schemeMoveDown: "Опустить",
+    schemeOrderAutomatic: "Автоматический порядок",
+    schemeLegendEdit: "Редактировать легенду",
+    schemeLegendRowName: "Название в легенде",
+    schemeLegendRowVisible: "Показывать в легенде",
+    schemeLegendResetRows: "Сбросить строки легенды",
     navCollapse: "Свернуть меню",
     navExpand: "Развернуть меню",
     schemeFontFamily: "Шрифт",
@@ -46,7 +59,6 @@ const I18N = {
     schemeHidden: "Скрыт",
     schemeShown: "На схеме",
     schemeProperties: "Свойства",
-    appTitle: "MTR Schedule Manager",
     statusConnecting: "Подключение...",
     statusCached: "Нет связи с сервером MTR (показаны кешированные данные: {st} ст., {rt} маршр.)",
     statusSynced: "Синхронизировано: {st} ст., {rt} маршр.",
@@ -58,7 +70,6 @@ const I18N = {
     tabRoutes: "Маршруты",
     tabAnalytics: "Аналитика опозданий",
     tabSettings: "Настройки",
-    tabInstructions: "Инструкции",
     tabDrafts: "Пробные маршруты",
     draftsHint: "Создавайте пробные рейсы с теми же параметрами, что и у настоящих маршрутов. Время отправления с первой станции задаётся вручную. Пробные маршруты показываются пунктиром на дашборде и графике движения наравне с настоящими.",
     newDraftBtn: "+ Создать пробный маршрут",
@@ -107,7 +118,6 @@ const I18N = {
     gcOvertakeLabel: "Обгон на перегоне",
     gcProblemLabel: "Проблема",
     gcSolutionLabel: "Решение",
-    problemsTitleDelayed: "Опаздывают сейчас",
     problemsFixConflict: "Устранить сдвигом",
     problemsFixDone: "Сдвинуто рейсов: {n}",
     problemsFixNone: "Нечего сдвигать",
@@ -153,7 +163,7 @@ const I18N = {
     directionBackwardShort: "обр.",
     graphInactiveRoute: "Сейчас нет активных рейсов по этому маршруту",
     routeSearchPlaceholder: "Поиск маршрута...",
-    colLine: "Линия", colNumber: "№", colType: "Тип", colStops: "Остановок",
+    colLine: "Линия", colType: "Тип", colStops: "Остановок",
     routesAnalyticsHint: "Список маршрутов вместе со статистикой опозданий (столбцы справа), накопленной локально с момента запуска приложения.",
     typeFilterAll: "Все типы",
     sourceFilterAll: "Все маршруты",
@@ -182,7 +192,6 @@ const I18N = {
     modalEditedHint: "Серым шрифтом и пунктирной рамкой отмечены ячейки, время в которых изменено вручную (перетаскиванием на дашборде или графике).",
     openGraphForRoute: "Открыть график движения для этого маршрута",
     openReverseRoute: "Обратный маршрут",
-    routeActionsMenu: "Действия ▾",
     createDraftFromRoute: "Создать пробный маршрут на основе этого",
     draftTemplateCopySuffix: "копия",
     modalFormulas: "Формула расписания для вставки в игру",
@@ -206,7 +215,6 @@ const I18N = {
     favFilterAll: "Показать все маршруты",
     favFilterActive: "Только избранные маршруты",
     removeFavorite: "Убрать из избранного",
-    favoritesLabel: "Избранное:",
     clearFavorites: "Очистить избранное",
     nearestTrainLabel: "Ближайшие прибытия",
     nearestNow: "Сейчас",
@@ -225,9 +233,6 @@ const I18N = {
     diagReportSaved: "Отчёт сохранён: {path}",
     diagReportError: "Не удалось сохранить отчёт",
     betaUpdatesHint: "Приложение будет обновляться на пре-релизы — новые функции раньше всех, но возможны ошибки. Выключите, чтобы вернуться к стабильным версиям (обновление придёт, когда стабильная станет новее беты).",
-    interfaceSectionLabel: "Интерфейс",
-    experimentalUiLabel: "Экспериментальный интерфейс",
-    experimentalUiHint: "Новый вид приложения: боковое меню, тёмная палитра и шрифты нового логотипа. Логика и данные те же — выключите, чтобы вернуть классический вид.",
     routeMarkersLabel: "Метки маршрутов",
     routeMarkersHint: "Как отмечать маршруты каждого типа в списках, карточках и табло: форма метки и что внутри.",
     routeMarkerShape: "Форма",
@@ -273,6 +278,42 @@ const I18N = {
     nextStatusCached: "MTR недоступен · данные из кэша",
     nextStatusOffline: "Нет связи с MTR",
     nextHome: "Главная",
+    homeServer: "Сервер MTR",
+    homeStations: "Станции",
+    homeRoutes: "Маршруты",
+    homeUpdated: "Последний опрос отправлений",
+    homeSections: "Разделы",
+    homeNetworkTitle: "Транспортная сеть",
+    homeVanillaTitle: "Карта MTR",
+    homeVanillaBlocked: "Сервер запрещает встраивание карты. Откройте её в браузере.",
+    homeMapExpand: "Развернуть карту на весь экран",
+    homeMapCollapse: "Свернуть карту",
+    homeVanillaUnavailable: "Веб-карта MTR недоступна.",
+    homeDispatchTitle: "Диспетчерская",
+    homeMapLegend: "Кольца — конфликты платформ, подсветка линий — задержки",
+    homeStationLabel: "Станция",
+    homeOpenBoard: "Табло",
+    homeIssues: "Задержки и конфликты",
+    homeDepartureProfile: "Отправления по часам",
+    homeConflictStations: "Станции с конфликтами",
+    homeNoArrivals: "Ближайших прибытий нет.",
+    homeNoIssues: "Задержек и конфликтов в этой выборке нет.",
+    homeLiveStale: "Последний опрос устарел. Текущие задержки недоступны.",
+    zoomInTitle: "Приблизить",
+    zoomOutTitle: "Отдалить",
+    homeNetworkAll: "Вся сеть",
+    homeNetworkOther: "Вне избранного",
+    homeNetworkDirections: "Направления маршрутов",
+    homeNetworkLongest: "Больше всего остановок на маршруте",
+    homeNetworkHub: "Направлений у станции-лидера",
+    homeNetworkModes: "Направления по видам транспорта",
+    homeNetworkEmpty: "В этой выборке нет станций и маршрутов.",
+    homeNetworkUnavailable: "Статистика сети пока недоступна.",
+    geoMagicView: "Карта MAGIC",
+    geoMagicExternal: "Открыть в браузере",
+    geoMagicUnavailable: "Веб-карта MAGIC недоступна. Проверьте адрес MAGIC в настройках.",
+    geoMagicBlocked: "Карта доступна в отдельной вкладке браузера.",
+    geoMagicRetry: "Повторить",
     nextProblemsLead: "Где сеть буксует прямо сейчас и что накопилось за период",
     nextSettingsLead: "Изменения сохраняются сразу",
     nextFilters: "Фильтры",
@@ -355,7 +396,6 @@ const I18N = {
     nextDraftRoutes: "Пробные маршруты",
     nextOtherRoutes: "Другие",
     nextConflictsN: "{n} конфл.",
-    nextDepot: "депо «{d}»",
     nextKpiInterval: "Интервал",
     nextKpiTravel: "В пути",
     nextKpiTrips: "Рейсов / сутки",
@@ -388,9 +428,43 @@ const I18N = {
     serverUrlHint: "Адрес карты системы MTR-сервера. Например: http://localhost:8888",
     serverUrlSaved: "URL сохранён, данные перезагружаются...",
     serverUrlError: "Ошибка сохранения URL",
+    geoTitle: "Географическая карта",
+    magicNextDay: "Следующие 24 часа",
+    magicLoadingData: "Загружаем данные MAGIC…",
+    magicDataUnsupported: "Эта версия API MAGIC не поддерживает запрос.",
+    magicDataUnavailable: "Данные MAGIC временно недоступны.",
+    magicDataStale: "Устаревший снимок. Последнее обновление {time}.",
+    magicNoArrivals: "На следующие 24 часа рейсов нет.",
+    magicRunning: "В пути",
+    magicInDepot: "Ещё в депо",
+    magicFleetTitle: "Депо и составы · MAGIC",
+    magicSidings: "Пути отстоя",
+    magicTrainList: "Составы",
+    magicNoDepots: "Связанные депо не найдены.",
+    magicNextPlatform: "На ближайшей остановке · платформа {platform}",
+    magicNextStation: "Следующая станция · {station}",
+    magicAddress: "Адрес MAGIC (необязательно)",
+    magicCheck: "Проверить",
+    magicChecking: "Проверяем подключение…",
+    magicNotSupported: "Этот сервер не поддерживает MAGIC.",
+    magicEditAddress: "Указать адрес MAGIC",
+    magicPublicOnly: "Публичные данные доступны. Привязка аккаунта недоступна.",
+    routeMarkerPreview: "Вид",
+    magicLinkHint: "Выполните /magic auth в игре и введите одноразовый код с этого сервера.",
+    magicCode: "Шестизначный код",
+    magicLink: "Привязать",
+    magicUnlink: "Отвязать",
+    magicUnavailable: "API MAGIC недоступен. Обычное подключение к MTR работает отдельно.",
+    magicReady: "MAGIC доступен. Для привязки нужен код из игры.",
+    magicLinkedEditor: "Привязан аккаунт {user}. Редактирование карты разрешено.",
+    magicLinkedReader: "Привязан аккаунт {user}. Редактирование карты недоступно.",
+    magicRejectedCode: "Код неверный или истёк. Получите новый через /magic auth.",
+    magicInvalidAddress: "Введите адрес панели MAGIC, например http://localhost:8088.",
+    magicServerChanged: "Сервер изменился. Проверьте подключение и получите код на выбранном сервере.",
+    magicLocalOnly: "Привязка доступна из локального приложения.",
+    magicLocalUnlink: "Сессия удалена из приложения. Сервер MAGIC не подтвердил выход.",
     serverTzLabel: "Часовой пояс сервера MTR",
     serverTzHint: "Если времена поездов отображаются со сдвигом — выберите часовой пояс сервера.",
-    favStationHint: "Избранная станция — кликни для быстрого перехода",
     favMissingHint: "Этой станции нет на текущем сервере — уберите её крестиком",
     favRouteHint: "Избранный маршрут — кликни для открытия карточки",
     conflictSuggestTitle: "Найден конфликт — предложение:",
@@ -399,8 +473,6 @@ const I18N = {
     conflictSuggestSkip: "Пропустить",
     problemsTabTitle: "Проблемные места",
     problemsHint: "Маршруты и станции с наибольшим числом конфликтов или опозданий",
-    problemsTitleConflicts: "Больше всего конфликтов",
-    problemsTitleDelays: "Наибольшее среднее опоздание",
     problemsTitleRoutes: "Наиболее затронутые маршруты",
     delayReplayTitle: "Воспроизведение опозданий",
     delayReplayHint: "Двигайте слайдер, чтобы посмотреть, как менялись опоздания в течение дня. Данные накапливаются локально с момента запуска приложения.",
@@ -560,7 +632,6 @@ const I18N = {
     schemeToolHint_line: "Кликайте точки линии (углы по 45°, прилипает к станциям) · Enter или двойной клик — готово · Esc — отмена",
     schemeToolHint_station: "Клик по линии — станция на ней, клик в пустоте — отдельная станция",
     schemeToolHint_transfer: "Кликните две станции, чтобы связать их пересадкой",
-    schemeGenerating: "Строим схему из данных MTR…",
     schemeGenerated: "Схема построена: линий {lines}, станций {stations}, пересадок {transfers}. Отменить — Ctrl+Z.",
     schemeUpdated: "Схема обновлена из MTR: линий {lines}, новых станций {newStations}, удалено линий {removedLines}. Ручные правки сохранены.",
     schemeNoTypes: "Выберите хотя бы один тип маршрутов.",
@@ -637,7 +708,6 @@ const I18N = {
     schemeAskRenameScheme: "Название схемы",
     schemeDeleteConfirm: "Удалить схему «{name}»? Это нельзя отменить.",
     schemeSwitchTitle: "Несколько схем: метро, трамваи, вся сеть…",
-    schemeSwitchLabel: "Схема",
     schemeNewTitle: "Добавить схему",
     schemeRenameTitle: "Переименовать схему",
     schemeDupTitle: "Дублировать схему",
@@ -735,12 +805,6 @@ const I18N = {
     schemeAlignLine: "Выстроить в линию",
     schemeAlignHint: "Станции встанут на прямую между двумя крайними, точки излома линий между ними удалятся.",
     schemeAlignDone: "Выстроено станций: {n}",
-    schemeRebuildTitle: "Пересборка из MTR: изменений — {n}. Применить?",
-    schemeRebuildAdded: "Добавится: {n}",
-    schemeRebuildRemoved: "Удалится: {n}",
-    schemeRebuildRenamed: "Переименуется: {n}",
-    schemeRebuildMore: "…и ещё {n}",
-    schemeRebuildTransfers: "Пересадки: +{a} / −{r}",
     schemeRebuildApply: "Применить",
     schemeRebuildCancelled: "Пересборка отменена",
     schemeFieldStationFill: "Заливка станций",
@@ -835,6 +899,19 @@ const I18N = {
     boardShareImported: "Холст импортирован.",
   },
   en: {
+    notifAutostart: "Start in the background at sign-in",
+    notifAutostartError: "Could not change the startup setting.",
+    boardInsertRouteScheduleBtn: "Insert route departures",
+    boardSelectRouteFirst: "Select a route from the suggestions.",
+    schemeTrackOrder: "Line order at the station",
+    schemeTrackOrderHint: "Each arrow points to one side of the station. Use the buttons to reorder its lines.",
+    schemeMoveUp: "Move up",
+    schemeMoveDown: "Move down",
+    schemeOrderAutomatic: "Automatic order",
+    schemeLegendEdit: "Edit legend",
+    schemeLegendRowName: "Name in legend",
+    schemeLegendRowVisible: "Show in legend",
+    schemeLegendResetRows: "Reset legend rows",
     navCollapse: "Collapse menu",
     navExpand: "Expand menu",
     schemeFontFamily: "Font family",
@@ -847,7 +924,6 @@ const I18N = {
     schemeHidden: "Hidden",
     schemeShown: "Visible",
     schemeProperties: "Properties",
-    appTitle: "MTR Schedule Manager",
     statusConnecting: "Connecting...",
     statusCached: "No connection to MTR server (showing cached data: {st} stations, {rt} routes)",
     statusSynced: "Synced: {st} stations, {rt} routes",
@@ -859,7 +935,6 @@ const I18N = {
     tabRoutes: "Routes",
     tabAnalytics: "Delay analytics",
     tabSettings: "Settings",
-    tabInstructions: "Instructions",
     tabDrafts: "Draft routes",
     draftsHint: "Create draft trips with the same parameters as real routes. The departure time from the first station is set manually. Draft routes are shown dashed on the dashboard and the train graph, alongside real ones.",
     newDraftBtn: "+ New draft route",
@@ -908,7 +983,6 @@ const I18N = {
     gcOvertakeLabel: "Overtake on the segment",
     gcProblemLabel: "Problem",
     gcSolutionLabel: "Solution",
-    problemsTitleDelayed: "Currently delayed",
     problemsFixConflict: "Resolve by shifting",
     problemsFixDone: "Trips shifted: {n}",
     problemsFixNone: "Nothing to shift",
@@ -954,7 +1028,7 @@ const I18N = {
     directionBackwardShort: "rev.",
     graphInactiveRoute: "No active trips on this route right now",
     routeSearchPlaceholder: "Search route...",
-    colLine: "Line", colNumber: "No.", colType: "Type", colStops: "Stops",
+    colLine: "Line", colType: "Type", colStops: "Stops",
     routesAnalyticsHint: "Route list together with delay statistics (columns on the right) accumulated locally since the app was started.",
     typeFilterAll: "All types",
     sourceFilterAll: "All routes",
@@ -983,7 +1057,6 @@ const I18N = {
     modalEditedHint: "Cells with gray text and a dashed border have a time that was edited manually (by dragging on the dashboard or the train graph).",
     openGraphForRoute: "Open the train graph for this route",
     openReverseRoute: "Reverse route",
-    routeActionsMenu: "Actions ▾",
     createDraftFromRoute: "Create a draft route based on this one",
     draftTemplateCopySuffix: "copy",
     modalFormulas: "Schedule formula to paste into the game",
@@ -1007,7 +1080,6 @@ const I18N = {
     favFilterAll: "Show all routes",
     favFilterActive: "Favorites only",
     removeFavorite: "Remove from favorites",
-    favoritesLabel: "Favorites:",
     clearFavorites: "Clear all favorites",
     nearestTrainLabel: "Upcoming arrivals",
     nearestNow: "Now",
@@ -1018,7 +1090,6 @@ const I18N = {
     notifOnlyFav: "Notify only about favorites",
     serverTzLabel: "MTR server timezone",
     serverTzHint: "If train times appear shifted — select the server's timezone.",
-    favStationHint: "Favorite station — click to open",
     favMissingHint: "This station is not on the current server — remove it with ×",
     favRouteHint: "Favorite route — click to open card",
     conflictSuggestTitle: "Conflict found — suggested fix:",
@@ -1027,8 +1098,6 @@ const I18N = {
     conflictSuggestSkip: "Skip",
     problemsTabTitle: "Problem areas",
     problemsHint: "Routes and stations with the most conflicts or delays",
-    problemsTitleConflicts: "Most conflicts",
-    problemsTitleDelays: "Largest average delay",
     problemsTitleRoutes: "Most affected routes",
     delayReplayTitle: "Delay replay",
     delayReplayHint: "Move the slider to replay how delays evolved during the day. Data is accumulated locally since the app started.",
@@ -1068,9 +1137,6 @@ const I18N = {
     diagReportSaved: "Report saved: {path}",
     diagReportError: "Couldn't save the report",
     betaUpdatesHint: "The app will update to pre-releases — new features first, but bugs are possible. Turn this off to go back to stable builds (you'll get an update once a stable release is newer than the beta).",
-    interfaceSectionLabel: "Interface",
-    experimentalUiLabel: "Experimental interface",
-    experimentalUiHint: "New look of the app: sidebar navigation, dark palette and the new logo fonts. Same features and data — turn it off to return to the classic look.",
     routeMarkersLabel: "Route markers",
     routeMarkersHint: "How routes of each type are marked in lists, cards and boards: marker shape and what goes inside.",
     routeMarkerShape: "Shape",
@@ -1116,6 +1182,42 @@ const I18N = {
     nextStatusCached: "MTR unreachable · cached data",
     nextStatusOffline: "No connection to MTR",
     nextHome: "Home",
+    homeServer: "MTR server",
+    homeStations: "Stations",
+    homeRoutes: "Routes",
+    homeUpdated: "Last departures poll",
+    homeSections: "Sections",
+    homeNetworkTitle: "Transport network",
+    homeVanillaTitle: "MTR map",
+    homeVanillaBlocked: "This server blocks embedding. Open the map in your browser.",
+    homeMapExpand: "Expand map to full screen",
+    homeMapCollapse: "Collapse map",
+    homeVanillaUnavailable: "The MTR web map is unavailable.",
+    homeDispatchTitle: "Dispatch",
+    homeMapLegend: "Rings mark platform conflicts. Highlighted lines show delays.",
+    homeStationLabel: "Station",
+    homeOpenBoard: "Station board",
+    homeIssues: "Delays and conflicts",
+    homeDepartureProfile: "Departures by hour",
+    homeConflictStations: "Stations with conflicts",
+    homeNoArrivals: "No upcoming arrivals.",
+    homeNoIssues: "No delays or conflicts in this view.",
+    homeLiveStale: "The last poll is stale. Current delays are unavailable.",
+    zoomInTitle: "Zoom in",
+    zoomOutTitle: "Zoom out",
+    homeNetworkAll: "Entire network",
+    homeNetworkOther: "Outside favorites",
+    homeNetworkDirections: "Route directions",
+    homeNetworkLongest: "Most stops on a route",
+    homeNetworkHub: "Directions at the best-connected station",
+    homeNetworkModes: "Directions by transport type",
+    homeNetworkEmpty: "No stations or routes in this view.",
+    homeNetworkUnavailable: "Network statistics are currently unavailable.",
+    geoMagicView: "MAGIC map",
+    geoMagicExternal: "Open in browser",
+    geoMagicUnavailable: "The MAGIC web map is unavailable. Check the MAGIC address in Settings.",
+    geoMagicBlocked: "The map is available in a separate browser tab.",
+    geoMagicRetry: "Retry",
     nextProblemsLead: "Where the network is struggling right now and what has piled up",
     nextSettingsLead: "Changes are saved immediately",
     nextFilters: "Filters",
@@ -1198,7 +1300,6 @@ const I18N = {
     nextDraftRoutes: "Draft routes",
     nextOtherRoutes: "Other",
     nextConflictsN: "{n} conflicts",
-    nextDepot: "depot “{d}”",
     nextKpiInterval: "Headway",
     nextKpiTravel: "Travel time",
     nextKpiTrips: "Trips / day",
@@ -1231,6 +1332,41 @@ const I18N = {
     serverUrlHint: "System map address of your MTR server. E.g.: http://localhost:8888",
     serverUrlSaved: "URL saved, reloading...",
     serverUrlError: "Error saving URL",
+    geoTitle: "Geographic map",
+    magicNextDay: "Next 24 hours",
+    magicLoadingData: "Loading MAGIC data…",
+    magicDataUnsupported: "This version of the MAGIC API does not support this request.",
+    magicDataUnavailable: "MAGIC data is temporarily unavailable.",
+    magicDataStale: "Stale snapshot. Last updated {time}.",
+    magicNoArrivals: "No services in the next 24 hours.",
+    magicRunning: "In service",
+    magicInDepot: "Still in depot",
+    magicFleetTitle: "Depots and trains · MAGIC",
+    magicSidings: "Sidings",
+    magicTrainList: "Trains",
+    magicNoDepots: "No linked depots found.",
+    magicNextPlatform: "At the next stop · platform {platform}",
+    magicNextStation: "Next station · {station}",
+    magicAddress: "MAGIC address (optional)",
+    magicCheck: "Check connection",
+    magicChecking: "Checking connection…",
+    magicNotSupported: "This server does not support MAGIC.",
+    magicEditAddress: "Set MAGIC address",
+    magicPublicOnly: "Public data is available. Account linking is unavailable.",
+    routeMarkerPreview: "Preview",
+    magicLinkHint: "Run /magic auth in-game and enter the one-time code from this server.",
+    magicCode: "Six-digit code",
+    magicLink: "Link",
+    magicUnlink: "Unlink",
+    magicUnavailable: "The MAGIC API is unavailable. The regular MTR connection works independently.",
+    magicReady: "MAGIC is available. Use an in-game code to link your account.",
+    magicLinkedEditor: "Linked as {user}. Map editing is allowed.",
+    magicLinkedReader: "Linked as {user}. Map editing is unavailable.",
+    magicRejectedCode: "The code is invalid or expired. Run /magic auth for a new one.",
+    magicInvalidAddress: "Enter the MAGIC dashboard address, for example http://localhost:8088.",
+    magicServerChanged: "The server changed. Check the connection and get a code on the selected server.",
+    magicLocalOnly: "Linking is available from the local application.",
+    magicLocalUnlink: "The app cleared the session. MAGIC did not confirm sign-out.",
     tabBoard: "Editor",
     boardHint: "A free-form canvas editor for a printable station timetable poster: place text, shapes and images anywhere, then insert the real schedule with the button below — everything stays manually editable afterwards.",
     boardPageA4P: "A4 portrait",
@@ -1362,7 +1498,6 @@ const I18N = {
     schemeToolHint_line: "Click line points (45° angles, snaps to stations) · Enter or double-click to finish · Esc to cancel",
     schemeToolHint_station: "Click a line to put a station on it, or empty space for a standalone station",
     schemeToolHint_transfer: "Click two stations to link them with a transfer",
-    schemeGenerating: "Building the map from MTR data…",
     schemeGenerated: "Map built: {lines} lines, {stations} stations, {transfers} transfers. Undo with Ctrl+Z.",
     schemeUpdated: "Map updated from MTR: {lines} lines, {newStations} new stations, {removedLines} lines removed. Manual edits kept.",
     schemeNoTypes: "Select at least one route type.",
@@ -1439,7 +1574,6 @@ const I18N = {
     schemeAskRenameScheme: "Map name",
     schemeDeleteConfirm: "Delete the map “{name}”? This cannot be undone.",
     schemeSwitchTitle: "Several maps: metro, trams, whole network…",
-    schemeSwitchLabel: "Map",
     schemeNewTitle: "Add a map",
     schemeRenameTitle: "Rename map",
     schemeDupTitle: "Duplicate map",
@@ -1537,12 +1671,6 @@ const I18N = {
     schemeAlignLine: "Align in a line",
     schemeAlignHint: "Stations are placed on a straight line between the two outermost ones; line bends between them are removed.",
     schemeAlignDone: "Stations aligned: {n}",
-    schemeRebuildTitle: "Rebuild from MTR: {n} changes. Apply?",
-    schemeRebuildAdded: "To be added: {n}",
-    schemeRebuildRemoved: "To be removed: {n}",
-    schemeRebuildRenamed: "To be renamed: {n}",
-    schemeRebuildMore: "…and {n} more",
-    schemeRebuildTransfers: "Transfers: +{a} / −{r}",
     schemeRebuildApply: "Apply",
     schemeRebuildCancelled: "Rebuild cancelled",
     schemeFieldStationFill: "Station fill",
@@ -1638,15 +1766,11 @@ const I18N = {
   }
 };
 
+const interfaceLanguages = new Set([...document.getElementById("languageSelect").options].map(option => option.value));
+
 function detectSystemLang() {
-  const l = (navigator.language || "en").toLowerCase();
-  if (l.startsWith("ru")) return "ru";
-  if (l.startsWith("de")) return "de";
-  if (l.startsWith("fr")) return "fr";
-  if (l.startsWith("pl")) return "pl";
-  if (l.startsWith("pt")) return "pt";
-  if (l.startsWith("cs")) return "cs";
-  return "en";
+  const languages = navigator.languages?.length ? navigator.languages : [navigator.language || "en"];
+  return languages.map(locale => locale.toLowerCase().split("-")[0]).find(code => interfaceLanguages.has(code)) || "en";
 }
 function detectSystemTzOffsetMin() {
   return -new Date().getTimezoneOffset();
@@ -1664,6 +1788,7 @@ const settings = {
   tzMode: "auto",
   serverTzOffsetMin: 0, // часовой пояс сервера MTR (вычитается из времён API)
   serverUrl: "", // URL MTR-сервера (пустая строка = дефолтный)
+  magicAddresses: {},
   serverList: [], // список серверов пользователя
   notifConflict: false,   // десктоп-уведомления о новых конфликтах платформ
   notifDelay: false,      // десктоп-уведомления о новых опозданиях маршрутов
@@ -1672,7 +1797,6 @@ const settings = {
   delayThresholdMin: 5,   // порог опоздания для уведомления, минут
   betaUpdates: false,     // ставить бета-версии (пре-релизы GitHub) автообновлением
   navCollapsed: false,
-  experimentalUi: false,  // новый интерфейс (класс ui-next на <html>, стили в ui-next.css)
   routeMarkers: {},       // метки маршрутов по типам: { [type]: { shape, content } }, см. routeMarkers.js
 };
 function currentLang() {
@@ -1727,6 +1851,11 @@ const PLURAL_FORMS = {
     pl: (n) => _pluralSlavic(n, "stacja", "stacje", "stacji"),
     pt: (n) => (n === 1 ? "estação" : "estações"),
     cs: (n) => _pluralCs(n, "stanice", "stanice", "stanic"),
+    nl: (n) => (n === 1 ? "station" : "stations"),
+    zh: () => "车站",
+    ko: () => "역",
+    ja: () => "駅",
+    es: (n) => (n === 1 ? "estación" : "estaciones"),
   },
   line: {
     en: (n) => (n === 1 ? "line" : "lines"),
@@ -1736,6 +1865,11 @@ const PLURAL_FORMS = {
     pl: (n) => _pluralSlavic(n, "linia", "linie", "linii"),
     pt: (n) => (n === 1 ? "linha" : "linhas"),
     cs: (n) => _pluralCs(n, "linka", "linky", "linek"),
+    nl: (n) => (n === 1 ? "lijn" : "lijnen"),
+    zh: () => "线路",
+    ko: () => "노선",
+    ja: () => "路線",
+    es: (n) => (n === 1 ? "línea" : "líneas"),
   },
   conflict: {
     en: (n) => (n === 1 ? "conflict" : "conflicts"),
@@ -1745,6 +1879,11 @@ const PLURAL_FORMS = {
     pl: (n) => _pluralSlavic(n, "konflikt", "konflikty", "konfliktów"),
     pt: (n) => (n === 1 ? "conflito" : "conflitos"),
     cs: (n) => _pluralCs(n, "konflikt", "konflikty", "konfliktů"),
+    nl: (n) => (n === 1 ? "conflict" : "conflicten"),
+    zh: () => "冲突",
+    ko: () => "충돌",
+    ja: () => "競合",
+    es: (n) => (n === 1 ? "conflicto" : "conflictos"),
   },
 };
 function pluralWord(count, kind) {
@@ -1756,10 +1895,8 @@ function pluralWord(count, kind) {
 
 function applyI18n() {
   document.documentElement.lang = currentLang();
-  // data-i18n-next — подпись в экспериментальном UI (там разделы названы как в макетах)
-  const uiNext = document.documentElement.classList.contains("ui-next");
   document.querySelectorAll("[data-i18n]").forEach((el) => {
-    el.textContent = t(uiNext && el.dataset.i18nNext ? el.dataset.i18nNext : el.dataset.i18n);
+    el.textContent = t(el.dataset.i18n);
   });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
     el.placeholder = t(el.dataset.i18nPlaceholder);
@@ -1775,6 +1912,12 @@ function applyI18n() {
   });
   try { window.NetworkScheme && window.NetworkScheme.onLanguageChange(); } catch (e) {}
   window.BoardEditor?.onLanguageChange();
+  window.MagicSettings?.render();
+  window.MagicData?.render();
+  window.MagicMap?.render();
+  renderHomeStatus();
+  window.HomeDispatch?.render();
+  window.HomeVanilla?.render();
   updateNextPageTitle();
 }
 
@@ -2262,44 +2405,81 @@ const state = {
 // ============================================================
 // Автокомплит
 // ============================================================
-function makeAutocomplete({ inputEl, listEl, getItems, onSelect }) {
-  let selectedId = null;
+function makeAutocomplete({ inputEl, listEl, getItems, onSelect, getText = (it) => it.name }) {
+  let selectedId = null, activeIndex = -1;
+  inputEl.setAttribute("role", "combobox");
+  inputEl.setAttribute("aria-autocomplete", "list");
+  inputEl.setAttribute("aria-controls", listEl.id);
+  listEl.setAttribute("role", "listbox");
+  function close() {
+    activeIndex = -1;
+    listEl.classList.remove("open");
+    inputEl.setAttribute("aria-expanded", "false");
+    inputEl.removeAttribute("aria-activedescendant");
+  }
+  close();
   function render(filterText) {
+    close();
     const items = getItems();
     const q = filterText.trim();
-    const filtered = (q ? fuzzyFilterAndSort(items, q, (it) => it.name) : items).slice(0, 60);
+    const filtered = (q ? fuzzyFilterAndSort(items, q, getText) : items).slice(0, 60);
     listEl.innerHTML = filtered.length
-      ? filtered.map((it) => `<div class="autocomplete-item" data-id="${escapeHtml(it.id)}">${escapeHtml(it.name)}</div>`).join("")
+      ? filtered.map((it, i) => `<div class="autocomplete-item" id="${listEl.id}-${i}" role="option" aria-selected="false" data-id="${escapeHtml(it.id)}">${escapeHtml(getText(it))}</div>`).join("")
       : `<div class="autocomplete-item ac-empty">${escapeHtml(t("analyticsEmptyNoMatch"))}</div>`;
+    inputEl.setAttribute("aria-expanded", "true");
     listEl.classList.add("open");
+  }
+  function choose(id) {
+    const found = getItems().find((it) => it.id === id);
+    if (!found) return;
+    selectedId = id;
+    inputEl.value = getText(found);
+    close();
+    onSelect(id, found);
   }
   listEl.addEventListener("mousedown", (e) => {
     const item = e.target.closest(".autocomplete-item[data-id]");
     if (!item) return;
     e.preventDefault();
-    const id = item.dataset.id;
-    const found = getItems().find((it) => it.id === id);
-    if (!found) return;
-    selectedId = id;
-    inputEl.value = found.name;
-    listEl.classList.remove("open");
-    onSelect(id, found);
+    choose(item.dataset.id);
   });
   inputEl.addEventListener("input", () => { selectedId = null; render(inputEl.value); });
   inputEl.addEventListener("focus", () => render(inputEl.value));
-  inputEl.addEventListener("blur", () => setTimeout(() => listEl.classList.remove("open"), 150));
+  inputEl.addEventListener("blur", close);
+  document.addEventListener("click", (e) => { if (!inputEl.parentElement.contains(e.target)) close(); });
+  inputEl.addEventListener("keydown", (e) => {
+    const open = listEl.classList.contains("open");
+    if (e.key === "Escape" && open) {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) render(inputEl.value);
+      const options = [...listEl.querySelectorAll("[role=option]")];
+      if (!options.length) return;
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      activeIndex = activeIndex < 0 && step < 0 ? options.length - 1
+        : Math.max(0, Math.min(options.length - 1, activeIndex + step));
+      options.forEach((option, i) => {
+        option.classList.toggle("active", i === activeIndex);
+        option.setAttribute("aria-selected", String(i === activeIndex));
+      });
+      const option = options[activeIndex];
+      inputEl.setAttribute("aria-activedescendant", option.id);
+      option.scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter" && open && activeIndex >= 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      choose(listEl.querySelectorAll("[role=option]")[activeIndex].dataset.id);
+    }
+  });
   return {
     getSelectedId: () => selectedId,
-    setSelected: (id, name) => { selectedId = id; inputEl.value = name; },
+    setSelected: (id, name) => { selectedId = id; inputEl.value = name; close(); },
+    refresh: () => { if (listEl.classList.contains("open")) render(inputEl.value); },
   };
 }
-// Подстраховка: закрываем ВСЕ открытые подсказки при клике где угодно
-// вне соответствующего поля (blur не всегда срабатывает вовремя при
-// клике по другим элементам интерфейса — кнопкам, сайдбару и т.д.).
-document.addEventListener("click", (e) => {
-  if (e.target.closest(".autocomplete")) return;
-  document.querySelectorAll(".autocomplete-list.open").forEach((el) => el.classList.remove("open"));
-});
 
 // ============================================================
 // Вкладки
@@ -2313,10 +2493,12 @@ document.addEventListener("click", (e) => {
 const CONFLICT_SCAN_TTL = 120000;
 let _conflictScan = { at: 0, stations: [], running: null };
 async function runFullConflictScan(onProgress) {
-  const fresh = _conflictScan.stations.length && Date.now() - _conflictScan.at < CONFLICT_SCAN_TTL;
+  const minIntervalMin = state.minIntervalMin || 3;
+  const fresh = _conflictScan.at && _conflictScan.interval === minIntervalMin && Date.now() - _conflictScan.at < CONFLICT_SCAN_TTL;
   if (fresh && !onProgress) return _conflictScan.stations;
   if (_conflictScan.running) return _conflictScan.running;
-  const minIntervalMin = state.minIntervalMin || 3;
+  const cache = _conflictScan;
+  const profile = serverSwitchGeneration;
   const LIMIT = 60;
   const run = (async () => {
     const all = [];
@@ -2328,14 +2510,19 @@ async function runFullConflictScan(onProgress) {
         if (!res.ok) break;
         data = await res.json();
       } catch (e) { break; }
+      if (profile !== serverSwitchGeneration) break;
       total = data.total || 0;
       if (Array.isArray(data.conflicts)) all.push(...data.conflicts);
       offset += data.scanned || LIMIT;
       if (onProgress) { try { onProgress(Math.min(offset, total), total, all.length); } catch (e) {} }
     } while (offset < total && total > 0);
-    _conflictScan = { at: Date.now(), stations: all, running: null };
+    if (_conflictScan === cache && profile === serverSwitchGeneration && offset >= Math.max(1, total)) {
+      cache.at = Date.now();
+      cache.stations = all;
+      cache.interval = minIntervalMin;
+    }
     return all;
-  })();
+  })().finally(() => { cache.running = null; });
   _conflictScan.running = run;
   return run;
 }
@@ -2345,7 +2532,7 @@ async function renderProblems() {
   if (!el) return;
 
   // Если данных обхода нет или они устарели — показываем прогресс анализа.
-  const fresh = _conflictScan.stations.length && Date.now() - _conflictScan.at < CONFLICT_SCAN_TTL;
+  const fresh = _conflictScan.at && _conflictScan.interval === (state.minIntervalMin || 3) && Date.now() - _conflictScan.at < CONFLICT_SCAN_TTL;
   if (!fresh) {
     el.innerHTML = `<p class="hint" id="problemsScanProgress">${escapeHtml(t("problemsScanStart"))}</p>`;
     const prog = document.getElementById("problemsScanProgress");
@@ -2398,7 +2585,7 @@ function renderProblemsSections(el) {
   for (const s of _conflictScan.stations) merged.set(s.stationId, s);
   for (const s of (state._conflictedStations || new Map()).values()) merged.set(s.stationId, s);
   // Новый вид, охват «Избранное»: только избранные станции и маршруты
-  const favOnly = isNextUi() && state.nxProblemsScope === "fav";
+  const favOnly = state.nxProblemsScope === "fav";
   const favRoute = (rid) => routePairMemberIds(rid).some((id) => favRouteIds.has(id));
   const allStationConflicts = Array.from(merged.values()).filter((s) => !favOnly || favStationIds.has(s.stationId));
   const conflictsByRoute = new Map();
@@ -2423,10 +2610,9 @@ function renderProblemsSections(el) {
 
   const makeSection = (id, title, count, innerHtml) => `
     <div class="problems-section" id="ps-${id}">
-      <div class="problems-section-header" data-toggle="ps-${id}">
+      <div class="problems-section-header">
         <span>${escapeHtml(title)}</span>
         ${count > 0 ? `<span class="problems-count-badge">${count}</span>` : ""}
-        <span class="problems-chevron">▼</span>
       </div>
       <div class="problems-section-body">
         ${innerHtml || `<p class="hint small">${escapeHtml(t("analyticsEmptyNoHistory"))}</p>`}
@@ -2446,7 +2632,7 @@ function renderProblemsSections(el) {
         `<div class="problem-card" data-goto-station="${escapeHtml(st.stationId)}" style="cursor:pointer;">
           <div class="problem-card-name">${favStationIds.has(st.stationId) ? "★ " : ""}${escapeHtml(st.stationName)}</div>
           <div class="problem-card-sub">${st.conflictCount} ${escapeHtml(pluralWord(st.conflictCount, "conflict"))}</div>
-          <div class="nx-pbtns"><button class="problem-fix-btn" data-fix-station="${escapeHtml(st.stationId)}">${escapeHtml(t("problemsFixConflict"))}</button><button type="button" class="next-only nx-ghost">${escapeHtml(t("nextOpen"))}</button></div>
+          <div class="nx-pbtns"><button class="problem-fix-btn" data-fix-station="${escapeHtml(st.stationId)}">${escapeHtml(t("problemsFixConflict"))}</button><button type="button" class="nx-ghost">${escapeHtml(t("nextOpen"))}</button></div>
         </div>`).join("")}</div>`
     : "";
 
@@ -2530,14 +2716,11 @@ function renderProblemsSections(el) {
 
   nextSyncProblemsScope();
   el.innerHTML = nextProblemsKpis(stItems, liveDelayed) +
-    makeSection("conflicts-st", isNextUi() ? t("nextPsStations") : t("problemsTitleConflicts") + " — " + t("colStation"), stItems.length, stHtml) +
-    makeSection("conflicts-rt", isNextUi() ? t("nextPsRoutes") : t("problemsTitleConflicts") + " — " + t("tabRoutes"), rtItems.length, rtHtml) +
-    makeSection("delayed-now", isNextUi() ? t("nextPsLateNow") : t("problemsTitleDelayed"), liveDelayed.length, liveDelayedHtml) +
-    makeSection("delays", isNextUi() ? t("nextPsAvg") : t("problemsTitleDelays"), byDelayPaired.length, delayHtml);
+    makeSection("conflicts-st", t("nextPsStations"), stItems.length, stHtml) +
+    makeSection("conflicts-rt", t("nextPsRoutes"), rtItems.length, rtHtml) +
+    makeSection("delayed-now", t("nextPsLateNow"), liveDelayed.length, liveDelayedHtml) +
+    makeSection("delays", t("nextPsAvg"), byDelayPaired.length, delayHtml);
 
-  el.querySelectorAll(".problems-section-header").forEach((h) => {
-    h.addEventListener("click", () => document.getElementById(h.dataset.toggle)?.classList.toggle("open"));
-  });
   el.querySelectorAll("[data-goto-station]").forEach((card) => {
     card.addEventListener("click", (ev) => {
       if (ev.target.closest("[data-route-id]") || ev.target.closest("[data-fix-station]")) return;
@@ -2548,7 +2731,7 @@ function renderProblemsSections(el) {
       scheduleAC.setSelected(st.id, st.name);
       state.currentStationId = st.id;
       state._dashboardScrolled = false;
-      renderFavoritesBar(); updateFavoriteBtn(); updateUrlHash(); loadSchedule();
+      renderNextFavorites(); updateFavoriteBtn(); updateUrlHash(); loadSchedule();
     });
   });
   // Кнопка «Применить сдвиг»: автоустранение конфликтов станции
@@ -2688,6 +2871,33 @@ async function runNotificationChecks() {
 
 // Блок «Уведомления» на вкладке настроек. Вызывается один раз из init().
 function initNotifSettings() {
+  const autostart = window.electronAPI?.autostart;
+  const startupCb = document.getElementById("autostartCb");
+  if (autostart && startupCb && !startupCb._hasListener) {
+    startupCb._hasListener = true;
+    const status = document.getElementById("autostartStatus");
+    const startupRow = document.getElementById("autostartRow");
+    const syncAutostart = async (enabled) => {
+      startupCb.disabled = true;
+      status.hidden = true;
+      try {
+        const result = await autostart(enabled);
+        startupRow.hidden = result === null;
+        if (result) {
+          startupCb.checked = result.enabled;
+          if (!result.failed) return;
+          status.textContent = t("notifAutostartError");
+          status.hidden = false;
+        }
+      } catch {
+        if (typeof enabled === "boolean") startupCb.checked = !enabled;
+        status.textContent = t("notifAutostartError");
+        status.hidden = false;
+      } finally { startupCb.disabled = false; }
+    };
+    startupCb.addEventListener("change", () => syncAutostart(startupCb.checked));
+    syncAutostart();
+  }
   const conflictCb = document.getElementById("notifConflictCb");
   const delayCb = document.getElementById("notifDelayCb");
   const onlyFavCb = document.getElementById("notifOnlyFavCb");
@@ -2708,20 +2918,6 @@ function initNotifSettings() {
         // Применяем сразу, без перезапуска: main-процесс переключает
         // allowPrerelease у electron-updater и проверяет обновления заново.
         try { window.electronAPI?.setBetaUpdates?.(betaCb.checked); } catch (e) {}
-      });
-    }
-  }
-
-  // Экспериментальный интерфейс — тоже до раннего return, по той же причине.
-  const uiNextCb = document.getElementById("experimentalUiToggle");
-  if (uiNextCb) {
-    uiNextCb.checked = !!settings.experimentalUi;
-    if (!uiNextCb._hasListener) {
-      uiNextCb._hasListener = true;
-      uiNextCb.addEventListener("change", () => {
-        settings.experimentalUi = uiNextCb.checked;
-        applyExperimentalUi();
-        savePrefsToServer();
       });
     }
   }
@@ -2798,19 +2994,6 @@ function initNotifSettings() {
   updatePermHint();
 }
 
-// Экспериментальный UI — только оформление: класс ui-next на <html> включает
-// ui-next.css (боковое меню, новая палитра, шрифты). DOM и логика те же, что
-// в классическом виде. При запуске класс ставит скрипт в <head> index.html,
-// чтобы не мелькал старый вид; здесь — переключение из настроек и после загрузки prefs.
-function applyExperimentalUi() {
-  document.documentElement.classList.toggle("ui-next", !!settings.experimentalUi);
-  const cb = document.getElementById("experimentalUiToggle");
-  if (cb) cb.checked = !!settings.experimentalUi;
-  applyI18n(); // подписи меню различаются между видами (data-i18n-next); внутри — updateNextPageTitle
-  renderNextFavorites();
-  // метки маршрутов по умолчанию, табло, списки — в новом виде другие
-  try { rerenderRouteMarkers(); } catch (e) {}
-}
 // Шапка нового UI: крошки «Главная → (Расписания →) Раздел», заголовок, подзаголовок.
 // Заголовок — подпись раздела, у табло станции — имя станции (как в макете).
 function updateNextPageTitle() {
@@ -2822,7 +3005,7 @@ function updateNextPageTitle() {
   const btn = tab === "scheme"
     ? document.getElementById("nextNavScheme")
     : document.querySelector(`.tab-btn[data-tab="${panel.id.slice(4)}"]:not([data-board-mode])`);
-  const label = btn ? (btn.querySelector(".tab-label") || btn).textContent.trim() : "";
+  const label = tab === "home" ? t("nextHome") : (btn?.querySelector(".tab-label") || btn)?.textContent.trim() || "";
   let title = label;
   if (tab === "schedule" && state.currentStationId) {
     const st = state.stations.find((s) => s.id === state.currentStationId);
@@ -2842,13 +3025,24 @@ function updateNextPageTitle() {
       }
       const el = document.createElement(goto ? "button" : "span");
       el.textContent = text;
-      if (goto) { el.type = "button"; el.addEventListener("click", () => switchToTab(goto)); }
-      else el.className = "cur";
+      if (goto) {
+        el.type = "button";
+        el.addEventListener("click", () => {
+          switchToTab(goto);
+          titleEl.focus();
+        });
+      }
+      else {
+        el.className = "cur";
+        el.setAttribute("aria-current", "page");
+      }
       crumbs.appendChild(el);
     };
-    add(t("nextHome"), "schedule");
-    if (tab === "schedule" || tab === "graph") add(t("nextGroupSchedules"), "schedule");
-    add(label, null);
+    if (tab !== "home") {
+      add(t("nextHome"), "home");
+      if (tab === "schedule" || tab === "graph") add(t("nextGroupSchedules"), "schedule");
+      add(label);
+    }
   }
 
   const leadEl = document.getElementById("nextPageLead");
@@ -2875,10 +3069,6 @@ function updateNextPageTitle() {
   updateNextProblemsCount();
   nextLocalizeSegments();
 }
-// Переключатель «Табло / Схема сети» меняет вводную подсказку редактора
-document.addEventListener("click", (e) => {
-  if (e.target.closest && e.target.closest(".board-mode-btn")) setTimeout(updateNextPageTitle, 0);
-});
 // Строку о станции пишет loadSchedule — следим за ней, чтобы подзаголовок шапки не отставал
 {
   const meta = document.getElementById("scheduleMeta");
@@ -2886,15 +3076,7 @@ document.addEventListener("click", (e) => {
 }
 
 // ============================================================
-// Новый интерфейс (ui-next): каркас и экраны по макетам Claude Design.
-// Спецификация — docs/ui-next-spec.md. Всё здесь срабатывает только при
-// html.ui-next; классический вид не меняется.
-// ============================================================
-function isNextUi() { return document.documentElement.classList.contains("ui-next"); }
-
-// Инструменты разделов живут в своих вкладках (классика), а в новом виде
-// переезжают в шапку и панели. Узел переносится целиком (с обработчиками),
-// на старом месте остаётся метка-комментарий, по ней он возвращается.
+// Каркас интерфейса 2.0. Инструменты активной вкладки перемещаются в общую шапку.
 const _nxMoved = [];
 function nxMove(node, target) {
   if (!node || !target || node.parentNode === target) return;
@@ -2912,7 +3094,7 @@ function nxRestoreAll() {
 // Мелкие пояснения карточек настроек прячутся в «?» в углу карточки: кнопка
 // ставится перед абзацем, а CSS показывает абзац всплывашкой по наведению
 // (текст остаётся в самом абзаце, так что перевод интерфейса продолжает работать)
-const NX_FOLD_HINTS = ["#serverUrlHint", '[data-i18n="settingsNote"]', '[data-i18n="experimentalUiHint"]',
+const NX_FOLD_HINTS = ["#serverUrlHint", "#tzHelp",
   '[data-i18n="routeMarkersHint"]', '[data-i18n="betaUpdatesHint"]', '[data-i18n="diagReportHint"]'];
 function nxFoldHints() {
   document.querySelectorAll(NX_FOLD_HINTS.map((s) => ".settings-block > " + s).join(",")).forEach((p) => {
@@ -2932,22 +3114,16 @@ function nxFoldHints() {
 // ниже ряд [левая панель табло] | холст | инспектор. Контейнеры #nxEd* — цели переносов для панелей
 // обоих редакторов. Переносы редакторов НЕ входят в общий цикл nxMove/nxRestoreAll (он срабатывает
 // на каждый resize и updateNextPageTitle): перенос холста сбрасывает прокрутку и фокус полей, поэтому
-// узлы остаются на месте, пока режим не сменится или ui-next не выключат
+// узлы остаются на месте, пока режим не сменится
 const NX_ED_MOVES = {
   // режим -> [[селектор узла, id контейнера-цели], ...]; следующие задачи дописывают сюда свои панели
   boards: [["#boardModeTimetable .board-canvas-outer", "nxEdCanvas"]],
-  scheme: [["#boardModeScheme .scheme-layout", "nxEdCanvas"], ["#schemeProps", "nxEdInspector"],
-    // окно «Построить из MTR»: чипы типов, сегменты Выравнивание / Сжатие / Мин. расстояние, «Очистить холст»
-    ["#schemeTypesPanel", "nxSbTypes"], ["label:has(#schemeAlignTol)", "nxSbOpts"], ["label:has(#schemeCompress)", "nxSbOpts"],
-    ["label:has(#schemeMinGap)", "nxSbOpts"], ["#schemeResetBtn", "nxSbReset"],
-    // строка документа: слева переключатель схем (меню: новая / переименовать / дублировать / удалить),
-    // справа отмена, живые данные, «Построить из MTR», экспорт, «Поделиться»
-    ["#nxSchemeDoc", "nxEdDoc"], ["#nxSchemeActs", "nxEdActions"],
-    ["#schemeNewBtn", "nxSchemeDocActs"], ["#schemeRenameBtn", "nxSchemeDocActs"], ["#schemeDupBtn", "nxSchemeDocActs"], ["#schemeDelBtn", "nxSchemeDocActs"],
-    ["#schemeUndoBtn", "nxSchemeHist"], ["#schemeRedoBtn", "nxSchemeHist"],
-    ["label:has(#schemeLiveToggle)", "nxSchemeLiveSlot"], ["#schemeGenerateBtn", "nxSchemeBuildSlot"],
-    ["#schemeExportPngBtn", "nxSchemeExportMenu"], ["#schemeExportSvgBtn", "nxSchemeExportMenu"], ["#schemeToBoardBtn", "nxSchemeExportMenu"],
-    ["#schemePublishBtn", "nxSchemePubSlot"]]
+  scheme: [
+    ["#boardModeScheme .scheme-layout", "nxEdCanvas"],
+    ["#schemeProps", "nxEdInspector"],
+    ["#nxSchemeDoc", "nxEdDoc"],
+    ["#nxSchemeActs", "nxEdActions"],
+  ],
 };
 document.getElementById("navCollapseToggle").addEventListener("click", () => {
   settings.navCollapsed = !settings.navCollapsed;
@@ -2970,14 +3146,14 @@ function nxEditorShell(mode) {
   if (mode) body.dataset.nxEditor = mode; else delete body.dataset.nxEditor;
   body.classList.toggle("nav-collapsed", settings.navCollapsed);
   const favoritesPanel = document.getElementById("nextFavs");
-  favoritesPanel.toggleAttribute("popover", isNextUi() && settings.navCollapsed && matchMedia("(min-width: 901px)").matches);
+  favoritesPanel.toggleAttribute("popover", settings.navCollapsed && matchMedia("(min-width: 901px)").matches);
   const toggle = document.getElementById("navCollapseToggle");
   toggle.setAttribute("aria-expanded", String(!settings.navCollapsed));
   toggle.title = t(settings.navCollapsed ? "navExpand" : "navCollapse");
   toggle.setAttribute("aria-label", toggle.title);
   // свёрнутое меню: подписи скрыты визуально, но остаются в DOM; подсказка — в title
   document.querySelectorAll("nav.tabs .tab-btn").forEach((b) => {
-    if (settings.navCollapsed && isNextUi()) {
+    if (settings.navCollapsed) {
       const label = (b.querySelector(".tab-label") || b).textContent.trim();
       if (label && b.title !== label) { b.title = label; b.dataset.nxTitled = "1"; }
     } else if (b.dataset.nxTitled) {
@@ -3014,21 +3190,21 @@ function syncNextLayout() {
   const tab = panel ? panel.id.slice(4) : "";
   const schemeMode = tab === "board" && document.getElementById("boardModeScheme")?.style.display !== "none";
   document.body.dataset.nxTab = tab === "board" ? (schemeMode ? "scheme" : "boards") : tab;
-  const next = isNextUi();
-  nxEditorShell(next && tab === "board" ? (schemeMode ? "scheme" : "boards") : null);
+  const homeButton = document.getElementById("navHome");
+  if (tab === "home") homeButton.setAttribute("aria-current", "page");
+  else homeButton.removeAttribute("aria-current");
+  nxEditorShell(tab === "board" ? (schemeMode ? "scheme" : "boards") : null);
   // «Генераторы табло» и «Схема сети» — два пункта меню одной вкладки «Редактор»
   const boardBtn = document.querySelector('.tab-btn[data-tab="board"]:not([data-board-mode])');
   const schemeBtn = document.getElementById("nextNavScheme");
-  if (boardBtn) boardBtn.classList.toggle("active", tab === "board" && (!next || !schemeMode));
-  if (schemeBtn) schemeBtn.classList.toggle("active", next && schemeMode);
-  if (!next) return;
+  if (boardBtn) boardBtn.classList.toggle("active", tab === "board" && !schemeMode);
+  if (schemeBtn) schemeBtn.classList.toggle("active", schemeMode);
   nxFoldHints();
   nxMove(panel && panel.querySelector(":scope > .controls"), document.getElementById("nextHeadTools"));
   if (tab === "schedule") nxMove(document.getElementById("toggleFavoriteStationBtn"), document.getElementById("nextTitleExtra"));
   const zoom = document.getElementById("nextDashZoom");
   ["dashZoomOut", "dashZoomValue", "dashZoomIn"].forEach((id) => nxMove(document.getElementById(id), zoom));
   nxMove(document.getElementById("resetDashOverridesBtn"), document.getElementById("nextDashReset"));
-  nxMove(document.getElementById("graphLegend"), document.getElementById("nextGraphLegendSlot"));
   // без полосы окна Electron (браузер) статус MTR — внизу меню, а не в шапке
   if (!document.documentElement.classList.contains("has-titlebar")) nxMove(document.getElementById("statusBadge"), document.querySelector("nav.tabs"));
   document.querySelectorAll("[data-next-goto]").forEach((b) => b.classList.toggle("on", b.dataset.nextGoto === tab));
@@ -3036,7 +3212,7 @@ function syncNextLayout() {
   const top = document.querySelector(".topbar");
   if (top) document.documentElement.style.setProperty("--nx-top", Math.round(top.getBoundingClientRect().bottom + 8) + "px");
 }
-window.addEventListener("resize", () => { if (isNextUi() && !_nxEdFiring) syncNextLayout(); });
+window.addEventListener("resize", () => { if (!_nxEdFiring) syncNextLayout(); });
 
 // Подписи окон времени («3 ч», «Сутки») — по языку
 function nextLocalizeSegments() {
@@ -3049,15 +3225,6 @@ function nextLocalizeSegments() {
   if (bc) bc.dataset.tag = currentLang() === "ru" ? "Б" : "B";
 }
 
-// Пункт меню «Схема сети» и «Генераторы табло» включают нужный режим редактора
-document.querySelectorAll('.tab-btn[data-tab="board"]').forEach((btn) => {
-  btn.addEventListener("click", () => {
-    if (!isNextUi()) return;
-    const id = btn.dataset.boardMode === "scheme" ? "boardModeSchemeBtn" : "boardModeTimetableBtn";
-    document.getElementById(id)?.click();
-    setTimeout(updateNextPageTitle, 0);
-  });
-});
 // Сегмент «Табло станции / График движения» в шапке
 document.querySelectorAll("[data-next-goto]").forEach((b) => b.addEventListener("click", () => switchToTab(b.dataset.nextGoto)));
 // Свернуть / развернуть панель фильтров
@@ -3067,7 +3234,7 @@ document.querySelectorAll("[data-nx-collapse]").forEach((b) => {
 // Ctrl+K — в поле поиска текущего раздела
 document.addEventListener("keydown", (e) => {
   // по физической клавише: с русской раскладкой e.key = «л»
-  if (!isNextUi() || !(e.ctrlKey || e.metaKey) || e.altKey || (e.code !== "KeyK" && e.key.toLowerCase() !== "k")) return;
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || (e.code !== "KeyK" && e.key.toLowerCase() !== "k")) return;
   const input = document.querySelector('#nextHeadTools input[type="text"]')
     || document.querySelector(".tab-panel.active input[type='text'], .tab-panel.active input[type='search']");
   if (!input) return;
@@ -3182,7 +3349,6 @@ function nextDashConflictPairs() {
   return pairs.sort((x, y) => ahead(x.a.effArrival) - ahead(y.a.effArrival));
 }
 function nextRenderBoardBar() {
-  if (!isNextUi()) return;
   const entries = state.currentDashboardEntries || [];
   const pairs = nextDashConflictPairs();
   const late = entries.filter((e) => e.deviationMs > 60000).length;
@@ -3195,7 +3361,7 @@ function nextRenderBoardBar() {
   set("nextDashConflicts", pairs.length, "nextChipConflicts");
   set("nextDashLate", late, "nextChipLate");
   set("nextDashDrafts", drafts, "nextChipDrafts");
-  // сетка часов на строках платформ (фон .dashboard-grid в ui-next.css)
+  // сетка часов на строках платформ (фон .dashboard-grid в layout.css)
   document.getElementById("dashboardGrid")?.style.setProperty("--nx-hour", state.dashPxPerHour + "px");
   const off = currentTzOffsetMin();
   const tz = document.getElementById("nextBoardTz");
@@ -3279,7 +3445,7 @@ function nextPositionNowFlag() {
   if (!flag || flag.parentNode !== ruler) {
     flag = document.createElement("span");
     flag.id = "dashNowFlag";
-    flag.className = "next-only nx-now-flag";
+    flag.className = "nx-now-flag";
     ruler.appendChild(flag);
   }
   const nowMs = getNowMsOfDay();
@@ -3288,7 +3454,7 @@ function nextPositionNowFlag() {
   const after = document.getElementById("nextNearestAfter");
   if (after) after.textContent = t("nextAfter", { time: formatLocal(nowMs) });
 }
-setInterval(() => { if (isNextUi()) nextPositionNowFlag(); }, 30000);
+setInterval(nextPositionNowFlag, 30000);
 
 // ---------- График движения ----------
 function nextGraphLead() {
@@ -3299,7 +3465,6 @@ function nextGraphLead() {
   return t("nextGraphLead", { s: stations.size, r: d.routes.length });
 }
 function nextRenderGraphBar() {
-  if (!isNextUi()) return;
   const cs = state._graphConflicts || [];
   const st = cs.filter((c) => c.kind === "station").length, ov = cs.length - st;
   const el = document.getElementById("nextGraphConflicts");
@@ -3384,25 +3549,31 @@ function nextRouteConflictCounts() {
   return by;
 }
 if (!state.nxOpenGroups) state.nxOpenGroups = null; // null = раскрыта первая группа маршрутов
+function listFavoriteButton(active) {
+  const label = escapeHtml(t(active ? "removeFavorite" : "addFavorite"));
+  return `<button type="button" class="nx-row-star" aria-label="${label}" title="${label}" aria-pressed="${active}">${active ? "★" : "☆"}</button>`;
+}
 function nextRenderRouteGroups(routes) {
   const box = document.getElementById("nextRouteGroups");
-  if (!box || !isNextUi()) return;
+  if (!box) return;
   const conf = nextRouteConflictCounts();
   const stName = (id) => state.stations.find((s) => s.id === id)?.name || "";
   const sel = state.lastRouteDetail && document.getElementById("routeModalOverlay")?.style.display !== "none" ? state.lastRouteDetail.id : null;
   const groups = new Map();
   for (const r of routes) {
-    const key = r.isDraft ? "~draft" : (r.type || "~other");
+    const key = isFavoriteRoute(r.id) ? "~favorites" : r.isDraft ? "~draft" : (r.type || "~other");
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(r);
   }
   const order = [...groups.keys()].sort((a, b) => {
+    if (a === "~favorites" || b === "~favorites") return a === "~favorites" ? -1 : 1;
     if (a === "~draft") return 1;
     if (b === "~draft") return -1;
     const ka = RouteMarkers.KNOWN_TYPES.indexOf(a), kb = RouteMarkers.KNOWN_TYPES.indexOf(b);
     return (ka < 0 ? 99 : ka) - (kb < 0 ? 99 : kb) || a.localeCompare(b);
   });
   if (!state.nxOpenGroups) state.nxOpenGroups = new Set(order.slice(0, 1));
+  if (groups.has("~favorites") && state.nxFavoritesOpen !== false) state.nxOpenGroups.add("~favorites");
   const iconFor = (key) => key === "~draft" ? "draft" : /bus/.test(key) ? "bus" : /tram|light_rail/.test(key) ? "tram" : /metro/.test(key) ? "metro" : /boat/.test(key) ? "ship" : /cable/.test(key) ? "cable" : /airplane/.test(key) ? "plane" : "rail";
   const devColor = (ms) => ms == null ? "var(--muted)" : Math.abs(ms) >= 90000 ? "#FF97A6" : Math.abs(ms) >= 40000 ? "#FFD08A" : "#D6FFF6";
   const row = (r) => {
@@ -3412,7 +3583,7 @@ function nextRenderRouteGroups(routes) {
     const avg = a ? a.avgDeviationMs : null;
     const bar = avg == null ? 0 : Math.min(100, (Math.abs(avg) / 150000) * 100);
     return `<div class="nx-item${r.id === sel ? " sel" : ""}" data-route-id="${escapeHtml(r.id)}" tabindex="0">
-      <span class="nx-item-name">${routeMarker(r.type, r.color, r.number, "md")}<span><b>${escapeHtml(r.name)}${isFavoriteRoute(r.id) ? ' <i class="nx-star"></i>' : ""}</b><small>${escapeHtml(ends)}</small></span></span>
+      <span class="nx-item-name">${listFavoriteButton(isFavoriteRoute(r.id))}${routeMarker(r.type, r.color, r.number, "md")}<span><b>${escapeHtml(r.name)}</b><small>${escapeHtml(ends)}</small></span></span>
       <span class="mono r">${r.stopCount ?? "—"}</span>
       <span class="mono" style="color:${devColor(avg)}">${a ? escapeHtml(formatDeviation(avg)) : "—"}</span>
       <span class="nx-bar"><span style="width:${bar.toFixed(0)}%;background:${devColor(avg)}"></span></span>
@@ -3421,40 +3592,49 @@ function nextRenderRouteGroups(routes) {
     </div>`;
   };
   const head = `<div class="nx-colh"><span>${escapeHtml(t("colLine"))}</span><span class="r">${escapeHtml(t("colStops"))}</span><span>${escapeHtml(t("colAvgDev"))}</span><span></span><span class="r">${escapeHtml(t("nextColConflicts"))}</span><span></span></div>`;
-  const stationsHtml = nextStationsGroup(conf);
-  box.innerHTML = stationsHtml + order.map((key) => {
+  const stationsHtml = nextStationsGroup();
+  const groupHtml = (key) => {
     const list = groups.get(key);
     const open = state.nxOpenGroups.has(key);
     const issues = list.reduce((s, r) => s + (conf.get(r.id) || 0), 0);
     const peek = nxUniqBadges(list);
-    const title = key === "~draft" ? t("nextDraftRoutes") : key === "~other" ? t("nextOtherRoutes") : routeTypeName(key);
+    const title = key === "~favorites" ? t("favoritesMenu") : key === "~draft" ? t("nextDraftRoutes") : key === "~other" ? t("nextOtherRoutes") : routeTypeName(key);
     return `<div class="nx-acc${open ? " open" : ""}">
       <button type="button" class="nx-acch" data-group="${escapeHtml(key)}" aria-expanded="${open}">
-        <i class="nx-gi" data-icon="${iconFor(key)}"></i><span>${escapeHtml(title)}</span><span class="n">${list.length}</span>
+        ${key === "~favorites" ? '<span class="nx-star"></span>' : `<i class="nx-gi" data-icon="${iconFor(key)}"></i>`}<span>${escapeHtml(title)}</span><span class="n">${list.length}</span>
         <span class="nx-stack">${peek.slice(0, 3).map((r) => nxRouteBadge(r)).join("")}${peek.length > 3 ? nxMoreBadge(peek.length - 3) : ""}</span>
         <span class="nx-fill"></span>${issues ? `<span class="mono nx-issues">${escapeHtml(t("nextConflictsN", { n: issues }))}</span>` : ""}<i class="nx-chev"></i>
       </button>
       ${open ? `<div class="nx-acc-body">${head}${list.map(row).join("")}</div>` : ""}
     </div>`;
-  }).join("") || `<p class="nx-empty">${escapeHtml(t("analyticsEmptyNoMatch"))}</p>`;
-  box.querySelectorAll("[data-nx-station]").forEach((el) => {
-    const open = () => gotoStationSchedule(el.dataset.nxStation);
+  };
+  const top = groups.has("~favorites") ? groupHtml("~favorites") : "";
+  box.innerHTML = top + stationsHtml + order.filter((key) => key !== "~favorites").map(groupHtml).join("")
+    || `<p class="nx-empty">${escapeHtml(t("analyticsEmptyNoMatch"))}</p>`;
+  box.querySelectorAll(".nx-item").forEach((el) => {
+    const { nxStation, routeId } = el.dataset;
+    const open = () => nxStation ? gotoStationSchedule(nxStation) : openRouteModal(routeId);
     el.addEventListener("click", open);
-    el.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
+    el.addEventListener("keydown", (e) => { if (e.target === el && e.key === "Enter") open(); });
+    el.querySelector(".nx-row-star").addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (nxStation) toggleFavorite(nxStation);
+      else toggleFavoriteRoute(routeId);
+      [...box.querySelectorAll(".nx-item")].find((row) =>
+        nxStation ? row.dataset.nxStation === nxStation : row.dataset.routeId === routeId
+      )?.querySelector(".nx-row-star").focus({ preventScroll: true });
+    });
   });
   box.querySelectorAll(".nx-acch").forEach((b) => b.addEventListener("click", () => {
     const k = b.dataset.group;
     if (state.nxOpenGroups.has(k)) state.nxOpenGroups.delete(k); else state.nxOpenGroups.add(k);
+    if (k === "~favorites") state.nxFavoritesOpen = state.nxOpenGroups.has(k);
+    if (k === "~stations") state.nxStationsOpen = state.nxOpenGroups.has(k);
     nextRenderRouteGroups(routes);
   }));
-  box.querySelectorAll(".nx-item[data-route-id]").forEach((el) => {
-    const open = () => openRouteModal(el.dataset.routeId);
-    el.addEventListener("click", open);
-    el.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
-  });
 }
 // Группа «Станции и остановки»: станции по числу маршрутов, конфликты — из обхода сети
-function nextStationsGroup(routeConf) {
+function nextStationsGroup() {
   const q = (document.getElementById("routeSearch")?.value || "").trim().toLowerCase();
   const byStation = new Map();
   for (const r of state.routes || []) {
@@ -3472,9 +3652,10 @@ function nextStationsGroup(routeConf) {
   const list = state.stations
     .filter((s) => !q || s.name.toLowerCase().includes(q))
     .map((s) => ({ s, routes: byStation.get(s.id) || [] }))
-    .sort((a, b) => b.routes.length - a.routes.length || a.s.name.localeCompare(b.s.name));
+    .sort((a, b) => Number(isFavorite(b.s.id)) - Number(isFavorite(a.s.id)) || b.routes.length - a.routes.length || a.s.name.localeCompare(b.s.name));
   if (!list.length) return "";
   const key = "~stations";
+  if (state.nxStationsOpen == null && list.some(({ s }) => isFavorite(s.id))) state.nxOpenGroups.add(key);
   const open = state.nxOpenGroups.has(key);
   const issues = list.filter((x) => stConf.get(x.s.id) > 0).length;
   const uniq = (routes) => {
@@ -3487,7 +3668,7 @@ function nextStationsGroup(routeConf) {
     const ub = nxUniqBadges(u);
     const c = stConf.get(s.id) || 0;
     return `<div class="nx-item" data-nx-station="${escapeHtml(s.id)}" tabindex="0">
-      <span class="nx-item-name"><span class="nx-rb more">${escapeHtml(s.name.slice(0, 3))}</span><span><b>${escapeHtml(s.name)}</b><small>${escapeHtml(t("nextStationRoutes", { n: u.length }))}</small></span></span>
+      <span class="nx-item-name">${listFavoriteButton(isFavorite(s.id))}<span class="nx-rb more">${escapeHtml(s.name.slice(0, 3))}</span><span><b>${escapeHtml(s.name)}</b><small>${escapeHtml(t("nextStationRoutes", { n: u.length }))}</small></span></span>
       <span class="mono r">${u.length}</span>
       <span class="nx-stack nx-stack-wide">${ub.slice(0, 3).map((r) => nxRouteBadge(r)).join("")}${ub.length > 3 ? nxMoreBadge(ub.length - 3) : ""}</span>
       <span class="nx-cell-skip"></span>
@@ -3516,8 +3697,7 @@ document.getElementById("nextRoutesSort")?.addEventListener("click", () => {
 function nextRouteCardExtras(data, timetable, conflictedTrips) {
   const stops = data.stops || [];
   const from = stops[0]?.stationName || "", to = stops[stops.length - 1]?.stationName || "";
-  const depots = (data.depots || []).filter(Boolean);
-  const sub = [from && to ? `${from} → ${to}` : "", routeTypeName(data.type), depots.length ? t("nextDepot", { d: depots.join(", ") }) : ""]
+  const sub = [from && to ? `${from} → ${to}` : "", routeTypeName(data.type)]
     .filter(Boolean).join(" · ");
   const trips = timetable && timetable.trips ? timetable.trips.map((tr) => tr.tripOriginMs).sort((a, b) => a - b) : [];
   const gaps = trips.slice(1).map((v, i) => v - trips[i]).filter((g) => g > 0).sort((a, b) => a - b);
@@ -3525,7 +3705,7 @@ function nextRouteCardExtras(data, timetable, conflictedTrips) {
   const an = (state.lastAnalytics || []).find((a) => a.routeId === data.id);
   const kpi = (label, value, color) => `<div class="nx-kpi"><span>${escapeHtml(label)}</span><b${color ? ` style="color:${color}"` : ""}>${escapeHtml(value)}</b></div>`;
   const devCol = an ? (Math.abs(an.avgDeviationMs) >= 90000 ? "#FF97A6" : Math.abs(an.avgDeviationMs) >= 40000 ? "#FFD08A" : "#D6FFF6") : null;
-  const kpis = `<div class="next-only nx-kpis4">
+  const kpis = `<div class="nx-kpis4">
     ${kpi(t("nextKpiInterval"), interval ? formatSecondsShort(Math.round(interval / 1000)) : "—")}
     ${kpi(t("nextKpiTravel"), data.totalDurationMs ? formatMinutesShort((data.totalDurationMs / 60000).toFixed(0)) : "—")}
     ${kpi(t("nextKpiTrips"), trips.length ? String(trips.length) : "—")}
@@ -3543,7 +3723,7 @@ function nextRouteCardExtras(data, timetable, conflictedTrips) {
       });
     });
   }
-  const conflicts = `<div class="next-only nx-card-conflicts"><h4>${escapeHtml(t("nextRouteConflicts"))} <span class="bad">${items.length || ""}</span></h4>${
+  const conflicts = `<div class="nx-card-conflicts"><h4>${escapeHtml(t("nextRouteConflicts"))} <span class="bad">${items.length || ""}</span></h4>${
     items.length ? items.slice(0, 30).map((c) => {
       const f = c.fix;
       const info = f ? ` · ${t("nxcWith", { r: f.partner })} · ${f.gapMs <= 0 ? t("nextOverlap") : t("nextGap", { gap: formatSecondsShort(Math.round(f.gapMs / 1000)) })}` : "";
@@ -3551,7 +3731,7 @@ function nextRouteCardExtras(data, timetable, conflictedTrips) {
       return `<div class="nx-crow"><span><i class="nx-dot bad"></i><b>${escapeHtml(c.name)}</b><span class="muted">${escapeHtml(c.time + info)}</span></span><span class="nx-crow-btns">${shiftBtn}<button type="button" class="nx-ghost" data-nx-goto="${escapeHtml(c.sid)}">${escapeHtml(t("nextOpen"))}</button></span></div>`;
     }).join("")
       : `<p class="nx-empty">${escapeHtml(t("nextNoConflicts"))}</p>`}</div>`;
-  return { sub: `<div class="next-only nx-card-sub">${escapeHtml(sub)}</div>`, kpis, conflicts, conflictCount: items.length };
+  return { sub: `<div class="nx-card-sub">${escapeHtml(sub)}</div>`, kpis, conflicts, conflictCount: items.length };
 }
 
 // Карточка маршрута в новом виде — вставляется после nextRouteCardExtras (см. patch.py)
@@ -3653,8 +3833,17 @@ function nextRouteCardHtml({ data, timetable, nx, tripNow, stopsTableHtml, stati
 
   // полоса линии: станции по времени хода, поезда — по доле пройденного времени
   const ends = data.stops.length ? [data.stops[0].stationName, data.stops[data.stops.length - 1].stationName] : ["", ""];
-  const dots = tripNow.stationFrac.map((f, k) =>
-    `<span class="nxc-st" style="left:${(f * 100).toFixed(2)}%" title="${escapeHtml(stName(k))}"></span>`).join("");
+  const dots = tripNow.stationFrac.map((f, k) => {
+    const stationId = stations[k]?.stationId ?? stations[k]?.id ?? data.stops[k]?.stationId;
+    const name = stName(k);
+    const position = `style="left:${(f * 100).toFixed(2)}%"`;
+    if (!stationId) return `<span class="nxc-st" ${position}></span>`;
+    const align = f < .3 ? "start" : f > .7 ? "end" : "center";
+    return `<button type="button" class="nxc-st" ${position} data-goto-station="${escapeHtml(stationId)}"
+      data-tip-align="${align}" aria-label="${escapeHtml(name)}">
+      <span class="nxc-st-tooltip" aria-hidden="true">${escapeHtml(name)}</span>
+    </button>`;
+  }).join("");
   const trainsHtml = onLine.map((o) => {
     const where = o.atStation ? stName(o.k) : `${stName(o.k)} → ${stName(o.k + 1)}`;
     return `<span class="nxc-train" style="left:${(o.frac * 100).toFixed(2)}%;--c:${devColor(o.dev)}" title="${escapeHtml(`#${o.idx + 1} · ${where} · ${formatDeviation(o.dev)}`)}"><b>${devShort(o.dev)}</b></span>`;
@@ -3665,13 +3854,15 @@ function nextRouteCardHtml({ data, timetable, nx, tripNow, stopsTableHtml, stati
 
   const meta = [
     [t("modalType"), routeTypeName(data.type)],
-    [t("modalDepots"), (data.depots || []).filter(Boolean).join(", ") || "—"],
     [t("nxcStopsN"), String(data.stops.length)],
     [t("modalActiveTrips"), String(data.activeTripCount ?? "—")],
     [t("nxcCarsLabel"), carCounts.length ? carCounts.join(" / ") : "—"],
     [t("modalTotalDuration"), formatMinutesShort((data.totalDurationMs / 60000).toFixed(1))],
     [t("modalTotalDwell"), formatMinutesShort((data.totalDwellMs / 60000).toFixed(1))],
   ].map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join("");
+  const depots = routeDepotList(data.depots);
+  const depotDetails = `<dt id="routeDepotLabel"${depots ? "" : " hidden"}>${escapeHtml(t("modalDepots"))}</dt>
+    <dd id="routeDepotNames" class="nxc-depot-names"${depots ? "" : " hidden"}>${depots}</dd>`;
 
   // вкладка «Сейчас на линии»: где каждый поезд и когда он будет на следующей станции
   const liveRows = onLine.map((o) => {
@@ -3709,7 +3900,8 @@ function nextRouteCardHtml({ data, timetable, nx, tripNow, stopsTableHtml, stati
         ${nx.kpis}
         <div class="nxc-block"><p class="nxc-cap">${escapeHtml(t("nxcTabLive"))}<span class="live">${onLine.length ? escapeHtml(t("nxcTrains", { n: onLine.length })) : ""}</span></p>${strip}</div>
         <div class="nxc-block"${diagram ? "" : " hidden"}><p class="nxc-cap">${escapeHtml(t("nxcConsist"))}<span class="nxc-cars">${diagram ? escapeHtml(t("nxcCars", { n: cars.length })) : ""}</span></p><div id="nxcConsist">${diagram}</div></div>
-        <div class="nxc-block"><p class="nxc-cap">${escapeHtml(t("nxcPassport"))}</p><dl class="nxc-meta">${meta}</dl></div>
+        <div class="nxc-block"><p class="nxc-cap">${escapeHtml(t("nxcPassport"))}</p><dl class="nxc-meta">${meta}${depotDetails}</dl></div>
+        ${magicFleetSlot(data)}
       </aside>
       <div class="nxc-main">
         <nav class="nxc-tabs" role="tablist">
@@ -3785,7 +3977,7 @@ function nextProblemsKpis(stItems, liveDelayed) {
   const avg = samples ? an.reduce((s, a) => s + a.avgDeviationMs * a.sampleCount, 0) / samples : null;
   const onTime = samples ? an.filter((a) => Math.abs(a.avgDeviationMs) <= 60000).reduce((s, a) => s + a.sampleCount, 0) / samples : null;
   const kpi = (label, value, color, note) => `<div class="nx-pkpi"><div><span>${escapeHtml(label)}</span><b style="color:${color}">${escapeHtml(value)}</b></div><small>${note}</small></div>`;
-  return `<div class="next-only nx-pkpis">
+  return `<div class="nx-pkpis">
     ${kpi(t("nextKpiConflictsNow"), String(conflicts), "#FF97A6", escapeHtml(t("nextKpiOnStations", { n: stItems.length })))}
     ${kpi(t("nextKpiLateNow"), String(liveDelayed.length), "#FFD08A", escapeHtml(t("nextKpiLateNote")))}
     ${kpi(t("nextKpiNetAvg"), avg == null ? "—" : formatDeviation(avg), "var(--text)", escapeHtml(t("nextKpiSamples", { n: samples.toLocaleString(currentLang()) })))}
@@ -3798,17 +3990,14 @@ function nextProblemsKpis(stItems, liveDelayed) {
 // ============================================================
 // В новом виде тип без своей настройки рисуется параллелограммом с номером (мотив макетов)
 const NEXT_MARKER_DEFAULT = { shape: "parallelogram", content: "number" };
-function routeMarkerDefault() {
-  return document.documentElement.classList.contains("ui-next") ? NEXT_MARKER_DEFAULT : null;
-}
 function routeMarker(type, color, number, size, title) {
   return window.RouteMarkers
-    ? RouteMarkers.html({ type, color, number, size, title, cfg: settings.routeMarkers, def: routeMarkerDefault() })
+    ? RouteMarkers.html({ type, color, number, size, title, cfg: settings.routeMarkers, def: NEXT_MARKER_DEFAULT })
     : `<span class="dot" style="background:${color}"></span>`;
 }
 // Номер уже нарисован внутри метки — рядом его не повторяем
 function routeMarkerShowsNumber(type) {
-  return !!window.RouteMarkers && RouteMarkers.configFor(settings.routeMarkers, type, routeMarkerDefault()).content === "number";
+  return !!window.RouteMarkers && RouteMarkers.configFor(settings.routeMarkers, type, NEXT_MARKER_DEFAULT).content === "number";
 }
 // Человеческое название типа MTR; неизвестный тип показываем кодом как есть
 function routeTypeName(type) {
@@ -3842,13 +4031,15 @@ function renderRouteMarkersSettings() {
     `<option value="${s}" ${s === sel ? "selected" : ""}>${escapeHtml(t("rmShape_" + s))}</option>`).join("");
   const contentOpts = (sel) => RouteMarkers.CONTENTS.map((c) =>
     `<option value="${c}" ${c === sel ? "selected" : ""}>${escapeHtml(t("rmContent_" + c.replace(":", "_")))}</option>`).join("");
-  list.innerHTML = types.map((ty) => {
-    const c = RouteMarkers.configFor(settings.routeMarkers, ty, routeMarkerDefault());
+  const heading = ["modalType", "routeMarkerShape", "routeMarkerContent", "routeMarkerPreview"];
+  list.innerHTML = `<div class="rm-row rm-row-header" aria-hidden="true">${heading.map(key =>
+    `<span>${escapeHtml(t(key))}</span>`).join("")}</div>` + types.map((ty) => {
+    const c = RouteMarkers.configFor(settings.routeMarkers, ty, NEXT_MARKER_DEFAULT);
     const sm = sampleFor(ty);
     return `<div class="rm-row" data-type="${escapeHtml(ty)}">
-      <span class="rm-name">${escapeHtml(routeTypeName(ty))}<span class="rm-code">${escapeHtml(ty)}</span></span>
-      <select data-rm="shape" aria-label="${escapeHtml(t("routeMarkerShape"))}">${shapeOpts(c.shape)}</select>
-      <select data-rm="content" aria-label="${escapeHtml(t("routeMarkerContent"))}">${contentOpts(c.content)}</select>
+      <span class="rm-name">${escapeHtml(routeTypeName(ty))}</span>
+      <select data-rm="shape" aria-label="${escapeHtml(t("routeMarkerShape") + " · " + routeTypeName(ty))}">${shapeOpts(c.shape)}</select>
+      <select data-rm="content" aria-label="${escapeHtml(t("routeMarkerContent") + " · " + routeTypeName(ty))}">${contentOpts(c.content)}</select>
       <span class="rm-preview">${routeMarker(ty, sm.color, sm.number || "1", "lg")}</span>
     </div>`;
   }).join("");
@@ -3869,13 +4060,28 @@ function renderRouteMarkersSettings() {
   });
 }
 
-function switchToTab(tabName) {
+function switchToTab(tabName, writeHash = true) {
+  const panel = document.getElementById(`tab-${tabName}`);
+  const button = [...document.querySelectorAll("nav.tabs .tab-btn")].find(b => b.dataset.tab === tabName);
+  if (!panel?.classList.contains("tab-panel") || !button && tabName !== "home") return;
+  if (tabName !== "geo" && document.getElementById("tab-geo").classList.contains("active")) {
+    window.MagicMap?.deactivate();
+  }
   document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-  document.querySelector(`.tab-btn[data-tab="${tabName}"]`).classList.add("active");
-  document.getElementById(`tab-${tabName}`).classList.add("active");
+  button?.classList.add("active");
+  panel.classList.add("active");
   updateNextPageTitle();
+  if (writeHash) updateUrlHash();
+  if (tabName === "home") {
+    window.HomeVanilla?.activate();
+    window.HomeDispatch?.refresh();
+  } else window.HomeVanilla?.deactivate();
   if (tabName === "routes") loadRoutes();
+  if (tabName === "board" && document.body.dataset.nxTab === "boards") window.BoardEditor?.refreshRoutePicker();
+  if (tabName === "settings") window.MagicSettings?.refresh();
+  if (tabName === "schedule") window.MagicData?.refresh();
+  if (tabName === "geo") window.MagicMap?.activate();
   if (tabName === "problems") {
     // Если маршруты ещё не загружены — загружаем сначала
     if (state.routesById.size === 0) {
@@ -3885,61 +4091,98 @@ function switchToTab(tabName) {
     }
   }
 }
-document.querySelectorAll(".tab-btn").forEach((btn) => {
-  btn.addEventListener("click", () => switchToTab(btn.dataset.tab));
+document.getElementById("navHome").addEventListener("click", () => {
+  switchToTab("home");
+  document.getElementById("nextPageTitle").focus();
 });
+const navButtons = [...document.querySelectorAll("nav.tabs .tab-btn")]
+  .sort((a, b) => Number(getComputedStyle(a).order) - Number(getComputedStyle(b).order));
+for (const btn of navButtons) {
+  btn.addEventListener("click", () => {
+    if (btn.dataset.tab === "board") {
+      window.NetworkScheme.selectMode(btn.dataset.boardMode || "timetable");
+    }
+    switchToTab(btn.dataset.tab);
+  });
+}
 
 // ============================================================
 // Статус
 // ============================================================
-async function refreshStatus() {
+let homeStatus = null;
+let statusRequest = 0;
+function dateTimeFormatter(fields) {
+  const automatic = settings.tzMode === "auto";
+  const formatter = new Intl.DateTimeFormat(currentLang(), {
+    ...fields,
+    ...(automatic ? {} : { timeZone: "UTC" }),
+    hourCycle: "h23",
+  });
+  const offsetMs = automatic ? 0 : currentTzOffsetMin() * 60000;
+  return (ts) => formatter.format(ts + offsetMs);
+}
+
+function renderHomeStatus() {
+  const status = document.getElementById("homeServerStatus");
   const badge = document.getElementById("statusBadge");
+  const topology = homeStatus?.topology;
+  status.dataset.state = homeStatus?.kind || "";
+  const statusText = t(homeStatus?.key || "statusConnecting");
+  if (status.textContent !== statusText) status.textContent = statusText;
+  if (badge.dataset.next !== statusText) badge.dataset.next = statusText;
+  const detail = t(homeStatus?.badgeKey || "statusConnecting", { st: topology?.stationCount, rt: topology?.routeCount });
+  if (badge.textContent !== detail) badge.textContent = detail;
+  badge.className = homeStatus?.kind ? "status-badge " + homeStatus.kind : "status-badge";
+  document.getElementById("homeServerAddress").textContent = currentServerKey();
+  const updated = homeStatus?.departures?.fetchedAt;
+  document.getElementById("homeUpdatedAt").textContent = updated
+    ? dateTimeFormatter({ dateStyle: "short", timeStyle: "medium" })(updated)
+    : "—";
+}
+
+async function refreshStatus() {
+  if (serverSwitching) return;
+  const generation = serverSwitchGeneration;
+  const call = ++statusRequest;
+  const isCurrent = () => call === statusRequest && generation === serverSwitchGeneration;
   try {
     const res = await fetch("/api/status");
     const data = await res.json();
+    if (!isCurrent()) return;
     const hasErrors = data.topology.lastError || data.departures.lastError;
     const hasData = data.topology.fetchedAt && data.departures.fetchedAt;
-    if (hasErrors && hasData) {
-      // Есть ошибки подключения, но данные загружены из кеша
-      badge.textContent = t("statusCached", { st: data.topology.stationCount, rt: data.topology.routeCount });
-      badge.className = "status-badge warn";
-    } else if (hasErrors && !hasData) {
-      badge.textContent = t("statusErrorConn");
-      badge.className = "status-badge error";
-    } else if (hasData) {
-      badge.textContent = t("statusSynced", { st: data.topology.stationCount, rt: data.topology.routeCount });
-      badge.className = "status-badge ok";
-    } else {
-      badge.textContent = t("statusWaiting");
-      badge.className = "status-badge";
-    }
-    // короткая строка для полосы окна в новом виде: «MTR онлайн» (без счётчика секунд — он дёргался каждую секунду)
-    badge.dataset.next = hasErrors
-      ? (hasData ? t("nextStatusCached") : t("nextStatusOffline"))
-      : data.departures.fetchedAt ? t("nextStatusOnline") : t("statusWaiting");
+    const [key, badgeKey, kind] = hasErrors
+      ? (hasData ? ["nextStatusCached", "statusCached", "warn"] : ["nextStatusOffline", "statusErrorConn", "error"])
+      : (hasData ? ["nextStatusOnline", "statusSynced", "ok"] : ["statusWaiting", "statusWaiting", ""]);
+    homeStatus = { ...data, key, badgeKey, kind };
   } catch {
-    badge.textContent = t("statusNoLocalServer");
-    badge.className = "status-badge error";
-    badge.dataset.next = t("statusNoLocalServer");
+    if (!isCurrent()) return;
+    homeStatus = { key: "statusNoLocalServer", badgeKey: "statusNoLocalServer", kind: "error" };
   }
+  renderHomeStatus();
+  window.HomeVanilla?.activate();
+  window.HomeDispatch?.refresh();
 }
 
 // ============================================================
 // Станции
 // ============================================================
 async function loadStations() {
+  const profile = serverSwitchGeneration;
   const MAX = 8;
   for (let attempt = 1; attempt <= MAX; attempt++) {
     try {
       const res = await fetch("/api/stations");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      if (profile !== serverSwitchGeneration) return;
       if (!Array.isArray(data) || data.length === 0) throw new Error("empty");
       state.stations = data;
-      renderFavoritesBar();
+      renderNextFavorites();
       updateFavoriteBtn();
       return;
     } catch (err) {
+      if (profile !== serverSwitchGeneration) return;
       if (attempt === MAX) { console.error("loadStations: все попытки исчерпаны:", err); return; }
       await new Promise((r) => setTimeout(r, attempt * 300));
     }
@@ -3953,7 +4196,7 @@ const scheduleAC = makeAutocomplete({
   onSelect: (id) => {
     state.currentStationId = id;
     state._dashboardScrolled = false; // сброс при смене станции
-    renderFavoritesBar(); // перерисовываем подсветку сразу при смене станции
+    renderNextFavorites(); // перерисовываем подсветку сразу при смене станции
     loadSchedule();
   },
 });
@@ -4154,24 +4397,47 @@ const dashboardPlatforms = document.getElementById("dashboardPlatforms");
 function measurePlatformNumbers(numbers) {
   const measurements = Array.from(numbers, (number) => {
     const frame = number.parentElement;
-    const overflow = frame.clientWidth ? Math.ceil(number.getBoundingClientRect().width - frame.clientWidth) : 0;
+    const overflow = frame.clientWidth ? Math.round(number.getBoundingClientRect().width - frame.clientWidth) : 0;
     return { frame, overflow };
   });
   for (const { frame, overflow } of measurements) {
     frame.classList.toggle("pl-overflow", overflow > 0);
+    if (overflow > 0) frame.tabIndex = 0;
+    else frame.removeAttribute("tabindex");
     frame.style.setProperty("--pl-offset", `-${Math.max(0, overflow)}px`);
-    frame.style.setProperty("--pl-duration", `${Math.max(2, overflow / 14 + 1)}s`);
+    frame.style.setProperty("--pl-duration", `${Math.max(3, overflow / 9 + 1.6)}s`);
   }
 }
 const platformNumberObserver = new ResizeObserver((entries) => {
-  if (isNextUi()) measurePlatformNumbers(entries.map(({ target }) => target));
+  measurePlatformNumbers(entries.map(({ target }) => target));
 });
 function observePlatformNumbers() {
   platformNumberObserver.disconnect();
   const numbers = dashboardPlatforms.querySelectorAll(".pl-number");
-  if (isNextUi()) measurePlatformNumbers(numbers);
+  measurePlatformNumbers(numbers);
   numbers.forEach((number) => platformNumberObserver.observe(number));
 }
+dashboardPlatforms.addEventListener("wheel", event => {
+  const badge = event.target.closest(".pl-name.pl-overflow");
+  if (!badge || event.ctrlKey) return;
+  const maxScroll = badge.firstElementChild.offsetWidth - badge.clientWidth;
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? badge.clientWidth : 1;
+  const next = Math.max(0, Math.min(maxScroll, badge.scrollLeft + (event.deltaX || event.deltaY) * unit));
+  if (next === badge.scrollLeft) return;
+  event.preventDefault();
+  badge.classList.add("pl-manual");
+  badge.scrollLeft = next;
+}, { passive: false });
+
+function resetPlatformScroll(event) {
+  const badge = event.target.closest(".pl-name.pl-overflow");
+  if (!badge || badge.contains(event.relatedTarget)) return;
+  if (event.type === "pointerout" ? badge === document.activeElement : badge.matches(":hover")) return;
+  badge.scrollLeft = 0;
+  badge.classList.remove("pl-manual");
+}
+dashboardPlatforms.addEventListener("pointerout", resetPlatformScroll);
+dashboardPlatforms.addEventListener("focusout", resetPlatformScroll);
 const dashboardGrid = document.getElementById("dashboardGrid");
 const rulerScroll = document.getElementById("rulerScroll");
 const gridScroll = document.getElementById("gridScroll");
@@ -4427,6 +4693,8 @@ function renderDashboardFromCache() {
 
 function renderDashboard(data) {
   if (!data || !data.entries || data.entries.length === 0) {
+    state.currentDashboardEntries = [];
+    renderNearestTrains();
     dashboardEl.style.display = "none";
     dashboardEmpty.style.display = "block";
     dashboardEmpty.textContent = data && data.entries ? t("dashboardEmptyNoTrips") : t("dashboardEmptyDefault");
@@ -4443,6 +4711,8 @@ function renderDashboard(data) {
   const typeVisible = (ty) => !state.dashTypeFilter || !ty || state.dashTypeFilter.has(ty);
 
   if (visiblePlatforms.length === 0) {
+    state.currentDashboardEntries = [];
+    renderNearestTrains();
     dashboardEl.style.display = "none";
     dashboardEmpty.style.display = "block";
     dashboardEmpty.textContent = t("dashboardEmptyNoTrips");
@@ -4553,7 +4823,8 @@ function renderDashboard(data) {
     for (const e of processed) {
       if (conflictKeys.has(e.entryKey)) routeIds.add(e.routeId);
     }
-    state._conflictedStations.set(sId, { stationId: sId, stationName: sName, conflictCount: conflictKeys.size, routeIds: Array.from(routeIds) });
+    state._conflictedStations.set(sId, { stationId: sId, stationName: sName, conflictCount: conflictKeys.size,
+      routeIds: Array.from(routeIds) });
     for (const rid of routeIds) {
       if (!state._conflictedRoutes.has(rid)) state._conflictedRoutes.set(rid, new Set());
       state._conflictedRoutes.get(rid).add(sId);
@@ -4570,7 +4841,7 @@ function renderDashboard(data) {
   for (const p of visiblePlatforms) {
     const list = byPlatform.get(p) || [];
     const pm = nextPlatformMeta(list);
-    platformsHtml += `<div class="platform-label"><span class="pl-name" title="${escapeHtml(p)}"><span class="pl-number">${escapeHtml(p)}</span></span><span class="next-only pl-meta"><b>${escapeHtml(pm.kind)}</b><small>${pm.dest ? "→ " + escapeHtml(pm.dest) : ""}</small></span></div>`;
+    platformsHtml += `<div class="platform-label"><span class="pl-name" title="${escapeHtml(p)}"><span class="pl-number">${escapeHtml(p)}</span></span><span class="pl-meta"><b>${escapeHtml(pm.kind)}</b><small>${pm.dest ? "→ " + escapeHtml(pm.dest) : ""}</small></span></div>`;
     const blocks = list
       .map((e) => {
         const idx = state.currentDashboardEntries.indexOf(e);
@@ -4667,68 +4938,19 @@ function scrollGraphToNow() {
   if (gw) gw.scrollLeft = targetPx;
 }
 
-/**
- * Строит список "формул" D+X*I (и отдельных индивидуальных отправлений)
- * для копирования в игру — см. карточку пробного маршрута. Если внутри
- * группы какое-то конкретное отправление было вручную сдвинуто (drag на
- * дашборде/графике), оно "выпадает" из формулы и показывается отдельной
- * строкой со своим эффективным временем — а оставшаяся часть группы
- * по-прежнему описывается компактной формулой (одной или несколькими
- * непрерывными подряд идущими частями, если правка пришлась на середину).
- */
 function buildFormulaLines(rawDraft, routeId) {
-  const lines = [];
-  for (const g of rawDraft.departureGroups || []) {
-    const total = g.additionalCount + 1;
-    const overriddenAt = [];
-    for (let x = 0; x < total; x++) {
-      const t0 = normalizeMs(g.firstTimeMs + x * g.intervalMs);
-      overriddenAt.push(getOverride(routeId, t0) !== 0 ? t0 : null);
-    }
-    let runStart = null;
-    for (let x = 0; x <= total; x++) {
-      const isOverridden = x < total ? overriddenAt[x] !== null : true;
-      if (!isOverridden) {
-        if (runStart === null) runStart = x;
-      } else {
-        if (runStart !== null) {
-          const runLen = x - runStart;
-          if (runLen === 1) {
-            // Один-единственный неприкосновенный рейс в обрезке — просто
-            // строка, а не вырожденная "формула" с X=0.
-            lines.push({ type: "single", timeMs: normalizeMs(g.firstTimeMs + runStart * g.intervalMs), edited: false });
-          } else {
-            lines.push({
-              type: "formula",
-              dMs: normalizeMs(g.firstTimeMs + runStart * g.intervalMs),
-              x: runLen - 1,
-              iMs: g.intervalMs,
-              count: runLen,
-            });
-          }
-          runStart = null;
-        }
-        if (x < total && overriddenAt[x] !== null) {
-          const t0 = overriddenAt[x];
-          const delta = getOverride(routeId, t0);
-          lines.push({ type: "single", timeMs: normalizeMs(t0 + delta), edited: true });
-        }
-      }
-    }
-  }
-  for (const t0 of rawDraft.departureTimesOfDayMs || []) {
-    const delta = getOverride(routeId, t0);
-    lines.push({ type: "single", timeMs: normalizeMs(t0 + delta), edited: delta !== 0 });
-  }
-  return lines;
+  const individual = rawDraft.departureTimesOfDayMs || [];
+  const groups = (rawDraft.departureGroups || []).map((group) =>
+    Array.from({ length: group.additionalCount + 1 },
+      (_, i) => normalizeMs(group.firstTimeMs + i * group.intervalMs)));
+  const build = (times) => buildFormulaLinesFromTimes(times, routeId, 0, 1);
+  const merged = build([...individual, ...groups.flat()]);
+  if (!groups.length) return merged;
+  // Interleaved groups may each have a steady interval of their own.
+  const separate = [...build(individual), ...groups.flatMap(build)];
+  return merged.length <= separate.length ? merged : separate;
 }
 
-/**
- * Строит строки формул для НАСТОЯЩИХ маршрутов. Отделяет равномерный сдвиг
- * всего маршрута (Shift+drag → routeOverridesMap) от точечных правок
- * отдельных рейсов. Это позволяет после Shift+drag всё равно показывать
- * красивую формулу D+X*I со сдвинутым временем начала, а не 24 отдельные строки.
- */
 // Смещение от планового t0 (= отправление с ПОСЛЕДНЕЙ остановки у настоящих
 // маршрутов) к отправлению ИЗ ДЕПО (первая остановка), считается так же, как
 // колонка «отправление из депо» в шапке таблицы: плановое прибытие на первую
@@ -4745,48 +4967,50 @@ function computeDepotOffsetMs(timetable) {
   return off;
 }
 
-function buildFormulaLinesFromTimes(t0List, routeId, depotOffset) {
-  depotOffset = depotOffset || 0;
-  const routeOffset = getRouteOverride(routeId); // равномерный сдвиг всего маршрута
-  const sorted = Array.from(new Set(t0List)).sort((a, b) => a - b);
+function buildFormulaLinesFromTimes(t0List, routeId, depotOffset = 0, tolerance = 1000) {
+  const routeOffset = getRouteOverride(routeId);
+  const trips = t0List.slice().sort((a, b) => a - b).map((t0) => {
+    const delta = getOverride(routeId, t0);
+    return { t0, delta, edited: delta !== routeOffset };
+  });
+  const gap = (i) => i + 1 < trips.length && !trips[i].edited && !trips[i + 1].edited
+    ? trips[i + 1].t0 - trips[i].t0 : 0;
   const lines = [];
-  let i = 0;
-  const INTERVAL_TOLERANCE_MS = 30000;
-
-  while (i < sorted.length) {
-    const t0 = sorted[i];
-    const totalDelta = getOverride(routeId, t0);
-    const tripDelta = totalDelta - routeOffset; // индивидуальная правка (без общего сдвига)
-
-    if (tripDelta !== 0) {
-      // Этот рейс сдвинут индивидуально — показываем отдельной строкой
-      lines.push({ type: "single", timeMs: normalizeMs(t0 + totalDelta + depotOffset), edited: true });
+  for (let i = 0; i < trips.length;) {
+    const { t0, delta, edited } = trips[i];
+    const start = normalizeMs(t0 + delta + depotOffset);
+    const interval = gap(i);
+    const following = gap(i + 1);
+    // Keep an isolated departure from consuming the first train of a regular run.
+    const startsNextRun = following > 0 && Math.abs(following - interval) > tolerance &&
+      gap(i + 2) > 0 && Math.abs(gap(i + 2) - following) <= tolerance;
+    if (interval < 1000 || startsNextRun) {
+      lines.push({ type: "single", timeMs: start, edited });
       i++;
       continue;
     }
-
-    // Группируем неизменённые (или равномерно сдвинутые) рейсы по интервалу
-    let j = i;
-    let interval = null;
-    while (j + 1 < sorted.length) {
-      const next = sorted[j + 1];
-      const nextTripDelta = getOverride(routeId, next) - routeOffset;
-      if (nextTripDelta !== 0) break; // следующий рейс изменён индивидуально
-      const diff = next - sorted[j];
-      if (interval === null) interval = diff;
-      else if (Math.abs(diff - interval) > INTERVAL_TOLERANCE_MS) break;
-      j++;
+    const firstSecond = Math.round(start / 1000);
+    const rounding = firstSecond * 1000 - start;
+    let minIntervalSec = 1, maxIntervalSec = Infinity;
+    let count = 1;
+    // Keep an interval only if the copied formula reproduces every departure
+    // within tolerance. The game accepts an interval in whole seconds.
+    while (gap(i + count - 1)) {
+      const elapsed = trips[i + count].t0 - t0 - rounding;
+      const lo = Math.max(minIntervalSec, Math.ceil((elapsed - tolerance) / (count * 1000)));
+      const hi = Math.min(maxIntervalSec, Math.floor((elapsed + tolerance) / (count * 1000)));
+      if (lo > hi) break;
+      minIntervalSec = lo;
+      maxIntervalSec = hi;
+      count++;
     }
-    const runLen = j - i + 1;
-    // Эффективное начальное время с учётом равномерного сдвига и смещения депо
-    const effT0 = normalizeMs(t0 + routeOffset + depotOffset);
-    if (runLen >= 2 && interval !== null) {
-      const roundedInterval = roundMsTo30s(interval);
-      lines.push({ type: "formula", dMs: effT0, x: runLen - 1, iMs: roundedInterval, count: runLen });
-    } else {
-      lines.push({ type: "single", timeMs: effT0, edited: routeOffset !== 0 });
+    if (count === 1) lines.push({ type: "single", timeMs: start, edited });
+    else {
+      const nearest = Math.round((trips[i + count - 1].t0 - t0 - rounding) / ((count - 1) * 1000));
+      const iMs = Math.max(minIntervalSec, Math.min(maxIntervalSec, nearest)) * 1000;
+      lines.push({ type: "formula", dMs: start, x: count - 1, iMs, count });
     }
-    i = j + 1;
+    i += count;
   }
   return lines;
 }
@@ -4806,11 +5030,11 @@ function renderFormulaLines(lines) {
         // независимо от выбранного в настройках часового пояса
         // отображения. Расшифровка под ней — уже в выбранном поясе,
         // просто для удобства чтения.
-        const dUtc = formatMsToHmsRounded(line.dMs);
-        const iUtc = formatMsToHmsRounded(line.iMs);
+        const dUtc = formatMsToHms(normalizeMs(Math.round(line.dMs / 1000) * 1000));
+        const iUtc = formatMsToHms(line.iMs);
         const formulaText = `${dUtc}+${line.x}*${iUtc}`;
-        const dLocal = formatLocal(roundMsTo30s(line.dMs), true);
-        const explain = t("formulaExplain", { count: line.count, dLocal, iMin: Math.round(roundMsTo30s(line.iMs) / 60000) });
+        const dLocal = formatLocal(line.dMs, true);
+        const explain = t("formulaExplain", { count: line.count, dLocal, iMin: new Intl.NumberFormat(currentLang(), { maximumFractionDigits: 2 }).format(line.iMs / 60000) });
         return `<div class="formula-row">
           <div>
             <span class="formula-text">${escapeHtml(formulaText)}</span>
@@ -4819,7 +5043,7 @@ function renderFormulaLines(lines) {
           <button class="copy-icon-btn" data-copy-formula="${escapeHtml(formulaText)}" title="${escapeHtml(t("copyBtn"))}">⧉</button>
         </div>`;
       }
-      const tUtc = formatMsToHmsRounded(line.timeMs);
+      const tUtc = formatMsToHms(normalizeMs(Math.round(line.timeMs / 1000) * 1000));
       return `<div class="formula-row">
         <span class="formula-text">${tUtc}${line.edited ? ` <span class="cell-edited-label" style="position:static;display:inline;">${escapeHtml(t("editedLabel"))}</span>` : ""}</span>
         <button class="copy-icon-btn" data-copy-formula="${escapeHtml(tUtc)}" title="${escapeHtml(t("copyBtn"))}">⧉</button>
@@ -4827,9 +5051,11 @@ function renderFormulaLines(lines) {
     })
     .join("");
   return `
-    <h4>${t("modalFormulas")}</h4>
-    <p class="hint small">${escapeHtml(t("modalFormulasHint"))}</p>
-    <div class="formula-list">${rows || `<p class="hint small">${escapeHtml(t("modalNoActiveTrips"))}</p>`}</div>
+    <section class="formula-block">
+      <h4>${t("modalFormulas")}</h4>
+      <p class="hint small">${escapeHtml(t("modalFormulasHint"))}</p>
+      <div class="formula-list" tabindex="0" role="region" aria-label="${escapeHtml(t("modalFormulas"))}">${rows || `<p class="hint small">${escapeHtml(t("modalNoActiveTrips"))}</p>`}</div>
+    </section>
   `;
 }
 
@@ -5000,10 +5226,10 @@ document.addEventListener("mouseup", (e) => {
     dragState.groupEls.forEach((el) => { el.style.transform = ""; });
     if (wasClick) {
       if (dragState.ctrlAtStart) toggleChainHighlight(dragState.routeId, dragState.tripOriginMs);
-      else if (isNextUi()) {
+      else {
         state._nxTrip = { routeId: dragState.routeId, t0: dragState.tripOriginMs };
         nextShowTrip(state._nxTrip);
-      } else openRouteModal(dragState.routeId);
+      }
     } else {
       const TIMELINE_WIDTH = state.graphPxPerHour * 24;
       const deltaMs = (dx / TIMELINE_WIDTH) * MS_PER_DAY;
@@ -5025,6 +5251,8 @@ document.addEventListener("mouseup", (e) => {
 
 async function loadSchedule() {
   const stationId = state.currentStationId;
+  const profile = serverSwitchGeneration;
+  window.MagicData?.stationChanged();
   if (!stationId) {
     state.lastScheduleData = null;
     renderDashboard(null);
@@ -5034,6 +5262,7 @@ async function loadSchedule() {
   try {
     const res = await fetch(`/api/stations/${encodeURIComponent(stationId)}/schedule`);
     const data = await res.json();
+    if (profile !== serverSwitchGeneration || stationId !== state.currentStationId) return;
     if (!res.ok) { scheduleMeta.textContent = tServerError(data.error) || t("errorLabel"); return; }
     loadArrivals(stationId).catch(() => {});
     state.lastScheduleData = data;
@@ -5049,7 +5278,9 @@ async function loadSchedule() {
     updateFavoriteBtn();
     updateUrlHash();
   } catch (err) {
-    scheduleMeta.textContent = t("errLoading", { msg: err.message });
+    if (profile === serverSwitchGeneration && stationId === state.currentStationId) {
+      scheduleMeta.textContent = t("errLoading", { msg: err.message });
+    }
   }
 }
 function updateScheduleMeta() {
@@ -5562,7 +5793,10 @@ function renderGraph(data) {
         for (const sa of A.movingSegs) {
           for (const sb of B.movingSegs) {
             const x = segIntersect(sa.t1, sa.y1, sa.t2, sa.y2, sb.t1, sb.y1, sb.t2, sb.y2);
-            if (x) { hit = x; break; }
+            if (x) {
+              hit = x;
+              break;
+            }
           }
           if (hit) break;
         }
@@ -5591,7 +5825,7 @@ function renderGraph(data) {
         }
         const cx = xScale(c.mx + daySnap(c.mx));
         // новый вид: обгон — жёлтый ромб, конфликт на станции — красный круг (как в макете)
-        if (c.kind === "overtake" && isNextUi()) {
+        if (c.kind === "overtake") {
           parts.push(`<rect class="graph-conflict-marker overtake" data-cidx="${ci}" x="${cx - 5}" y="${c.my - 5}" width="10" height="10" transform="rotate(45 ${cx} ${c.my})"></rect>`);
         } else {
           parts.push(`<circle class="graph-conflict-marker ${c.kind}" data-cidx="${ci}" cx="${cx}" cy="${c.my}" r="5"></circle>`);
@@ -5681,18 +5915,24 @@ function renderGraph(data) {
     .map((r) => {
       const visible = isGraphRouteVisible(r);
       const inactive = r.tripCount === 0;
-      return `<div class="graph-legend-item ${visible ? "" : "dim"} ${inactive ? "inactive" : ""}" data-route="${r.routeId}" data-dir="${r.direction}" title="${inactive ? escapeHtml(t("graphInactiveRoute")) : ""}">
+      return `<div class="graph-legend-item ${visible ? "" : "dim"} ${inactive ? "inactive" : ""}" data-route="${escapeHtml(r.routeId)}" data-dir="${escapeHtml(r.direction)}" role="checkbox" aria-checked="${visible}" tabindex="0" title="${inactive ? escapeHtml(t("graphInactiveRoute")) : ""}">
         ${routeMarker(r.type, r.color, r.routeNumber, "sm")}
-        ${escapeHtml(r.routeName)}${r.routeNumber ? " · " + escapeHtml(r.routeNumber) : ""}
+        <span class="graph-route-name">${escapeHtml(r.routeName)}${r.routeNumber ? " · " + escapeHtml(r.routeNumber) : ""}
         ${r.overlap === "partial" ? `<span class="dir-tag" title="${escapeHtml(t("graphPartialHint"))}">${escapeHtml(t("graphPartialShort"))}</span>` : ""}
         ${r.direction === "backward" ? `<span class="dir-tag">${escapeHtml(t("directionBackwardShort"))}</span>` : ""}
-        (${escapeHtml(t("tripsPerDay", { n: r.tripCount }))})
-        <span class="info-btn" data-route-info="${r.routeId}" title="${escapeHtml(t("modalStops"))}">ⓘ</span>
+        (${escapeHtml(t("tripsPerDay", { n: r.tripCount }))})</span>
+        <span class="info-btn" data-route-info="${escapeHtml(r.routeId)}" title="${escapeHtml(t("modalStops"))}">ⓘ</span>
       </div>`;
     })
     .join("");
 
   graphLegend.querySelectorAll(".graph-legend-item").forEach((item) => {
+    item.addEventListener("keydown", (e) => {
+      if (e.key !== " " && e.key !== "Enter") return;
+      e.preventDefault();
+      item.click();
+      [...graphLegend.children].find((row) => row.dataset.route === item.dataset.route)?.focus({ preventScroll: true });
+    });
     item.addEventListener("click", (e) => {
       if (e.target.closest(".info-btn")) return;
       const routeId = item.dataset.route;
@@ -5765,7 +6005,6 @@ graphWrap.addEventListener("mousemove", (e) => {
   entryTooltip.innerHTML = html;
 });
 graphWrap.addEventListener("mouseleave", () => { entryTooltip.style.display = "none"; });
-
 graphWrap.addEventListener("mousedown", (e) => {
   if (e.button !== 0) return; // ПКМ и средняя кнопка не запускают drag — иначе
   // правый клик засчитывался как "клик без сдвига" на mouseup и открывал
@@ -5794,12 +6033,15 @@ graphWrap.addEventListener("mousedown", (e) => {
 // Маршруты
 // ============================================================
 async function loadRoutes() {
+  const profile = serverSwitchGeneration;
   const [routesRes, analyticsRes] = await Promise.all([
     fetch("/api/routes"),
     fetch("/api/analytics/overview"),
   ]);
   const routes = await routesRes.json();
-  state.lastAnalytics = analyticsRes.ok ? await analyticsRes.json() : [];
+  const analytics = analyticsRes.ok ? await analyticsRes.json() : [];
+  if (profile !== serverSwitchGeneration) return;
+  state.lastAnalytics = analytics;
   const analyticsByRouteId = new Map(state.lastAnalytics.map((a) => [a.routeId, a]));
   state.routes = routes.map((r) => ({ ...r, analytics: analyticsByRouteId.get(r.id) || null }));
   state.routesById = new Map(state.routes.map((r) => [r.id, r]));
@@ -5854,91 +6096,29 @@ function applyRouteFilters() {
       return 0;
     });
   }
-  // Избранные маршруты всегда в начале, независимо от фильтров
-  const favSet = new Set(favoriteRoutes.filter(isFavOnThisServer).map((r) => r.id));
-  filtered = [
-    ...filtered.filter((r) => favSet.has(r.id)),
-    ...filtered.filter((r) => !favSet.has(r.id)),
-  ];
-  renderRouteList(filtered);
+  nextRenderRouteGroups(filtered);
 }
 
-function renderRouteList(routes) {
-  nextRenderRouteGroups(routes);
-  const body = document.getElementById("routeListBody");
-  if (routes.length === 0) { body.innerHTML = `<tr><td colspan="8" class="empty">${escapeHtml(t("analyticsEmptyNoMatch"))}</td></tr>`; return; }
-  body.innerHTML = routes
-    .map((r) => {
-      const a = r.analytics;
-      const isFav = isFavoriteRoute(r.id);
-      return `<tr class="clickable-row" data-route-id="${r.id}">
-        <td>
-          <span class="route-pill">${routeMarker(r.type, r.color, r.number, "md")}${isFav ? "<span style='color:#fbbf24;margin-right:3px;'>★</span>" : ""}${escapeHtml(r.name)}${r.isDraft ? " " + draftFlagHtml() : ""}</span>
-        </td>
-        <td>${escapeHtml(r.number || t("notAvailableShort"))}</td>
-        <td>${escapeHtml(r.type ? routeTypeName(r.type) : t("notAvailableShort"))}</td>
-        <td>${r.stopCount}</td>
-        <td class="col-sep">${a ? a.sampleCount : "—"}</td>
-        <td class="col-sep ${a ? deviationClass(a.avgDeviationMs) : ""}">${a ? formatDeviation(a.avgDeviationMs) : "—"}</td>
-        <td class="${a ? deviationClass(a.maxDeviationMs) : ""}">${a ? formatDeviation(a.maxDeviationMs) : "—"}</td>
-        <td class="row-actions">
-          <button class="icon-btn fav-inline-btn" data-fav-route-toggle="${r.id}" title="${isFav ? t("removeFavorite") : t("addFavorite")}" style="color:${isFav ? "#fbbf24" : ""};">${isFav ? "★" : "☆"}</button>
-          ${r.isDraft ? `
-            <button class="icon-btn" data-edit-draft="${r.id}" title="${escapeHtml(t("draftEdit"))}">✎</button>
-            <button class="icon-btn" data-delete-draft="${r.id}" title="${escapeHtml(t("draftDelete"))}">🗑</button>
-          ` : ""}
-        </td>
-      </tr>`;
-    })
-    .join("");
-  body.querySelectorAll("tr[data-route-id]").forEach((row) => {
-    row.addEventListener("click", () => openRouteModal(row.dataset.routeId));
-  });
-  body.querySelectorAll("[data-fav-route-toggle]").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleFavoriteRoute(btn.dataset.favRouteToggle);
-      applyRouteFilters();
-    });
-  });
-  body.querySelectorAll("[data-edit-draft]").forEach((btn) => {
-    btn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      const res = await fetch(`/api/drafts/${btn.dataset.editDraft}`);
-      const d = await res.json();
-      closeRouteModal();
-      openDraftForm(d);
-    });
-  });
-  body.querySelectorAll("[data-delete-draft]").forEach((btn) => {
-    btn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      if (!confirm(t("draftConfirmDelete"))) return;
-      await fetch(`/api/drafts/${btn.dataset.deleteDraft}`, { method: "DELETE" });
-      await loadRoutes();
-      await refreshDataViews();
-    });
-  });
+const routeSearchInput = document.getElementById("routeSearch");
+const routeResults = document.getElementById("nextRouteGroups");
+routeSearchInput.addEventListener("input", applyRouteFilters);
+function moveRouteResult(event) {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  if (event.target.closest(".nx-row-star")) return;
+  const results = [...routeResults.querySelectorAll(".nx-acch, .nx-item")];
+  const index = results.indexOf(event.target);
+  const next = index < 0
+    ? (event.key === "ArrowDown" ? results[0] : results.at(-1))
+    : event.key === "ArrowDown" ? results[index + 1] : results[index - 1] || routeSearchInput;
+  if (!next) return;
+  event.preventDefault();
+  next.focus({ preventScroll: true });
+  next.scrollIntoView({ block: "nearest" });
 }
-document.getElementById("routeSearch").addEventListener("input", applyRouteFilters);
+routeSearchInput.addEventListener("keydown", moveRouteResult);
+routeResults.addEventListener("keydown", moveRouteResult);
 document.getElementById("routeTypeFilter").addEventListener("change", applyRouteFilters);
 document.getElementById("routeSourceFilter").addEventListener("change", applyRouteFilters);
-// (routeFavFilter removed)
-document.querySelectorAll(".sortable-th").forEach((th) => {
-  th.addEventListener("click", () => {
-    const key = th.dataset.sortKey;
-    if (state.routeSort.key === key) {
-      state.routeSort.dir = -state.routeSort.dir;
-    } else {
-      state.routeSort = { key, dir: 1 };
-    }
-    document.querySelectorAll(".sortable-th").forEach((el) => el.removeAttribute("data-sort-dir"));
-    th.setAttribute("data-sort-dir", state.routeSort.dir === 1 ? "asc" : "desc");
-    applyRouteFilters();
-  });
-});
-
-
 // ============================================================
 // Модальное окно маршрута
 // ============================================================
@@ -5952,7 +6132,53 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-function closeRouteModal() { routeModalOverlay.style.display = "none"; }
+let routeModalGeneration = 0;
+let serverSwitchGeneration = 0;
+let serverSwitching = false;
+
+function closeRouteModal() {
+  routeModalGeneration++;
+  routeModalOverlay.style.display = "none";
+  window.MagicData?.routeChanged();
+}
+
+function routeCoordinateCopyButton(coords, axes = "") {
+  const label = escapeHtml(`${t("copyBtn")} · ${t("colCoords")}${axes ? ` (${axes})` : ""}`);
+  return `<button type="button" class="copy-icon-btn" data-coords="${escapeHtml(coords)}"
+    title="${label}" aria-label="${label}">⧉</button>`;
+}
+
+function routeDepotList(names = [], magicDepots = []) {
+  const positions = new Map();
+  for (const { name, position } of magicDepots) {
+    if (!name) continue;
+    const coords = position ? [position.x, position.y, position.z].join(" ") : "";
+    positions.set(name, positions.has(name) && positions.get(name) !== coords ? "" : coords);
+  }
+  const depots = [...new Set([...names.map(name => typeof name === "string" ? name.trim() : ""), ...positions.keys()].filter(Boolean))];
+  return depots.length ? `<ul class="nxc-depots">${depots.map(name => {
+    const coords = positions.get(name);
+    return `<li><span>${escapeHtml(name)}</span>${coords ? routeCoordinateCopyButton(coords) : ""}</li>`;
+  }).join("")}</ul>` : "";
+}
+
+routeModalOverlay.addEventListener("click", async event => {
+  const button = event.target.closest(".copy-icon-btn[data-coords]");
+  if (!button) return;
+  try {
+    await navigator.clipboard.writeText(button.dataset.coords);
+    button.textContent = "✓";
+    button.classList.add("copied");
+    setTimeout(() => { button.textContent = "⧉"; button.classList.remove("copied"); }, 1200);
+  } catch {
+    /* Clipboard access can be unavailable outside a secure context. */
+  }
+});
+
+function magicFleetSlot(data) {
+  return data.isDraft ? "" : `<section class="nxc-block magic-fleet" id="magicRouteFleet"
+    data-route-id="${escapeHtml(data.id)}" hidden></section>`;
+}
 
 // Переход на вкладку «Расписание по станции» с выбранной станцией
 // (карточка маршрута, схема сети)
@@ -5961,12 +6187,16 @@ function gotoStationSchedule(stationId) {
   switchToTab("schedule");
   state.currentStationId = stationId;
   scheduleAC.setSelected(stationId, station ? station.name : stationId);
-  renderFavoritesBar();
+  renderNextFavorites();
   updateFavoriteBtn();
   return loadSchedule();
 }
 
 async function openRouteModal(routeId) {
+  if (serverSwitching) return;
+  const generation = ++routeModalGeneration;
+  window.MagicData?.routeChanged();
+  state.lastRouteDetail = null;
   routeModalOverlay.style.display = "flex";
   document.getElementById("routeModalBody").innerHTML = `<p class="hint">...</p>`;
   try {
@@ -5976,12 +6206,15 @@ async function openRouteModal(routeId) {
       fetch(`/api/routes/${encodeURIComponent(routeId)}/timetable`),
     ]);
     const detail = await detailRes.json();
+    if (generation !== routeModalGeneration) return;
     if (!detailRes.ok) { document.getElementById("routeModalBody").innerHTML = `<p>${escapeHtml(tServerError(detail.error))}</p>`; return; }
     const timetable = timetableRes.ok ? await timetableRes.json() : null;
+    if (generation !== routeModalGeneration) return;
     // Загружаем arrivals для схемы состава (async, не блокируем рендер)
     if (detail?.stops?.length > 0) {
       const firstStId = detail.stops[0].stationId;
       loadArrivals(firstStId).then(() => {
+        if (generation !== routeModalGeneration) return;
         const diagramWrap = document.querySelector("#routeModalBody .train-diagram-wrap");
         const slot = document.getElementById("nxcConsist");
         if (!diagramWrap && slot) {
@@ -5991,19 +6224,6 @@ async function openRouteModal(routeId) {
             slot.closest(".nxc-block")?.removeAttribute("hidden");
             const n = slot.closest(".nxc-block")?.querySelector(".nxc-cars");
             if (n) n.textContent = t("nxcCars", { n: cars2.length });
-          }
-        } else if (!diagramWrap) {
-          const cars2 = _carsCache.get(detail.number);
-          const n = cars2 ? cars2.length : null;
-          if (n) {
-            const svgHtml = buildTrainDiagramSvg(detail.number || detail.name, detail.type, n, "#ffffff", cars2);
-            const h4stops = document.querySelector("#routeModalBody h4[data-stops-header]") ||
-              Array.from(document.querySelectorAll("#routeModalBody h4"))[0];
-            if (h4stops && svgHtml) {
-              const div = document.createElement("div");
-              div.innerHTML = svgHtml;
-              h4stops.parentNode.insertBefore(div.firstChild, h4stops);
-            }
           }
         }
       }).catch(() => {});
@@ -6065,6 +6285,7 @@ async function openRouteModal(routeId) {
         if (r.ok) rawDraft = await r.json();
       } catch { /* формулы расписания просто не покажутся, не критично */ }
     }
+    if (generation !== routeModalGeneration) return;
     state.lastRouteDetail = detail;
     state.lastRouteTimetable = timetable;
     state.lastRouteRawDraft = rawDraft;
@@ -6072,7 +6293,9 @@ async function openRouteModal(routeId) {
     state.lastRouteConflictPairs = conflictPairs;
     renderRouteModal(detail, timetable, rawDraft, conflictedTrips);
   } catch (err) {
-    document.getElementById("routeModalBody").innerHTML = `<p>${escapeHtml(t("errLoading", { msg: err.message }))}</p>`;
+    if (generation === routeModalGeneration) {
+      document.getElementById("routeModalBody").innerHTML = `<p>${escapeHtml(t("errLoading", { msg: err.message }))}</p>`;
+    }
   }
 }
 
@@ -6496,32 +6719,10 @@ function renderRouteModal(data, timetable, rawDraft, conflictedTrips) {
         <td>${escapeHtml(s.platformName)}</td>
         <td>${formatSecondsShort((s.dwellTimeMs / 1000).toFixed(0))}</td>
         <td>${s.durationToNextMs ? formatMinutesShort((s.durationToNextMs / 60000).toFixed(1)) : t("notAvailableShort")}</td>
-        <td><span class="coord-cell">${coords} <button class="copy-icon-btn" data-coords="${coords}" title="${escapeHtml(t("copyBtn"))}">⧉</button></span></td>
+        <td><span class="coord-cell">${coords} ${routeCoordinateCopyButton(coords)}</span></td>
       </tr>`;
     })
     .join("");
-
-  const metaList = `
-    <ul class="modal-meta-list">
-      <li><span class="meta-label">${t("modalType")}:</span> ${escapeHtml(data.type ? routeTypeName(data.type) : "—")}</li>
-      <li><span class="meta-label">${t("modalDepots")}:</span> ${escapeHtml((data.depots || []).join(", ") || "—")}</li>
-      <li><span class="meta-label">${t("modalActiveTrips")}:</span> ${data.activeTripCount}</li>
-      ${(() => {
-        const trips = _depIdxCache.get(data.id);
-        let counts = trips ? [...new Set(trips.filter(t=>t.carCount!=null).map(t=>t.carCount))] : [];
-        // Fallback на кешированный состав, если live-данных сейчас нет.
-        if (counts.length === 0) {
-          const cars = _carsCache.get(data.number);
-          if (Array.isArray(cars) && cars.length) counts = [cars.length];
-        }
-        if (counts.length === 0) return "";
-        const label = escapeHtml(t("nxcCarsLabel"));
-        const val = counts.length === 1 ? counts[0] : counts.join(" / ");
-        return `<li><span class="meta-label">${label}:</span> ${val}</li>`;
-      })()}
-      <li><span class="meta-label">${t("modalTotalDuration")}:</span> ${formatMinutesShort((data.totalDurationMs / 60000).toFixed(1))}</li>
-      <li><span class="meta-label">${t("modalTotalDwell")}:</span> ${formatMinutesShort((data.totalDwellMs / 60000).toFixed(1))}</li>
-    </ul>`;
 
   // ---- Объединённая таблица: отправление из депо (T0, шапка колонок +
   // строка отклонения) и расписание по каждой станции для каждого рейса ----
@@ -6619,12 +6820,12 @@ function renderRouteModal(data, timetable, rawDraft, conflictedTrips) {
   }
 
   let formulaHtml = "";
-  const showFormulasForReal = !data.isDraft && timetable && hasAnyOverrideForRoute(data.id);
+  const showFormulasForReal = !data.isDraft && timetable?.trips.length;
   if (data.isDraft && rawDraft) {
     const lines = buildFormulaLines(rawDraft, data.id);
     formulaHtml = renderFormulaLines(lines);
   } else if (showFormulasForReal) {
-    const t0List = timetable.trips.map((tr) => tr.tripOriginMs);
+    const t0List = [...new Set(timetable.trips.map((tr) => tr.tripOriginMs))];
     const depotOffset = computeDepotOffsetMs(timetable);
     const lines = buildFormulaLinesFromTimes(t0List, data.id, depotOffset);
     formulaHtml = renderFormulaLines(lines);
@@ -6636,71 +6837,15 @@ function renderRouteModal(data, timetable, rawDraft, conflictedTrips) {
       <tbody>${stopsRows}</tbody>
     </table>`;
   const routeModalBodyEl = document.getElementById("routeModalBody");
-  routeModalBodyEl.classList.toggle("nxc-on", isNextUi());
-  if (isNextUi()) {
-    routeModalBodyEl.innerHTML = nextRouteCardHtml({ data, timetable, nx, tripNow, stopsTableHtml, stationTimetableHtml, formulaHtml });
-    requestAnimationFrame(() => nxcScrollToNow(false));
-  } else routeModalBodyEl.innerHTML = `
-    <h2>${routeMarker(data.type, data.color, data.number, "lg")}${escapeHtml(data.name)} ${data.number ? "(" + escapeHtml(data.number) + ")" : ""}${data.isDraft ? " " + draftFlagHtml() : ""}</h2>
-    ${nx.sub}
-    <div class="modal-toolbar">
-      <div class="modal-toolbar-left">
-        ${data.isDraft ? `
-          <button class="secondary-btn" id="editDraftInModalBtn" data-i18n="draftEdit">Изменить</button>
-          <button class="secondary-btn danger-btn" id="deleteDraftInModalBtn" data-i18n="draftDelete">Удалить</button>
-        ` : `
-          ${hasAnyOverrideForRoute(data.id) ? `<button class="secondary-btn danger-btn" id="resetRouteEditsBtn" data-i18n="resetRouteEdits">Сбросить правки</button>` : ""}
-        `}
-        <button class="icon-btn" id="toggleFavoriteRouteBtn" style="font-size:18px;" title="">☆</button>
-        <button class="secondary-btn" id="reverseRouteBtn">${t("openReverseRoute")}</button>
-      </div>
-      <div class="modal-toolbar-right">
-        <div class="dropdown-wrap">
-          <button class="secondary-btn" id="routeActionsBtn" data-i18n="routeActionsMenu">Действия ▾</button>
-          <div class="dropdown-menu" id="routeActionsMenu" style="display:none;">
-            <button class="dropdown-item" id="openGraphForRouteBtn" data-i18n="openGraphForRoute">Открыть график движения</button>
-            <button class="dropdown-item" id="createDraftFromRouteBtn" data-i18n="createDraftFromRoute">Создать пробный маршрут</button>
-          </div>
-        </div>
-      </div>
-    </div>
-    ${nx.kpis}
-    ${metaList}
-    ${buildLiveTripsSection(data.id)}
-    ${(() => {
-      const cars = _carsCache.get(data.number) || null;
-      const n = cars ? cars.length : null;
-      return buildTrainDiagramSvg(data.number || data.name, data.type, n, "#ffffff", cars);
-    })()}
-    <h4 data-stops-header="1">${t("modalStops")}</h4>
-    ${stopsTableHtml}
-    <h4>${t("modalStationTimetable")}</h4>
-    <p class="hint small">${escapeHtml(t("modalEditedHint"))}</p>
-    ${stationTimetableHtml}
-    ${formulaHtml}
-    ${nx.conflicts}
-  `;
+  routeModalBodyEl.innerHTML = nextRouteCardHtml({ data, timetable, nx, tripNow, stopsTableHtml, stationTimetableHtml, formulaHtml });
+  requestAnimationFrame(() => nxcScrollToNow(false));
 
   // Переводим data-i18n элементы модалки СРАЗУ после вставки разметки —
   // не полагаемся только на applyI18n() в конце функции: если любой код
   // ниже выйдет раньше или упадёт, кнопки карточки («Действия» и т.п.)
   // остались бы с русским текстом-заглушкой из шаблона.
   applyI18n();
-
-  document.querySelectorAll(".copy-icon-btn[data-coords]").forEach((btn) => {
-    btn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      try {
-        await navigator.clipboard.writeText(btn.dataset.coords);
-        const original = btn.textContent;
-        btn.textContent = "✓";
-        btn.classList.add("copied");
-        setTimeout(() => { btn.textContent = original; btn.classList.remove("copied"); }, 1200);
-      } catch {
-        /* буфер обмена недоступен (например, не https) — молча игнорируем */
-      }
-    });
-  });
+  window.MagicData?.refresh();
 
   document.querySelectorAll(".copy-icon-btn[data-copy-formula]").forEach((btn) => {
     btn.addEventListener("click", async (e) => {
@@ -6759,7 +6904,8 @@ function renderRouteModal(data, timetable, rawDraft, conflictedTrips) {
 
   // #8: клик по станции в списке остановок -> расписание этой станции
   document.querySelectorAll("[data-goto-station]").forEach((el) => {
-    el.addEventListener("click", () => {
+    el.addEventListener("click", event => {
+      if (event.target.closest("[data-coords]")) return;
       const stationId = el.dataset.gotoStation;
       const gotoTimeMs = el.dataset.gotoTime ? Number(el.dataset.gotoTime) : null;
       closeRouteModal();
@@ -6799,17 +6945,6 @@ function renderRouteModal(data, timetable, rawDraft, conflictedTrips) {
       clearOverridesForRoute(data.id);
       openRouteModal(data.id);
     });
-  }
-
-  // Dropdown "Действия"
-  const actionsBtn = document.getElementById("routeActionsBtn");
-  const actionsMenu = document.getElementById("routeActionsMenu");
-  if (actionsBtn && actionsMenu) {
-    actionsBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      actionsMenu.style.display = actionsMenu.style.display === "block" ? "none" : "block";
-    });
-    document.addEventListener("click", () => { actionsMenu.style.display = "none"; }, { once: true });
   }
 
   const openGraphBtn = document.getElementById("openGraphForRouteBtn");
@@ -7431,6 +7566,16 @@ function initSettingsUI() {
   // renderServerList и getServerList определены глобально
 
   async function applyServerUrl(url) {
+    const generation = ++serverSwitchGeneration;
+    serverSwitching = true;
+    homeStatus = null;
+    window.HomeVanilla?.deactivate();
+    renderHomeStatus();
+    window.HomeDispatch?.render();
+    closeRouteModal();
+    window.MagicData?.profileChanging();
+    window.MagicMap?.profileChanging();
+    window.MagicSettings?.reset();
     try {
       const res = await fetch("/api/server-url", {
         method: "POST",
@@ -7438,7 +7583,10 @@ function initSettingsUI() {
         body: JSON.stringify({ url }),
       });
       if (!res.ok) throw new Error("HTTP " + res.status);
-      settings.serverUrl = url;
+      const { url: selectedUrl } = await res.json();
+      if (generation !== serverSwitchGeneration) return;
+      settings.serverUrl = selectedUrl;
+      settings.serverList = [...new Set((settings.serverList || []).map(item => item === url ? selectedUrl : item))];
       savePrefsToServer();
       if (serverUrlHint) { serverUrlHint.textContent = t("serverUrlSaved"); serverUrlHint.style.color = "var(--green)"; }
       // POST /api/server-url уже дождался первого опроса нового сервера
@@ -7448,12 +7596,17 @@ function initSettingsUI() {
       state.routes = [];
       state.routesById = new Map();
       state.lastScheduleData = null;
+      state.currentDashboardEntries = [];
+      renderNearestTrains();
       state.lastGraphData = null;
       state.currentStationId = null;
       state.lastAnalytics = [];
       state._conflictedStations = new Map();
       state._conflictedRoutes = new Map();
       _conflictScan = { at: 0, stations: [], running: null };
+      _arrivalsCache.clear();
+      _depIdxCache.clear();
+      clearTimeout(_carsCacheSaveTimer);
       loadCarsCacheFromStorage(); // кеш составов — свой на каждый сервер
       // Старый выбранный текст в полях больше не соответствует новому серверу
       ["stationInput", "graphFromInput", "graphToInput"].forEach((id) => {
@@ -7461,11 +7614,23 @@ function initSettingsUI() {
         if (inp) inp.value = "";
       });
       await Promise.all([loadStations(), loadRoutes()]);
-      renderFavoritesBar();
+      if (generation !== serverSwitchGeneration) return;
+      renderNextFavorites();
       refreshAllViews();
       if (serverUrlHint) { serverUrlHint.textContent = ""; serverUrlHint.style.color = ""; }
     } catch (e) {
-      if (serverUrlHint) { serverUrlHint.textContent = t("serverUrlError") + ": " + e.message; serverUrlHint.style.color = "var(--red)"; }
+      if (generation === serverSwitchGeneration && serverUrlHint) {
+        serverUrlHint.textContent = t("serverUrlError") + ": " + e.message;
+        serverUrlHint.style.color = "var(--red)";
+      }
+    } finally {
+      if (generation === serverSwitchGeneration) {
+        serverSwitching = false;
+        refreshStatus();
+        window.MagicSettings?.refresh();
+        window.MagicData?.profileChanged();
+        window.MagicMap?.profileChanged();
+      }
     }
   }
 
@@ -7548,32 +7713,36 @@ function initSettingsUI() {
     serverTzSelect.innerHTML =
       buildTzOptions().map((o) => `<option value="${o.value}">${o.label}</option>`).join("");
     serverTzSelect.value = String(settings.serverTzOffsetMin || 0);
-    serverTzSelect.addEventListener("change", () => {
+    serverTzSelect.onchange = () => {
       settings.serverTzOffsetMin = Number(serverTzSelect.value);
       savePrefsToServer();
       refreshAllViews();
-    });
+    };
   }
 
   document.getElementById("tzDetectedHint").textContent = t("tzDetected", {
     tz: `${detectSystemTzName()} (UTC${detectSystemTzOffsetMin() >= 0 ? "+" : ""}${(detectSystemTzOffsetMin() / 60).toFixed(1).replace(".0", "")})`,
   });
 
-  langSelect.addEventListener("change", () => {
+  langSelect.onchange = () => {
     settings.langMode = langSelect.value;
     savePrefsToServer();
     refreshAllViews();
-  });
-  tzSelect.addEventListener("change", () => {
+  };
+  tzSelect.onchange = () => {
     settings.tzMode = tzSelect.value;
     savePrefsToServer();
     refreshAllViews();
-  });
+  };
 }
+
+window.addEventListener("languagechange", () => {
+  if (settings.langMode === "auto") refreshAllViews();
+});
 
 function refreshAllViews() {
   applyI18n();
-  renderFavoritesBar();
+  renderNextFavorites();
   if (document.getElementById("serverListSelect")) renderServerList();
   initSettingsUI();
   renderInstructions();
@@ -7630,7 +7799,13 @@ function boardEditorPrefsFields() {
   try {
     if (window.BoardEditor && typeof window.BoardEditor.getPersistedState === "function") {
       const s = window.BoardEditor.getPersistedState();
-      return { boardEditorPresets: s.presets || [], boardEditorLastCanvas: s.lastCanvas || null, boardEditorUi: s.ui || null };
+      return {
+        boardEditorPresets: s.presets || [],
+        boardEditorLastCanvas: s.lastCanvas || null,
+        boardEditorLastSchedule: s.lastSchedule || null,
+        boardEditorTableEdits: s.tableEdits || null,
+        boardEditorUi: s.ui || null,
+      };
     }
   } catch (e) {}
   return {};
@@ -7664,10 +7839,10 @@ function buildPrefsPayload() {
     delayThresholdMin: settings.delayThresholdMin,
     betaUpdates: settings.betaUpdates,
     navCollapsed: settings.navCollapsed,
-    experimentalUi: settings.experimentalUi,
     routeMarkers: settings.routeMarkers,
     serverUrl: settings.serverUrl,
     serverList: settings.serverList || [],
+    magicAddresses: settings.magicAddresses,
     ...boardEditorPrefsFields(),
     ...networkSchemePrefsFields(),
   });
@@ -7720,7 +7895,6 @@ async function buildDiagnosticReport() {
   line("Server list", JSON.stringify(settings.serverList || []));
   line("Min interval (min)", state.minIntervalMin);
   line("Beta updates", settings.betaUpdates);
-  line("Experimental UI", settings.experimentalUi);
   line("Notifications", `conflict=${settings.notifConflict} delay=${settings.notifDelay} onlyFav=${settings.notifOnlyFav} cooldown=${settings.notifCooldownMin} threshold=${settings.delayThresholdMin}`);
 
   // Состояние приложения
@@ -7832,6 +8006,14 @@ if (window.electronAPI && window.electronAPI.onChangelog) {
     if (_clr.ok) { var _cl = await _clr.json(); if (_cl && _cl.version) setTimeout(function(){ showChangelogModal(_cl.version, _cl.translations || _cl.notes); }, 800); }
   } catch(_cle) {}
   await loadPrefsFromServer();
+  try {
+    const response = await fetch("/api/server-url");
+    if (response.ok) {
+      const { url } = await response.json();
+      if (currentServerKey() !== url) settings.serverUrl = url;
+      if (!getServerList().includes(url)) settings.serverList = [...getServerList(), url];
+    }
+  } catch {}
   try { loadCarsCacheFromStorage(); } catch (e) {}
   try { applyI18n(); } catch (e) { console.error("applyI18n failed:", e); }
   try { initSettingsUI(); } catch (e) { console.error("initSettingsUI failed:", e); }
@@ -7845,6 +8027,7 @@ if (window.electronAPI && window.electronAPI.onChangelog) {
   await refreshStatus();
   await loadStations();
   try { await restoreFromUrlHash(); } catch (e) { console.error("restoreFromUrlHash failed:", e); }
+  window.MagicSettings?.refresh();
 
   setInterval(refreshStatus, 15000);
   setInterval(() => { if (_shouldPoll() && state.currentStationId) loadSchedule(); }, 60000);
@@ -7859,9 +8042,7 @@ if (window.electronAPI && window.electronAPI.onChangelog) {
 // Позволяет делиться прямой ссылкой на конкретную станцию/граф
 // ============================================================
 function updateUrlHash() {
-  const activeBtn = document.querySelector(".tab-btn.active");
-  const hash = {};
-  if (activeBtn) hash.tab = activeBtn.dataset.tab;
+  const hash = { tab: document.body.dataset.nxTab || "home" };
   if (hash.tab === "schedule" && state.currentStationId) hash.station = state.currentStationId;
   if (hash.tab === "graph" && state.lastGraphData) {
     hash.from = state.lastGraphData.fromStationId;
@@ -7874,34 +8055,23 @@ function updateUrlHash() {
 }
 
 function parseUrlHash() {
-  const raw = location.hash.slice(1);
-  if (!raw.trim()) return {};
-  return Object.fromEntries(
-    raw.split("&").map((pair) => {
-      const eq = pair.indexOf("=");
-      return [pair.slice(0, eq), decodeURIComponent(pair.slice(eq + 1))];
-    })
-  );
+  return Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
 }
 
 async function restoreFromUrlHash() {
   const h = parseUrlHash();
   if (!h.tab) return;
-  // Переключаем вкладку напрямую (не через обёртку, чтобы не перезаписать хэш раньше времени)
-  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-  const tabBtn = document.querySelector(`.tab-btn[data-tab="${h.tab}"]`);
-  const tabPanel = document.getElementById(`tab-${h.tab}`);
-  if (tabBtn) tabBtn.classList.add("active");
-  if (tabPanel) tabPanel.classList.add("active");
-  updateNextPageTitle();
+  if (h.tab === "scheme" || h.tab === "boards") {
+    window.NetworkScheme.selectMode(h.tab === "scheme" ? "scheme" : "timetable");
+    switchToTab("board", false);
+  } else switchToTab(h.tab, false);
 
   if (h.tab === "schedule" && h.station) {
     const st = state.stations.find((s) => s.id === h.station);
     if (st) {
       scheduleAC.setSelected(st.id, st.name);
       state.currentStationId = st.id;
-      renderFavoritesBar();
+      renderNextFavorites();
       updateFavoriteBtn();
       await loadSchedule();
     }
@@ -7913,15 +8083,8 @@ async function restoreFromUrlHash() {
       graphToAC.setSelected(to.id,   to.name);
       await buildGraph();
     }
-  } else if (h.tab === "routes") {
-    await loadRoutes();
   }
 }
-
-// Обновляем хэш при действиях пользователя
-document.addEventListener("click", (e) => {
-  if (e.target.closest(".tab-btn")) setTimeout(updateUrlHash, 50);
-});
 
 
 // ============================================================
@@ -7952,6 +8115,7 @@ async function savePrefsToServer() {
         platformOverrides: platformOverridesMap,
         serverUrl: settings.serverUrl,
         serverList: settings.serverList || [],
+        magicAddresses: settings.magicAddresses,
         // Настройки уведомлений: раньше их тут не было — POST /api/prefs
         // перезаписывает файл целиком, и галочки «слетали» при обычном
         // сохранении (см. гочу про buildPrefsPayload в CLAUDE.md).
@@ -7962,7 +8126,6 @@ async function savePrefsToServer() {
         delayThresholdMin: settings.delayThresholdMin,
         betaUpdates: settings.betaUpdates,
         navCollapsed: settings.navCollapsed,
-        experimentalUi: settings.experimentalUi,
         routeMarkers: settings.routeMarkers,
         ...boardEditorPrefsFields(),
         ...networkSchemePrefsFields(),
@@ -7986,6 +8149,10 @@ async function loadPrefsFromServer() {
     if (p.platformOverrides) platformOverridesMap = p.platformOverrides;
     if (p.serverUrl) settings.serverUrl = p.serverUrl;
     if (Array.isArray(p.serverList)) settings.serverList = p.serverList;
+    if (p.magicAddresses && typeof p.magicAddresses === "object" && !Array.isArray(p.magicAddresses)) {
+      settings.magicAddresses = Object.fromEntries(Object.entries(p.magicAddresses)
+        .filter(([, value]) => typeof value === "string" && value.length <= 512));
+    }
     if (typeof p.notifConflict === "boolean") settings.notifConflict = p.notifConflict;
     if (typeof p.notifDelay === "boolean") settings.notifDelay = p.notifDelay;
     if (typeof p.notifOnlyFav === "boolean") settings.notifOnlyFav = p.notifOnlyFav;
@@ -7993,14 +8160,14 @@ async function loadPrefsFromServer() {
     if (Number.isFinite(Number(p.delayThresholdMin))) settings.delayThresholdMin = Number(p.delayThresholdMin);
     if (typeof p.betaUpdates === "boolean") settings.betaUpdates = p.betaUpdates;
     settings.navCollapsed = p.navCollapsed === true;
-    if (typeof p.experimentalUi === "boolean") settings.experimentalUi = p.experimentalUi;
     if (p.routeMarkers && typeof p.routeMarkers === "object" && !Array.isArray(p.routeMarkers)) settings.routeMarkers = p.routeMarkers;
-    applyExperimentalUi();
     try {
       if (window.BoardEditor && typeof window.BoardEditor.applyPersistedState === "function") {
         window.BoardEditor.applyPersistedState({
           presets: Array.isArray(p.boardEditorPresets) ? p.boardEditorPresets : [],
           lastCanvas: p.boardEditorLastCanvas || null,
+          lastSchedule: p.boardEditorLastSchedule || null,
+          tableEdits: p.boardEditorTableEdits || null,
           ui: p.boardEditorUi || null,
         });
       }
@@ -8045,8 +8212,9 @@ function toggleFavorite(stationId) {
     if (st) favorites.push({ id: st.id, name: st.name, server: currentServerKey() });
   }
   saveFavorites();
-  renderFavoritesBar();
+  renderNextFavorites();
   updateFavoriteBtn();
+  if (document.getElementById("tab-routes").classList.contains("active")) applyRouteFilters();
 }
 
 // ---- Маршруты ----
@@ -8065,6 +8233,8 @@ function favoriteRoutePairIds(routeId) {
 function toggleFavoriteRoute(routeId) {
   const ids = favoriteRoutePairIds(routeId);
   if (isFavoriteRoute(routeId)) {
+    const route = state.routesById.get(routeId);
+    state.nxOpenGroups?.add(route?.isDraft ? "~draft" : route?.type || "~other");
     favoriteRoutes = favoriteRoutes.filter((r) => !ids.includes(r.id) || !isFavOnThisServer(r));
   } else {
     for (const id of ids) {
@@ -8074,7 +8244,8 @@ function toggleFavoriteRoute(routeId) {
     }
   }
   saveFavorites();
-  renderFavoritesBar();
+  renderNextFavorites();
+  if (document.getElementById("tab-routes").classList.contains("active")) applyRouteFilters();
 }
 
 function updateFavoriteBtn() {
@@ -8092,7 +8263,7 @@ function openFavoriteStation(stationId) {
   if (!st) return;
   scheduleAC.setSelected(st.id, st.name);
   state.currentStationId = st.id;
-  renderFavoritesBar();
+  renderNextFavorites();
   updateFavoriteBtn();
   loadSchedule();
   updateUrlHash();
@@ -8103,6 +8274,13 @@ function renderNextFavorites() {
   const box = document.getElementById("nextFavs");
   if (!box) return;
   const toggle = document.getElementById("nextFavsToggle");
+  const known = new Set(state.stations.map((s) => s.id));
+  const unbound = favorites.filter((f) => !f.server && known.has(f.id));
+  if (unbound.length) {
+    unbound.forEach((f) => { f.server = currentServerKey(); });
+    saveFavorites();
+  }
+  if (document.getElementById("tab-home").classList.contains("active")) window.HomeDispatch?.render();
   const shown = favorites.filter(isFavOnThisServer);
   const routeIds = new Set();
   const routes = favoriteRoutes.filter((r) => {
@@ -8110,7 +8288,6 @@ function renderNextFavorites() {
     for (const id of favoriteRoutePairIds(r.id)) routeIds.add(id);
     return true;
   });
-  const known = new Set(state.stations.map((s) => s.id));
   const empty = shown.length === 0 && routes.length === 0;
   if (empty && box.matches(":popover-open")) box.hidePopover();
   toggle.hidden = empty;
@@ -8158,7 +8335,7 @@ function renderNextFavorites() {
       } else {
         favorites = favorites.filter((f) => !(f.id === id && isFavOnThisServer(f)));
         saveFavorites();
-        renderFavoritesBar();
+        renderNextFavorites();
         updateFavoriteBtn();
       }
       if (wasOpen) {
@@ -8175,80 +8352,33 @@ document.getElementById("nextFavs").addEventListener("beforetoggle", (event) => 
   event.currentTarget.style.setProperty("--favs-top", `${button.top}px`);
 });
 
-function renderFavoritesBar() {
-  renderNextFavorites();
-  const bar = document.getElementById("favoritesBar");
-  if (!bar) return;
-  // В панели над расписанием показываем ТОЛЬКО станции и только этого сервера
-  const loaded = state.stations.length > 0;
-  const known = new Set(state.stations.map((s) => s.id));
-  let adopted = false;
-  if (loaded) {
-    for (const f of favorites) {
-      if (!f.server && known.has(f.id)) { f.server = currentServerKey(); adopted = true; }
-    }
-    if (adopted) saveFavorites();
-  }
-  const shown = favorites.filter(isFavOnThisServer);
-  if (shown.length === 0) { bar.style.display = "none"; return; }
-  bar.style.display = "flex";
-
-  const xTitle = escapeHtml(t("removeFavorite"));
-  const stationChips = shown.map((f) => {
-    // нет на сервере: запись без привязки с другого сервера или удалённая станция
-    const missing = loaded && !known.has(f.id);
-    const active = f.id === state.currentStationId;
-    const cls = `fav-chip${active ? " fav-active" : ""}${missing ? " fav-missing" : ""}`;
-    const title = escapeHtml(t(missing ? "favMissingHint" : "favStationHint"));
-    return `<button class="${cls}" data-fav-id="${escapeHtml(f.id)}" title="${title}">${escapeHtml(f.name)}<span class="fav-x" data-fav-remove title="${xTitle}">×</span></button>`;
-  }).join("");
-
-  // Крестик "очистить всё избранное" убран по запросу — отдельные станции
-  // снимаются с избранного кнопкой ☆ рядом с полем поиска.
-  bar.innerHTML =
-    `<span class="fav-label">${escapeHtml(t("favoritesLabel"))}</span>` +
-    stationChips;
-
-  bar.querySelectorAll("[data-fav-id]").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      if (e.target.closest("[data-fav-remove]")) {
-        const id = btn.dataset.favId;
-        favorites = favorites.filter((f) => !(f.id === id && isFavOnThisServer(f)));
-        saveFavorites();
-        renderFavoritesBar();
-        updateFavoriteBtn();
-        return;
-      }
-      const st = state.stations.find((s) => s.id === btn.dataset.favId);
-      if (!st) return;
-      scheduleAC.setSelected(st.id, st.name);
-      state.currentStationId = st.id;
-      renderFavoritesBar();
-      updateFavoriteBtn();
-      loadSchedule();
-      updateUrlHash();
-    });
-  });
-}
-
 document.getElementById("toggleFavoriteStationBtn").addEventListener("click", () => {
   if (state.currentStationId) toggleFavorite(state.currentStationId);
 });
 // Скрываем кнопку избранного пока не выбрана станция
 document.getElementById("toggleFavoriteStationBtn").style.display = "none";
-renderFavoritesBar();
+renderNextFavorites();
 
 
 // ============================================================
 // Виджет «Ближайший поезд» — в сайдбаре дашборда показывает
 // 5 ближайших прибытий на выбранной станции в реальном времени
 // ============================================================
+function nearestPlatformCell(name) {
+  const platform = escapeHtml(name || "—");
+  return `<td class="nb-platform"><span class="nb-platform-view" title="${platform}">
+    <span class="nb-platform-label">${platform}</span></span></td>`;
+}
+
+function enablePlatformScrolling(table) {
+  measurePlatformNumbers(table.querySelectorAll(".nb-platform-label"));
+}
+
 function renderNearestTrains() {
-  const section = document.getElementById("nearestTrainSection");
   const list = document.getElementById("nearestTrainList");
-  if (!section || !list) return;
+  if (!list) return;
   const entries = state.currentDashboardEntries;
-  if (!entries || entries.length === 0) { section.style.display = "none"; return; }
+  if (!entries || entries.length === 0) { list.hidden = true; return; }
 
   const nowMs = getNowMsOfDay();
   const upcoming = entries
@@ -8261,8 +8391,8 @@ function renderNearestTrains() {
     .sort((a, b) => a.diffMs - b.diffMs)
     .slice(0, 10);
 
-  if (upcoming.length === 0) { section.style.display = "none"; return; }
-  section.style.display = "";
+  list.hidden = upcoming.length === 0;
+  if (list.hidden) return;
 
   const rows = upcoming.map((e) => {
     const minsAway = Math.round(e.diffMs / 60000);
@@ -8281,7 +8411,7 @@ function renderNearestTrains() {
     const hasDelay = Math.abs(effectiveDev) > 60000;
     const delayHtml = hasDelay
       ? `<span class="${effectiveDev > 0 ? "dev-pos" : "dev-neg"}">${effectiveDev > 0 ? "+" : ""}${Math.round(effectiveDev / 60000)} ${t("nearestMin")}${isLive ? " 🔴" : ""}</span>`
-      : `<span class="nb-ontime"><span class="nb-dot">${isLive ? "🟢" : "●"}</span><span class="next-only">${escapeHtml(t("nextOnTime"))}</span></span>`;
+      : `<span class="nb-ontime"><span class="nb-dot">${isLive ? "🟢" : "●"}</span><span>${escapeHtml(t("nextOnTime"))}</span></span>`;
     // Конечная станция (последняя в маршруте из routesById)
     const route = state.routesById.get(e.routeId);
     const routeFull = state.routes?.find(r => r.id === e.routeId);
@@ -8301,7 +8431,7 @@ function renderNearestTrains() {
     return `<tr class="nb-row" data-route-id="${escapeHtml(e.routeId)}">
       <td>${routeMarker(e.routeType, e.color, e.routeNumber, "md")}${routeMarkerShowsNumber(e.routeType) && e.routeNumber ? "" : `<b>${escapeHtml(e.routeNumber || e.routeName)}</b>`}</td>
       <td class="nb-terminus">${escapeHtml(terminus)}</td>
-      <td class="nb-platform">${escapeHtml(platformLabel)}</td>
+      ${nearestPlatformCell(platformLabel)}
       <td>${formatLocal(hasDelay ? actualMs : e.effArrival)}</td>
       <td>${depTimeHtml}</td>
       <td>${etaHtml}</td>
@@ -8313,6 +8443,7 @@ function renderNearestTrains() {
   list.innerHTML = `<thead><tr class="nb-head">
     ${cols.map(key => `<th>${escapeHtml(t(key))}</th>`).join("")}
   </tr></thead><tbody>${rows}</tbody>`;
+  enablePlatformScrolling(list);
 
   list.querySelectorAll("tr[data-route-id]").forEach((row) => {
     row.addEventListener("click", () => openRouteModal(row.dataset.routeId));
@@ -8365,10 +8496,13 @@ function _int64DecimalToHex(decStr) {
 }
 
 async function loadArrivals(stationId) {
+  const profile = serverSwitchGeneration;
+  if (serverSwitching) return;
   try {
     const res = await fetch(`/api/stations/${encodeURIComponent(stationId)}/arrivals`);
     if (!res.ok) return;
     const data = await res.json();
+    if (profile !== serverSwitchGeneration) return;
     _arrivalsCache.clear();
     _depIdxCache.clear();
     for (const a of (data.arrivals || [])) {

@@ -1,33 +1,8 @@
-:root {
-  --bg: #0f1115;
-  --panel: #171a21;
-  --panel2: #1d212b;
-  --border: #2a2e38;
-  --text: #e5e7eb;
-  --muted: #9ca3af;
-  --accent: #6366f1;
-  --green: #10b981;
-  --amber: #f59e0b;
-  --red: #ef4444;
-}
-
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
-  background: var(--bg);
-  color: var(--text);
 }
-
-.topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 24px;
-  border-bottom: 1px solid var(--border);
-}
-.topbar h1 { font-size: 18px; margin: 0; }
 
 .status-badge {
   font-size: 12px;
@@ -41,26 +16,6 @@ body {
 .status-badge.ok { color: var(--green); border-color: var(--green); }
 .status-badge.error { color: var(--red); border-color: var(--red); }
 .status-badge.warn { color: var(--yellow, #f5a623); border-color: var(--yellow, #f5a623); }
-
-.tabs {
-  display: flex;
-  gap: 4px;
-  padding: 0 24px;
-  border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
-}
-.tab-btn {
-  background: none;
-  border: none;
-  color: var(--muted);
-  padding: 12px 16px;
-  cursor: pointer;
-  font-size: 14px;
-  border-bottom: 2px solid transparent;
-}
-.tab-btn.active { color: var(--text); border-bottom-color: var(--accent); }
-
-main { padding: 24px; max-width: 1400px; margin: 0 auto; }
 
 .tab-panel { display: none; }
 .tab-panel.active { display: block; }
@@ -82,8 +37,7 @@ input, select, button {
   font-size: 14px;
   font-family: inherit;
 }
-button { cursor: pointer; background: var(--accent); border-color: var(--accent); color: white; }
-button:hover { opacity: 0.9; }
+button { cursor: pointer; }
 
 .hint { color: var(--muted); font-size: 13px; margin: 4px 0 16px; }
 .hint.small { font-size: 12px; margin: 6px 0 0; }
@@ -97,19 +51,11 @@ table {
   overflow: hidden;
 }
 th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 14px; }
-.col-sep, td.col-sep { border-left: 2px solid var(--border); background: rgba(255,255,255,0.015); }
-.sortable-th { cursor: pointer; user-select: none; white-space: nowrap; }
-.sortable-th:hover { color: var(--text); }
-.sortable-th::after { content: ""; display: inline-block; width: 10px; margin-left: 4px; opacity: 0.5; }
-.sortable-th[data-sort-dir="asc"]::after { content: "▲"; font-size: 9px; opacity: 1; color: var(--accent); }
-.sortable-th[data-sort-dir="desc"]::after { content: "▼"; font-size: 9px; opacity: 1; color: var(--accent); }
 th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
 tr:last-child td { border-bottom: none; }
 tr:hover td { background: rgba(255,255,255,0.02); }
 tr.clickable-row { cursor: pointer; }
 tr.clickable-row:hover td { background: rgba(99,102,241,0.10); }
-.row-actions { white-space: nowrap; }
-.row-actions .icon-btn { margin-right: 4px; }
 .empty { color: var(--muted); text-align: center; padding: 24px; }
 
 .route-pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; }
@@ -482,12 +428,6 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14p
 .formula-text { color: var(--text); }
 .formula-text b { color: var(--accent); }
 .formula-explain { color: var(--muted); font-size: 10px; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; margin-top: 2px; }
-.modal-meta-list {
-  list-style: none; padding: 0; margin: 0 0 16px;
-  display: flex; flex-direction: column; gap: 4px;
-  font-size: 13px; color: var(--text);
-}
-.modal-meta-list .meta-label { color: var(--muted); display: inline-block; min-width: 170px; }
 .modal table { margin-bottom: 12px; }
 .modal td, .modal th { font-size: 12px; padding: 6px 10px; }
 .coord-cell { display: flex; align-items: center; gap: 6px; font-family: monospace; font-size: 11px; }
@@ -601,8 +541,48 @@ td.tt-has-conflict { background: rgba(245,158,11,0.1) !important; white-space: n
 }
 
 /* ===== Настройки ===== */
-.settings-block { margin-bottom: 20px; display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
+.settings-cards { display: flex; flex-direction: column; flex: 1 0 auto; gap: 12px; min-width: 0; container-type: inline-size; }
+.settings-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.settings-column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.settings-pair { display: grid; gap: 5px; }
+.settings-block {
+  display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 11px 12px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+}
+.settings-block [hidden] { display: none !important; }
 .settings-block label { font-size: 13px; color: var(--muted); }
+.settings-block > :is(label, h2):first-child { color: var(--text); font-weight: 700; font-size: 14px; margin: 0; }
+.settings-block :is(select, input) { min-width: 0; }
+.settings-block .hint.small { margin: 0; }
+.settings-block .hint:empty { display: none; }
+.settings-input-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; }
+.settings-input-row input { flex: 1 1 10ch; width: 0; }
+.settings-input-row button { max-width: 100%; }
+.settings-notif-value { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 5px; }
+.settings-notif-value label { font-size: 12px; overflow-wrap: anywhere; }
+.settings-block.settings-footer { flex-direction: row; align-items: center; flex-wrap: wrap; }
+.settings-footer > .hint:not(#appVersionLabel) { flex-basis: 100%; order: 1; }
+.settings-footer #appVersionLabel { margin-inline-start: auto; }
+#magicSettings form label { display: block; margin-bottom: 4px; }
+#magicLinkHint { margin-top: 4px; }
+#magicUnlink { align-self: flex-start; }
+#magicEditAddress { align-self: center; }
+.magic-empty { display: grid; justify-items: center; align-content: center; gap: 6px; padding: 5px 0; }
+.magic-empty + #magicStatus { text-align: center; }
+.magic-empty[hidden] + #magicStatus { text-align: start; }
+.magic-logo { display: block; object-fit: contain; }
+#magicSettingsTitle { display: flex; align-items: center; gap: 6px; }
+@container (width > 1120px) {
+  .settings-columns { flex: 1 0 auto; }
+  .settings-column > .settings-block { flex: 1 0 auto; }
+}
+@container (max-width: 1120px) {
+  .settings-columns { align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-column:last-child { grid-column: 1 / -1; }
+}
+@container (max-width: 640px) {
+  .settings-columns { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* ===== Инструкции ===== */
 .instructions-list { display: flex; flex-direction: column; gap: 8px; }
@@ -722,43 +702,6 @@ td.tt-has-conflict { background: rgba(245,158,11,0.1) !important; white-space: n
   .layout-with-sidebar { flex-direction: column; }
   .sidebar { width: 100%; position: static; }
 }
-.favorites-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  padding: 8px 0 4px;
-}
-.fav-label {
-  font-size: 11px;
-  color: var(--muted);
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.fav-chip {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  padding: 3px 10px;
-  border-radius: 12px;
-  font-size: 12px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background .1s;
-}
-.fav-chip:hover { background: var(--panel2); border-color: var(--accent); }
-.fav-chip.fav-active { background: rgba(99,102,241,.15); border-color: var(--accent); color: var(--accent); }
-/* Крестик «убрать из избранного» внутри чипа — виден при наведении,
-   у станции, которой нет на текущем сервере, — всегда */
-.fav-chip .fav-x {
-  display: inline-block; margin: 0 -4px 0 6px; padding: 0 3px;
-  border-radius: 50%; opacity: 0; color: var(--muted); font-weight: 600;
-}
-.fav-chip:hover .fav-x, .fav-chip.fav-missing .fav-x { opacity: 1; }
-.fav-chip .fav-x:hover { color: var(--red, #ef4444); background: rgba(239,68,68,.15); }
-.fav-chip.fav-missing { opacity: .55; text-decoration: line-through; cursor: default; }
-.fav-chip.fav-missing .fav-x { text-decoration: none; }
-
 .nearest-row {
   display: flex;
   align-items: center;
@@ -787,37 +730,13 @@ td.tt-has-conflict { background: rgba(245,158,11,0.1) !important; white-space: n
 }
 .problem-card:hover { background: var(--panel2); }
 .problem-card b { display: block; margin-bottom: 4px; }
-.fav-route-chip { border-left-width: 3px !important; }
 
-/* Коллапсируемые секции в "Проблемные места" */
-.problems-section { border: 1px solid var(--border); border-radius: 10px; margin-bottom: 10px; overflow: hidden; }
 .problems-section-header {
-  display: flex; align-items: center; gap: 8px;
-  padding: 12px 16px; cursor: pointer; font-weight: 600; font-size: 14px;
-  background: var(--panel2); user-select: none;
+  display: flex; align-items: center; user-select: none;
 }
-.problems-section-header:hover { background: var(--panel); }
 .problems-count-badge {
-  background: var(--accent); color: #fff; border-radius: 10px;
-  font-size: 11px; font-weight: 700; padding: 1px 7px; min-width: 20px; text-align: center;
+  min-width: 20px; text-align: center;
 }
-.problems-chevron { margin-left: auto; font-size: 10px; opacity: .5; transition: transform .2s; }
-.problems-section.open .problems-chevron { transform: rotate(180deg); }
-/* Тело секции видно всегда; в свёрнутом виде показываем ПЕРВУЮ СТРОКУ сетки
-   (сколько карточек влезло по ширине), при раскрытии — все остальные.
-   Клипуем по высоте одной строки: grid-auto-rows фиксирует высоту ряда,
-   overflow:hidden обрезает остальные ряды независимо от числа колонок. */
-.problems-section-body { display: block; padding: 12px; }
-.problems-section:not(.open) .problems-grid {
-  grid-auto-rows: min-content;
-  max-height: 96px;
-  overflow: hidden;
-  margin-bottom: 0;
-}
-.problems-section:not(.open) .problem-card { overflow: hidden; }
-.fav-filter-btn.active { background: rgba(251,191,36,.15) !important; border-color: #fbbf24 !important; }
-.fav-inline-btn { font-size: 14px !important; }
-
 /* Контекстное меню */
 .ctx-menu {
   position: fixed; z-index: 9999;
@@ -880,6 +799,50 @@ td.tt-has-conflict { background: rgba(245,158,11,0.1) !important; white-space: n
 .nb-now { color: var(--amber); font-weight: 700; }
 .nb-eta { color: var(--text); }
 .nb-ontime { color: var(--green); font-size: 16px; }
+#nearestTrainSection[hidden], #nearestTrainSection [hidden] { display: none; }
+.nearest-board-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.nearest-board-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.magic-board-region { min-height: 1px; }
+.magic-board-heading {
+  display: flex; align-items: center; gap: 8px; position: sticky; top: 0; z-index: 1;
+  padding: 7px 16px; background: var(--panel); border-block: 1px solid var(--border);
+}
+.magic-board-heading h3 { margin: 0; font-size: 12px; font-weight: 600; }
+.magic-source {
+  margin-inline-start: auto; padding: 2px 6px; border-radius: 5px;
+  background: var(--panel2); color: var(--muted); font: 500 10px var(--nx-mono, monospace);
+}
+.magic-board-status { margin: 0; padding: 8px 14px; }
+.nb-magic-day { display: block; font-size: 10px; color: var(--muted); }
+:root .nb-magic-row:not([data-route-id]) { cursor: default; }
+.magic-fleet ul, .nxc-depots { list-style: none; padding: 0; margin: 0; }
+.nxc-depots { display: grid; gap: 5px; }
+.nxc-depots > li { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+.nxc-meta .nxc-depot-names { overflow-wrap: anywhere; }
+.magic-fleet { min-width: 0; }
+.magic-fleet-live {
+  border: 1px solid var(--border); border-radius: 9px; background: var(--panel2);
+  padding: 9px 10px; font-size: 12px; overflow-wrap: anywhere;
+}
+.magic-fleet-live > p {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  margin: 0; color: var(--muted);
+}
+.magic-fleet-live > p strong { color: var(--green); font: 600 18px var(--nx-mono, monospace); }
+.magic-fleet .magic-train-list { display: grid; gap: 6px; margin-top: 8px; }
+.magic-train-card {
+  display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  min-width: 0; padding: 7px 8px; border: 1px solid var(--border); border-radius: 6px;
+}
+.magic-train-label { display: grid; min-width: 0; gap: 2px; overflow-wrap: anywhere; }
+.magic-train-label small { color: var(--muted); font-size: 11px; }
+:is(.nxc-depots, .magic-train-card) button { flex-shrink: 0; }
+.magic-fleet-sidings { margin-top: 7px; }
+.magic-fleet-label { margin: 0 0 3px; color: var(--muted); font-size: 11px; }
+.magic-fleet-sidings li, .magic-fleet-config > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 7px; }
+.magic-fleet-config { display: flex; flex-wrap: wrap; gap: 2px 9px; margin: 3px 0 0; color: var(--muted); font-size: 11px; }
+.magic-fleet-config dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; }
+.magic-fleet .magic-fleet-notices { display: grid; gap: 4px; margin-top: 7px; }
 .dev-pos { color: #f87171; }
 .dev-neg { color: var(--green); }
 .graph-route-num {
@@ -889,48 +852,6 @@ td.tt-has-conflict { background: rgba(245,158,11,0.1) !important; white-space: n
   pointer-events: none;
   text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg);
 }
-
-/* Toolbar карточки маршрута */
-.modal-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: -4px 0 12px;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.modal-toolbar-left, .modal-toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* Dropdown "Действия" */
-.dropdown-wrap { position: relative; }
-.dropdown-menu {
-  position: absolute;
-  right: 0; top: calc(100% + 4px);
-  background: var(--panel2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0,0,0,.5);
-  min-width: 220px;
-  z-index: 500;
-  padding: 4px 0;
-}
-.dropdown-item {
-  display: block;
-  width: 100%;
-  padding: 8px 14px;
-  text-align: left;
-  background: none;
-  border: none;
-  color: var(--text);
-  font-size: 13px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.dropdown-item:hover { background: rgba(99,102,241,.15); }
 
 /* Скроллбары для всех элементов */
 *, *::before, *::after {
@@ -1250,26 +1171,6 @@ td.tt-has-conflict { background: rgba(245,158,11,0.1) !important; white-space: n
 }
 .board-zoom-label { font-size: 11px; color: var(--muted); min-width: 36px; text-align: center; }
 
-/* Переключатель режимов вкладки «Редактор»: Табло / Схема сети */
-.board-mode-switch {
-  display: inline-flex;
-  margin-bottom: 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-.board-mode-btn {
-  background: var(--panel);
-  color: var(--muted);
-  border: none;
-  border-radius: 0;
-  padding: 6px 16px;
-  font-size: 13px;
-  cursor: pointer;
-}
-.board-mode-btn + .board-mode-btn { border-left: 1px solid var(--border); }
-.board-mode-btn.active { background: var(--accent); color: #fff; }
-
 /* Схема сети: инструменты | холст | свойства */
 .scheme-layout {
   display: grid;
@@ -1489,24 +1390,23 @@ td.tt-has-conflict { background: rgba(245,158,11,0.1) !important; white-space: n
 .nb-row .rmk, .problem-card-name .rmk, .checkbox-list label .rmk { margin-right: 6px; }
 .modal h2 .rmk { margin-right: 10px; }
 /* Настройки: строки «тип — форма — внутри — превью» */
-#routeMarkersBlock { max-width: 680px; }
-.rm-row { display: grid; grid-template-columns: minmax(130px, 1fr) 150px 150px 64px; gap: 8px; align-items: center; padding: 4px 0; }
-.rm-row .rm-name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rm-row .rm-code { display: block; font-size: 11px; color: var(--muted); }
-.rm-row select { width: 100%; padding: 6px 8px; font-size: 12.5px; }
-.rm-row .rm-preview { display: flex; justify-content: center; }
-@media (max-width: 700px) { .rm-row { grid-template-columns: minmax(0, 1fr) 1fr 1fr 56px; } }
+#routeMarkersList { flex: 1; display: grid; align-content: start; min-width: 0; }
+#routeMarkersList:has(.rm-row:nth-child(6)) {
+  grid-template-rows: auto;
+  grid-auto-rows: minmax(min-content, 1fr);
+}
+.rm-row {
+  display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(60px, .42fr);
+  gap: 5px; align-items: center; padding: 3px 0; border-top: 1px solid var(--border);
+}
+.rm-row-header { color: var(--muted); font-size: 13px; border-top: 0; overflow-wrap: anywhere; }
+.rm-row-header :last-child { text-align: center; }
+.rm-row .rm-name { overflow-wrap: anywhere; }
+.rm-row select { width: 100%; text-overflow: ellipsis; }
+.rm-row .rm-preview { display: flex; justify-content: center; min-width: 0; overflow: hidden; }
+.rm-row .rm-preview .rmk { max-width: 100%; min-width: 0; }
 
 /* Предпросмотр пересборки схемы из MTR */
-.scheme-diff { width: min(440px, 92%); max-height: 78%; }
-.scheme-diff-body { overflow-y: auto; max-height: 52vh; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-.scheme-diff-title { margin-top: 6px; font-weight: 600; }
-.scheme-diff-head { margin-top: 4px; font-size: 11px; color: var(--muted); }
-.scheme-diff-head.add { color: #16a34a; }
-.scheme-diff-head.del { color: #dc2626; }
-.scheme-diff-head.ren { color: #d97706; }
-.scheme-diff-list { margin: 0; padding-left: 18px; }
-.scheme-diff-list li.more { list-style: none; color: var(--muted); }
 
 /* Значки на схеме */
 .scheme-icon-variants, .scheme-icon-lib { display: flex; flex-wrap: wrap; gap: 6px; }

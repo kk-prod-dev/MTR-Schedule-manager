@@ -31,3 +31,75 @@ test("published maps preserve multiline names, fonts and station marker angles",
   assert.equal(legacy.stations[0].markerRotation, 0);
   assert.equal(legacy.stations[0].fontFamily, "");
 });
+
+test("end badge offsets round-trip per station and preserve legacy group offsets", () => {
+  const project = SchemeCore.normalize({
+    stations: [
+      { id: "west", badge: { dx: 4, dy: -5, offsets: [["red", 20, -14], ["blue", 0, 0]], hiddenLineIds: ["green"] } },
+      { id: "east", badge: { dx: -3, dy: 8 } },
+    ],
+  });
+  const published = SchemeCore.toPublished(project);
+  published.st[1].length = 24;
+  const { stations } = SchemeCore.fromPublished(published);
+  assert.deepEqual(stations[0].badge, { dx: 4, dy: -5, hide: false, offsets: [["red", 20, -14]], hiddenLineIds: ["green"] });
+  assert.deepEqual(stations[1].badge, { dx: -3, dy: 8, hide: false, offsets: [], hiddenLineIds: [] });
+});
+
+test("a passing express is drawn beneath station markers", () => {
+  const node = () => ({
+    attrs: {}, children: [],
+    setAttribute(key, value) { this.attrs[key] = value; },
+    appendChild(child) { this.children.push(child); },
+  });
+  const root = node();
+  const points = [{ x: -100, y: 0 }, { x: 100, y: 0 }];
+  const p = SchemeCore.normalize({
+    legend: { show: false },
+    lines: [{ id: "local", points }, { id: "express", points, color: "#a2a2a2" }],
+    stations: [{ id: "station", name: "Station", style: "pill", lineIds: ["local"], passLineIds: ["express"] }],
+  });
+  const previousDocument = globalThis.document;
+  globalThis.document = { createElementNS: node };
+  try { SchemeCore.render(root, p); } finally { globalThis.document = previousDocument; }
+
+  const collectExpress = (n) => Number(n.attrs.stroke === "#a2a2a2")
+    + n.children.reduce((sum, child) => sum + collectExpress(child), 0);
+  const marks = root.children.findIndex((n) => n.attrs.class === "sc-stations");
+  assert.ok(marks >= 0);
+  assert.equal(collectExpress(root), 1);
+  assert.ok(root.children.slice(0, marks).some((n) => collectExpress(n)));
+});
+
+test("manual approach order survives export and can differ at the other end of the same bundle", () => {
+  const node = () => ({
+    children: [],
+    setAttribute() {},
+    appendChild(child) { this.children.push(child); },
+  });
+  const points = [{ x: 0, y: 0 }, { x: 240, y: 0 }];
+  const project = SchemeCore.normalize({
+    lines: [{ id: "red", points }, { id: "blue", points: points.slice().reverse() }],
+    stations: [
+      { id: "west", lineIds: ["red", "blue"], trackOrder: [[0, ["l:red", "l:blue"]]] },
+      { id: "east", x: 240, lineIds: ["red", "blue"], trackOrder: [[4, ["l:red", "l:blue"]]] },
+    ],
+    legend: { order: ["l:blue", "l:red"], rows: [["l:red", "Custom name", true]], size: 16 },
+  });
+  const restored = SchemeCore.fromPublished(SchemeCore.toPublished(project));
+  assert.deepEqual(restored.stations.map((station) => station.trackOrder), project.stations.map((station) => station.trackOrder));
+  assert.deepEqual(restored.legend, project.legend);
+  assert.deepEqual(SchemeCore.legendRows(restored).map(({ key, name, hidden }) => [key, name, hidden]), [
+    ["l:blue", undefined, undefined], ["l:red", "Custom name", true],
+  ]);
+
+  const previousDocument = globalThis.document;
+  globalThis.document = { createElementNS: node };
+  try {
+    const { offsetPts } = SchemeCore.render(node(), restored);
+    const red = offsetPts.get("red");
+    const blue = offsetPts.get("blue");
+    assert.ok(red[0].y < blue.at(-1).y);
+    assert.ok(red.at(-1).y > blue[0].y);
+  } finally { globalThis.document = previousDocument; }
+});

@@ -60,7 +60,7 @@ const SchemeCore = (function () {
   const str = (v, max) => (v == null ? "" : String(v)).slice(0, max || 160);
   const color = (v, d) => (typeof v === "string" && /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : d);
   const oneOf = (v, list, d) => (list.includes(v) ? v : d);
-  const idList = (v) => (Array.isArray(v) ? v.map((x) => str(x, 80)).filter(Boolean) : []);
+  const idList = (v, max = 80) => (Array.isArray(v) ? v.map((x) => str(x, max)).filter(Boolean) : []);
   const pt = (p) => (Array.isArray(p) ? { x: num(p[0], 0), y: num(p[1], 0) } : { x: num(p && p.x, 0), y: num(p && p.y, 0) });
   const clamp = (v, lo, hi, d) => Math.max(lo, Math.min(hi, num(v, d)));
   // цвет или "" (= по умолчанию)
@@ -170,7 +170,17 @@ const SchemeCore = (function () {
             dx: clamp(label.dx, -2000, 2000, 0), dy: clamp(label.dy, -2000, 2000, 0),
           },
           // блок номеров маршрутов на конечной: сдвиг и «не показывать»
-          badge: { dx: clamp(s.badge && s.badge.dx, -2000, 2000, 0), dy: clamp(s.badge && s.badge.dy, -2000, 2000, 0), hide: !!(s.badge && s.badge.hide) },
+          badge: {
+            dx: clamp(s.badge?.dx, -2000, 2000, 0), dy: clamp(s.badge?.dy, -2000, 2000, 0), hide: !!s.badge?.hide,
+            hiddenLineIds: idList(s.badge?.hiddenLineIds).slice(0, 5000),
+            offsets: (Array.isArray(s.badge?.offsets) ? s.badge.offsets : []).slice(0, 5000)
+              .filter((entry) => Array.isArray(entry) && typeof entry[0] === "string")
+              .map(([id, dx, dy]) => [str(id, 80), clamp(dx, -20000, 20000, 0), clamp(dy, -20000, 20000, 0)])
+              .filter(([id, dx, dy]) => id && (dx || dy)),
+          },
+          trackOrder: (Array.isArray(s.trackOrder) ? s.trackOrder : []).slice(0, 8)
+            .filter((entry) => Array.isArray(entry) && Number.isInteger(entry[0]) && entry[0] >= 0 && entry[0] < 8)
+            .map(([direction, ids]) => [direction, idList(ids, 88)]),
           lineIds: idList(s.lineIds),
           passLineIds: idList(s.passLineIds),
           fill: colorOpt(s.fill),
@@ -194,6 +204,13 @@ const SchemeCore = (function () {
         x: num(legend.x, 0),
         y: num(legend.y, 0),
         title: str(legend.title, 120),
+        size: legend.size == null ? null : clamp(legend.size, 6, 48, 12),
+        bg: color(legend.bg, "#ffffff"),
+        textColor: color(legend.textColor, "#111827"),
+        order: idList(legend.order, 88),
+        rows: (Array.isArray(legend.rows) ? legend.rows : []).slice(0, 2000)
+          .filter((row) => Array.isArray(row) && typeof row[0] === "string")
+          .map(([id, name, hidden]) => [str(id, 88), str(name, 160), Boolean(hidden)]),
       },
     };
     if (src.mtrMeta && typeof src.mtrMeta === "object") {
@@ -221,10 +238,11 @@ const SchemeCore = (function () {
       l: p.lines.map((l) => [l.id, l.name, l.number, l.color, l.width, l.dash, l.offset, l.points.flatMap((q) => [r(q.x), r(q.y)]), l.lanes || null, l.group || ""]),
       st: p.stations.map((s) => [s.id, s.name, s.sub, r(s.x), r(s.y), s.style, s.label.pos, s.label.angle, s.lineIds,
         s.passLineIds, s.fill, s.stroke, s.strokeW, s.size, s.labelSize, s.labelColor,
-        r(s.label.dx), r(s.label.dy), r(s.badge.dx), r(s.badge.dy), s.badge.hide ? 1 : 0, s.transferStyle || "", s.markerRotation, s.fontFamily]),
+        r(s.label.dx), r(s.label.dy), r(s.badge.dx), r(s.badge.dy), s.badge.hide ? 1 : 0, s.transferStyle || "", s.markerRotation, s.fontFamily,
+        s.badge.offsets?.length ? s.badge.offsets : null, s.badge.hiddenLineIds?.length ? s.badge.hiddenLineIds : null, ...(s.trackOrder?.length ? [s.trackOrder] : [])]),
       sh: p.shapes.map((x) => [x.type, x.x, x.y, x.w, x.h, x.fill, x.stroke, x.strokeW, x.opacity, x.dash, x.rx, x.rot, x.layer, x.text, x.fontSize, x.bold ? 1 : 0, x.align, x.icon || "", x.variant || 0, x.plate || "none", x.plateColor || "", x.img || "", x.fontFamily]),
       tr: p.transfers.map((t) => (t.style ? [t.stationIds, t.style] : t.stationIds)),
-      lg: [p.legend.show ? 1 : 0, r(p.legend.x), r(p.legend.y), p.legend.title],
+      lg: [p.legend.show ? 1 : 0, r(p.legend.x), r(p.legend.y), p.legend.title, p.legend.size, p.legend.bg, p.legend.textColor, p.legend.order, p.legend.rows],
     };
   }
 
@@ -258,11 +276,11 @@ const SchemeCore = (function () {
         return {
           id: x[0], name: x[1], sub: x[2], x: x[3], y: x[4], style: x[5], label: { pos: x[6], angle: x[7], dx: x[16], dy: x[17] }, lineIds: x[8],
           passLineIds: x[9], fill: x[10], stroke: x[11], strokeW: x[12], size: x[13], labelSize: x[14], labelColor: x[15],
-          badge: { dx: x[18], dy: x[19], hide: x[20] === 1 }, transferStyle: x[21], markerRotation: x[22], fontFamily: x[23],
+          badge: { dx: x[18], dy: x[19], hide: x[20] === 1, offsets: x[24], hiddenLineIds: x[25] }, transferStyle: x[21], markerRotation: x[22], fontFamily: x[23], trackOrder: x[26],
         };
       }),
       transfers: arr(c.tr).map((x, i) => (Array.isArray(x[0]) ? { id: "tr-" + i, stationIds: x[0], style: x[1] } : { id: "tr-" + i, stationIds: x })),
-      legend: { show: lg[0] !== 0, x: lg[1], y: lg[2], title: lg[3] },
+      legend: { show: lg[0] !== 0, x: lg[1], y: lg[2], title: lg[3], size: lg[4], bg: lg[5], textColor: lg[6], order: lg[7], rows: lg[8] },
     });
   }
 
@@ -779,7 +797,88 @@ const SchemeCore = (function () {
     }
     return out;
   }
-  const lineOffsets = (p, l) => l.points.slice(1).map((_, i) => segOffset(p, l, i));
+  const trackKey = (line) => line.group ? "g:" + line.group : "l:" + line.id;
+
+  function segmentEnds(p, line, index) {
+    const manual = p._manualOffsets?.get(line.id)?.get(index);
+    const base = segOffset(p, line, index);
+    return [manual?.[0] ?? manual?.[1] ?? base, manual?.[1] ?? manual?.[0] ?? base];
+  }
+
+  function stationApproaches(p, station, linesById = new Map(p.lines.map((line) => [line.id, line])), includeUnanchored = true) {
+    const approaches = new Map();
+    for (const id of new Set([...station.lineIds, ...station.passLineIds])) {
+      const line = linesById.get(id);
+      if (!line || line.hidden || line.points.length < 2) continue;
+      const addArm = (i, end, other) => {
+        if (!other || (station.x === other.x && station.y === other.y)) return;
+        const { x, y } = sub(other, station);
+        const direction = (Math.round(Math.atan2(y, x) / (Math.PI / 4)) + 8) % 8;
+        if (!approaches.has(direction)) approaches.set(direction, new Map());
+        const bundle = approaches.get(direction);
+        const key = trackKey(line);
+        if (!bundle.has(key)) bundle.set(key, { key, line, segments: [] });
+        bundle.get(key).segments.push({ line, i, end });
+      };
+      const k = vertexAt(line.points, station);
+      if (k >= 0) {
+        addArm(k - 1, 1, line.points[k - 1]);
+        addArm(k, 0, line.points[k + 1]);
+      } else if (includeUnanchored) {
+        const near = nearestOnPolyline(line.points, station);
+        if (near?.dist < 0.01) {
+          addArm(near.seg, 1, line.points[near.seg]);
+          addArm(near.seg, 0, line.points[near.seg + 1]);
+        }
+      }
+    }
+    const offset = (row) => {
+      const { line, i, end } = row.segments[0];
+      return segmentEnds(p, line, i)[end] * (end ? -1 : 1);
+    };
+    return [...approaches].sort(([a], [b]) => a - b).map(([dir, rows]) =>
+      [dir, [...rows.values()].sort((a, b) => offset(b) - offset(a))]);
+  }
+
+  function manualOffsets(p, linesById) {
+    const offsets = new Map();
+    for (const station of p.stations) {
+      if (!station.trackOrder?.length) continue;
+      const orders = new Map(station.trackOrder);
+      for (const [direction, rows] of stationApproaches(p, station, linesById, false)) {
+        const order = orders.get(direction);
+        if (!order || rows.length < 2) continue;
+        const rank = new Map(order.map((key, index) => [key, index]));
+        rows.sort((a, b) => (rank.get(a.key) ?? Infinity) - (rank.get(b.key) ?? Infinity));
+        rows.forEach(({ segments }, position) => {
+          const offset = ((rows.length - 1) / 2 - position) * pitchOf(p);
+          for (const { line, i, end } of segments) {
+            if (!offsets.has(line.id)) offsets.set(line.id, new Map());
+            const bySegment = offsets.get(line.id);
+            if (!bySegment.has(i)) bySegment.set(i, []);
+            bySegment.get(i)[end] = offset * (end ? -1 : 1);
+          }
+        });
+      }
+    }
+    return offsets;
+  }
+
+  function drawLinePoints(p, line, stKeys) {
+    const points = [line.points[0]], offsets = [];
+    for (let i = 0; i + 1 < line.points.length; i++) {
+      const [start, end] = segmentEnds(p, line, i);
+      const next = line.points[i + 1];
+      if (start !== end) {
+        const prev = line.points[i];
+        points.push({ x: (prev.x + next.x) / 2, y: (prev.y + next.y) / 2 });
+        offsets.push(start);
+      }
+      points.push(next);
+      offsets.push(end);
+    }
+    return offsetPolylineVar(points, offsets, p.style.cornerRadius, stKeys, p.style.lineWidth * 0.15);
+  }
 
   // Видимая позиция каждой вершины линии с учётом её полосы (там, где линия
   // реально нарисована в пучке) — для точек редактирования выделенной линии
@@ -787,17 +886,20 @@ const SchemeCore = (function () {
     const pts = l.points, n = pts.length - 1;
     if (n < 1) return pts.map((q) => ({ x: q.x, y: q.y }));
     const dirs = [], offs = [];
-    for (let i = 0; i < n; i++) { dirs.push(unit(sub(pts[i + 1], pts[i]))); offs.push(segOffset(p, l, i)); }
-    const at = (v, i) => { const m = leftNormal(dirs[i]); return { x: v.x + m.x * offs[i], y: v.y + m.y * offs[i] }; };
+    for (let i = 0; i < n; i++) { dirs.push(unit(sub(pts[i + 1], pts[i]))); offs.push(segmentEnds(p, l, i)); }
+    const at = (v, i, end = 0) => {
+      const m = leftNormal(dirs[i]), offset = offs[i][end];
+      return { x: v.x + m.x * offset, y: v.y + m.y * offset };
+    };
     return pts.map((v, j) => {
       if (j === 0) return at(v, 0);
-      if (j === n) return at(v, n - 1);
-      const A = at(v, j - 1), B = at(v, j);
+      if (j === n) return at(v, n - 1, 1);
+      const A = at(v, j - 1, 1), B = at(v, j);
       const c = cross(dirs[j - 1], dirs[j]);
       if (Math.abs(c) < 1e-6) return { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
       const s = cross(sub(B, A), dirs[j]) / c;
       const X = { x: A.x + dirs[j - 1].x * s, y: A.y + dirs[j - 1].y * s };
-      return len(sub(X, v)) > 4 * Math.max(Math.abs(offs[j - 1]), Math.abs(offs[j])) + 1 ? { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 } : X;
+      return len(sub(X, v)) > 4 * Math.max(Math.abs(offs[j - 1][1]), Math.abs(offs[j][0])) + 1 ? { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 } : X;
     });
   }
 
@@ -967,10 +1069,10 @@ const SchemeCore = (function () {
       const sh = cornerShift(pts, k, p.style.cornerRadius);
       const base = { x: here.x + sh.x, y: here.y + sh.y };
       // линия меняет полосу прямо в станции — значок должен прикрыть ступеньку
-      it.jog = k > 0 && k < pts.length - 1 && !!it.lanes && (it.lanes[k - 1] || 0) !== (it.lanes[k] || 0);
+      it.jog = k > 0 && k < pts.length - 1 && segmentEnds(p, it.line, k - 1)[1] !== segmentEnds(p, it.line, k)[0];
       it.pts = segs.map((s) => {
         const n = leftNormal(unit(sub(pts[s + 1], pts[s])));
-        const o = segOffset(p, it.line, s);
+        const o = segmentEnds(p, it.line, s)[s === k - 1 ? 1 : 0];
         // arm — куда уходит линия от станции по этому отрезку (null, если
         // станция не вершина линии и сторону не определить)
         const arm = k >= 0 ? unit(sub(s === k - 1 ? pts[k - 1] : pts[s + 1], pts[k])) : null;
@@ -983,7 +1085,7 @@ const SchemeCore = (function () {
       // иначе цеплялась соседняя ветка той же линии, и значок вытягивался)
       const op = k >= 0 && drawn.offsetPts && drawn.offsetPts.get(it.line.id);
       const dn = op && op.length > 1 ? nearestOnPolyline(op, here) : null;
-      const oMax = Math.max(0, ...segs.map((s) => Math.abs(segOffset(p, it.line, s))));
+      const oMax = Math.max(0, ...segs.map((s) => Math.abs(segmentEnds(p, it.line, s)[s === k - 1 ? 1 : 0])));
       if (dn && dn.dist <= oMax + w) it.pts.push({ x: dn.point.x, y: dn.point.y, w, n: leftNormal(dn.dir) });
       if (lane) {
         it.anchor = lane.point;
@@ -1298,7 +1400,7 @@ const SchemeCore = (function () {
     }
     const reach = (u) => (box.cx - c.x) * u.x + (box.cy - c.y) * u.y
       + box.hw * Math.abs(u.x * box.ca + u.y * box.sa) + box.hh * Math.abs(-u.x * box.sa + u.y * box.ca);
-    return { box, reach, maxReach: len({ x: box.cx - c.x, y: box.cy - c.y }) + Math.hypot(box.hw, box.hh) };
+    return { box, reach };
   }
 
   // Узел из кружков, раскладка — ringMetrics. kind:
@@ -1728,7 +1830,7 @@ const SchemeCore = (function () {
    * (наружу от конца линии, поперёк в обе стороны, внутрь) — первая, где
    * номера не ложатся на линии: раньше блок всегда шёл «наружу», и если
    * концы линий смотрели в разные стороны, он ложился поверх пучка и соседних
-   * станций. st.badge: ручной сдвиг (перетаскивание) и «не показывать»
+   * станций. st.badge хранит общий сдвиг и отдельные сдвиги по id линий.
    */
   function layoutEndBadges(p, st, geo, mk, offsetPts) {
     const res = [];
@@ -1736,6 +1838,9 @@ const SchemeCore = (function () {
     const size = p.style.labelSize * 0.85;
     const gap = size * 0.35;
     const seen = new Set();
+    const keyOf = (l) => (l.number || "") + "|" + l.color;
+    const hiddenIds = new Set(st.badge?.hiddenLineIds);
+    const hiddenKeys = new Set(geo.ends.filter((it) => hiddenIds.has(it.line.id)).map((it) => keyOf(it.line)));
     const list = [];
     let ox = 0, oy = 0;
     for (const it of geo.ends) {
@@ -1743,8 +1848,8 @@ const SchemeCore = (function () {
       const atStart = pts[0].x === st.x && pts[0].y === st.y;
       const out = unit(sub(atStart ? pts[0] : pts[pts.length - 1], atStart ? pts[1] : pts[pts.length - 2]));
       ox += out.x; oy += out.y;
-      const key = (it.line.number || "") + "|" + it.line.color;
-      if (!it.line.number || seen.has(key)) continue;
+      const key = keyOf(it.line);
+      if (!it.line.number || seen.has(key) || hiddenKeys.has(key)) continue;
       seen.add(key);
       list.push(it.line);
     }
@@ -1801,8 +1906,13 @@ const SchemeCore = (function () {
       if (!best || n < best.n) best = { n, r };
       if (!n) break;
     }
-    const dx = (st.badge && st.badge.dx) || 0, dy = (st.badge && st.badge.dy) || 0;
-    for (const b of best.r) { b.x += dx; b.y += dy; b.box.cx += dx; b.box.cy += dy; res.push(b); }
+    const offsets = new Map((st.badge?.offsets || []).map(([id, dx, dy]) => [id, [dx, dy]]));
+    for (const b of best.r) {
+      const [x, y] = offsets.get(b.line.id) || [0, 0];
+      const dx = (st.badge?.dx || 0) + x, dy = (st.badge?.dy || 0) + y;
+      b.x += dx; b.y += dy; b.box.cx += dx; b.box.cy += dy;
+      res.push(b);
+    }
     return res;
   }
 
@@ -1893,46 +2003,51 @@ const SchemeCore = (function () {
     }
   }
 
+  function legendRows(p) {
+    const settings = new Map(p.legend.rows.map(([id, name, hidden]) => [id, { name, hidden }]));
+    const rank = new Map(p.legend.order.map((id, i) => [id, i]));
+    const rows = new Map();
+    for (const line of p.lines) {
+      if (line.hidden || line.points.length < 2) continue;
+      const key = trackKey(line);
+      if (!rows.has(key)) rows.set(key, { key, line, numbers: new Set(), ...settings.get(key) });
+      if (line.number) rows.get(key).numbers.add(line.number);
+    }
+    return [...rows.values()].sort((a, b) => (rank.get(a.key) ?? Infinity) - (rank.get(b.key) ?? Infinity));
+  }
+
   function drawLegend(g, p) {
     if (!p.legend.show) return;
-    // объединённые линии — одна строка легенды
-    const seenGroups = new Set();
-    const rows = p.lines.filter((l) => {
-      if (l.points.length < 2) return false;
-      if (!l.group) return true;
-      if (seenGroups.has(l.group)) return false;
-      seenGroups.add(l.group);
-      return true;
-    });
+    const rows = legendRows(p).filter((row) => !row.hidden);
     if (!rows.length) return;
-    const size = p.style.labelSize;
+    const size = p.legend.size ?? p.style.labelSize;
     const rowH = size * 2;
     const pad = size;
     const lg = el("g", { "data-kind": "legend", "data-id": "legend", class: "sc-legend", transform: `translate(${p.legend.x} ${p.legend.y})` }, g);
-    const box = el("rect", { x: 0, y: 0, width: 10, height: 10, rx: 6, fill: "#ffffff", stroke: "#d1d5db", "stroke-width": 1 }, lg);
+    const box = el("rect", { x: 0, y: 0, width: 10, height: 10, rx: 6, fill: p.legend.bg, stroke: "#d1d5db", "stroke-width": 1 }, lg);
     let y = pad;
     let maxW = 120;
     if (p.legend.title) {
-      const t = el("text", { x: pad, y: y + size * 1.1, "font-size": size * 1.25, "font-weight": 700, fill: "#111827" }, lg);
+      const t = el("text", { x: pad, y: y + size * 1.1, "font-size": size * 1.25, "font-weight": 700, fill: p.legend.textColor }, lg);
       t.textContent = p.legend.title;
-      maxW = Math.max(maxW, p.legend.title.length * size * 0.7 + pad * 2);
+      maxW = Math.max(maxW, textW(p.legend.title, size * 1.25, 700, p.style.fontFamily) + pad * 2);
       y += size * 2.2;
     }
-    for (const l of rows) {
+    for (const { line: l, name, numbers } of rows) {
       const cy = y + rowH / 2;
       el("line", { x1: pad, y1: cy, x2: pad + size * 2.6, y2: cy, stroke: l.color, "stroke-width": Math.min(rowH * 0.5, lineWidthOf(p, l)), "stroke-linecap": "round" }, lg);
       let x = pad + size * 3.2;
       // объединённая линия: номера всех маршрутов группы (не больше 4)
-      const nums = [...new Set(p.lines.filter((m) => (l.group ? m.group === l.group : m === l)).map((m) => m.number).filter(Boolean))].slice(0, 4);
+      const nums = [...numbers].slice(0, 4);
       for (const nm of nums) {
         const bw = Math.max(size * 1.5, nm.length * size * 0.62 + size * 0.8);
         drawBadge(lg, x + bw / 2, cy, { number: nm, color: l.color }, size * 0.8);
         x += bw + size * 0.4;
       }
       if (nums.length) x += size * 0.1;
-      const t = el("text", { x, y: cy + size * 0.35, "font-size": size, fill: "#111827" }, lg);
-      t.textContent = l.name || "";
-      maxW = Math.max(maxW, x + (l.name || "").length * size * 0.56 + pad);
+      const t = el("text", { x, y: cy + size * 0.35, "font-size": size, fill: p.legend.textColor }, lg);
+      t.textContent = name || l.name || "";
+      maxW = Math.max(maxW, x + textW(t.textContent, size, 400, p.style.fontFamily) + pad);
       y += rowH;
     }
     box.setAttribute("width", String(maxW));
@@ -2004,29 +2119,6 @@ const SchemeCore = (function () {
     }
   }
 
-  // Часть полилинии в радиусе R (вдоль линии) от ближайшей к c точки
-  function slicePolyline(pts, c, R) {
-    const near = nearestOnPolyline(pts, c);
-    if (!near) return [];
-    const out = [near.point];
-    let rem = R;
-    for (let i = near.seg + 1; i < pts.length && rem > 0; i++) {
-      const prev = out[out.length - 1];
-      const d = len(sub(pts[i], prev));
-      if (d >= rem) { out.push({ x: prev.x + ((pts[i].x - prev.x) / d) * rem, y: prev.y + ((pts[i].y - prev.y) / d) * rem }); rem = 0; }
-      else { out.push(pts[i]); rem -= d; }
-    }
-    const back = [];
-    rem = R;
-    let cur = near.point;
-    for (let i = near.seg; i >= 0 && rem > 0; i--) {
-      const d = len(sub(pts[i], cur));
-      if (d >= rem) { back.push({ x: cur.x + ((pts[i].x - cur.x) / d) * rem, y: cur.y + ((pts[i].y - cur.y) / d) * rem }); rem = 0; }
-      else { back.push(pts[i]); rem -= d; cur = pts[i]; }
-    }
-    return back.reverse().concat(out);
-  }
-
   /**
    * Рисует схему в группу root (очищает её). opts.live — живые данные
    * (только редактор): { conflictStations: Map(mtrStationId→count),
@@ -2043,11 +2135,9 @@ const SchemeCore = (function () {
     return Object.assign({}, p, { lines: p.lines.filter((l) => !l.hidden), stations, transfers });
   }
 
-  // номер отрисовки — для уникальных id clipPath (редактор и экспорт живут
-  // в одном документе)
-  let renderSeq = 0;
   function render(root, p, opts) {
     opts = opts || {};
+    const source = p;
     p = visibleProject(p);
     Object.defineProperty(p, "_pitch", { value: computePitch(p), writable: true, configurable: true, enumerable: false });
     Object.defineProperty(p, "_lanes", { value: smoothLanes(p), writable: true, configurable: true, enumerable: false });
@@ -2056,6 +2146,13 @@ const SchemeCore = (function () {
     while (root.firstChild) root.removeChild(root.firstChild);
     root.setAttribute("font-family", fontStack(p.style.fontFamily));
     const linesById = new Map(p.lines.map((l) => [l.id, l]));
+    Object.defineProperty(p, "_manualOffsets", { value: null, writable: true, configurable: true });
+    p._manualOffsets = manualOffsets(p, linesById);
+    if (source !== p) {
+      for (const key of ["_lanes", "_pitch", "_gs", "_manualOffsets"]) {
+        Object.defineProperty(source, key, { value: p[key], writable: true, configurable: true });
+      }
+    }
     const stById = new Map(p.stations.map((s) => [s.id, s]));
     const transferStations = new Set(p.transfers.flatMap((t) => t.stationIds));
     const bareStations = new Set(p.transfers.filter((t) => OWN_MARKER_TRANSFERS.includes(transferStyleOf(p, t))).flatMap((t) => t.stationIds));
@@ -2069,7 +2166,6 @@ const SchemeCore = (function () {
     const gLines = el("g", { class: "sc-lines" }, root);
     const gTransfers = el("g", { class: "sc-transfers" }, root);
     const gMarks = el("g", { class: "sc-stations" }, root);
-    const gThrough = el("g", { class: "sc-through", "pointer-events": "none" }, root);
     const gBadges = el("g", { class: "sc-badges" }, root);
     const gShapesFront = el("g", { class: "sc-shapes-front" }, root);
     const gLabels = el("g", { class: "sc-labels" }, root);
@@ -2081,7 +2177,7 @@ const SchemeCore = (function () {
     const offsetPts = new Map();
     const stKeys = new Set(p.stations.map((st) => st.x + "," + st.y));
     for (const line of p.lines) {
-      if (line.points.length >= 2) offsetPts.set(line.id, offsetPolylineVar(line.points, lineOffsets(p, line), p.style.cornerRadius, stKeys, p.style.lineWidth * 0.15));
+      if (line.points.length >= 2) offsetPts.set(line.id, drawLinePoints(p, line, stKeys));
     }
     shareCornerRadii([...offsetPts.values()], p.style.cornerRadius, Math.max(p.style.lineWidth, p.style.cornerRadius * 0.35));
     const drawnPaths = new Set();
@@ -2129,32 +2225,12 @@ const SchemeCore = (function () {
     const badges = new Map();
     for (const e of entries) if (e.geo.ends.length) badges.set(e.st.id, layoutEndBadges(p, e.st, e.geo, e.mk, offsetPts));
     const labels = placeLabels(p, entries, offsetPts, [...badges.values()].flat());
-    const clipBase = "sc-pass-" + (++renderSeq) + "-";
-    entries.forEach(({ st, geo, style, mk }, si) => {
+    entries.forEach(({ st, geo, style, mk }) => {
       const lay = labels.get(st.id);
       // засечка смотрит в сторону выбранной подписи
       const ld = lay ? [lay.ax - geo.c.x, lay.ay - geo.c.y] : labelDir(st, geo);
       drawMarker(gMarks, p, st, geo, style, ld, mk.box);
       if (lay) drawLabel(gLabels, p, st, lay);
-      // Линии, проходящие станцию без остановки (экспресс), — поверх значка,
-      // но строго в его контуре (чуть внутри обводки): раньше кусок брался
-      // с запасом и торчал за край, а на большом значке пересадки виднелись
-      // изгибы полос — «линии поверх станций»
-      const pass = style === "stump" || style === "tick" ? [] : (st.passLineIds || []).filter((lid) => offsetPts.has(lid) && linesById.has(lid));
-      if (pass.length) {
-        const b = mk.box, inset = Math.max(1.1, geo.maxW * 0.2);
-        const cg = el("clipPath", { id: clipBase + si }, gThrough);
-        el("rect", {
-          x: -b.hw + inset, y: -b.hh + inset, width: Math.max(0, 2 * (b.hw - inset)), height: Math.max(0, 2 * (b.hh - inset)), rx: Math.max(0, (b.rx || 0) - inset),
-          transform: `translate(${b.cx} ${b.cy}) rotate(${Math.atan2(b.sa, b.ca) * 180 / Math.PI})`,
-        }, cg);
-        const pg = el("g", { "clip-path": `url(#${clipBase + si})` }, gThrough);
-        for (const lid of pass) {
-          const line = linesById.get(lid);
-          const part = slicePolyline(offsetPts.get(lid), geo.c, mk.maxReach + lineWidthOf(p, line) * 2);
-          if (part.length > 1) drawLinePath(pg, p, line, part);
-        }
-      }
       for (const b of badges.get(st.id) || []) drawBadge(gBadges, b.x, b.y, b.line, b.size, st.id);
       if (live && live.conflictStations && st.mtrStationId && live.conflictStations.has(st.mtrStationId)) {
         const cg = el("g", { "data-kind": "station", "data-id": st.id, class: "sc-live-conflict" }, gLive);
@@ -2165,7 +2241,7 @@ const SchemeCore = (function () {
     const anchors = new Map(entries.map((e) => [e.st.id, { x: e.mk.box.cx, y: e.mk.box.cy }]));
     for (const tr of p.transfers) drawTransfer(gTransfers, p, tr, stById, anchors, geos);
     drawLegend(gLegend, p);
-    return { geos, offsetPts, labels };
+    return { geos, offsetPts, labels, badges };
   }
 
   // Габариты содержимого (для «вписать в экран» и экспорта)
@@ -2234,7 +2310,7 @@ const SchemeCore = (function () {
   return {
     VERSION, NS, STATION_STYLES, TRANSFER_STYLES, LABEL_POS, LABEL_ANGLES, DASHES, SHAPE_DASHES, SHAPE_TYPES, DIRS,
     normalize, emptyProject, toPublished, fromPublished,
-    render, bounds, toSvgElement, toSvgString, toPngBlob, textColorOn,
+    stationApproaches, legendRows, render, bounds, toSvgElement, toSvgString, toPngBlob, textColorOn,
     nearestOnPolyline, offsetPolylineVar, smoothLanes, shareCornerRadii, roundedPath, computePitch, visibleProject, vertexDisplayPoints, el, normalizeShape, shapeBox,
   };
 })();

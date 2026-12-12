@@ -13,6 +13,21 @@
       order: "Ordre conseillé : « Démarrage rapide » → « Lire le tableau de la gare » → « Décaler un trajet » → « Conflits ». Le reste selon vos besoins.",
     },
     g: {
+      magic: {
+        "title": "MAGIC MTR: carte, arrivées et association du compte",
+        "lead": "Si le serveur Minecraft utilise MAGIC MTR, l’application peut afficher sa carte géographique, ses arrivées détaillées ainsi que les dépôts et les trains.",
+        "steps": [
+          {
+            "t": "Sélectionnez le serveur MTR, puis vérifiez l’adresse du tableau de bord sous <b>Paramètres → MAGIC MTR</b>. Le port par défaut est <code>8088</code> sur le même hôte. Si l’adresse diffère, demandez-la à l’administrateur."
+          },
+          {
+            "t": "Ouvrez la <b>Carte géographique</b>. Au besoin, choisissez « Ouvrir dans le navigateur ». Sous les arrivées habituelles de la station, consultez <b>Les prochaines 24 heures</b>. La fiche de la ligne affiche les dépôts et les trains si le serveur fournit ces données."
+          },
+          {
+            "t": "Les données publiques sont accessibles sans connexion. Pour associer un compte, tapez <code>/magic auth</code> en jeu sur le même serveur et saisissez le code à six chiffres dans <b>Paramètres → MAGIC MTR</b>. Vous y verrez vos droits de modification et pourrez dissocier le compte."
+          }
+        ]
+      },
       start: {
         title: "Démarrage rapide : connexion et premier horaire",
         lead: "Il vous faut un serveur Minecraft avec le mod Minecraft Transit Railway et sa carte web activée. L’application ne modifie jamais rien dans le jeu : elle lit seulement les données et les présente de façon plus pratique.",
@@ -53,7 +68,7 @@
         lead: "Un conflit, ce sont deux trains sur le même quai trop proches l’un de l’autre (ou qui se chevauchent physiquement). Les paires de retournement d’une même ligne ne sont pas comptées.",
         steps: [
           { t: "Réglez la sévérité : le curseur <b>Intervalle min. conflits</b> de la barre latérale (3 minutes par défaut). Plus il est grand, plus de conflits sont trouvés." },
-          { t: "Repérez le problème. Sur le tableau, c’est un anneau rouge autour d’un bloc (la nouvelle interface a aussi une liste « Conflits » à droite avec un bouton « Tout résoudre »), sur le graphique, ce sont des marqueurs rouges, et pour tout le réseau, l’onglet « Zones à problèmes »." },
+          { t: "Repérez le problème. Sur le tableau, c’est un anneau rouge autour d’un bloc (la liste « Conflits » apparaît aussi à droite avec un bouton « Tout résoudre »), sur le graphique, ce sont des marqueurs rouges, et pour tout le réseau, l’onglet « Zones à problèmes »." },
           { t: "Faites un clic droit sur un bloc en conflit → « Conflit détecté — suggestion » : l’application indique de combien de minutes décaler le trajet. Appuyez sur <b>Appliquer</b>." },
           { t: "Beaucoup de conflits ? Dans l’onglet « Zones à problèmes », appuyez sur <b>Corriger par décalage</b> sur la carte d’une gare : l’application décale les trains suivants un par un (de 20 minutes au maximum chacun)." },
           { t: "Vérifiez le résultat sur le tableau. Il ne vous plaît pas ? Appuyez sur <code>Ctrl+Z</code>.", n: "Le décalage automatique déplace chaque trajet séparément et n’aligne pas la chaîne de retournement : vérifiez donc ensuite le sens inverse." },
@@ -65,7 +80,7 @@
         steps: [
           { t: "Ouvrez l’onglet <b>Graphique de marche</b>. Saisissez la gare A et la gare B (dans le même sens, pas forcément voisines) et appuyez sur <b>Construire le graphique</b>. Le bouton ⇄ intervertit A et B." },
           { t: "Pour le lire : <b>à la verticale</b>, les gares ; <b>à l’horizontale</b>, le temps. Chaque ligne est un trajet. Plus la ligne est pentue, plus le train est rapide ; un tronçon plat est un arrêt en gare." },
-          { t: "Dans la barre latérale : <b>trajets inverses</b>, <b>lignes voisines</b> (qui ne parcourent qu’une partie du tronçon choisi), <b>conflits</b>, <b>types de train</b>, <b>gares du graphique</b> et zoom. Un clic sur une ligne dans la légende la masque." },
+          { t: "Dans la barre latérale : <b>trajets inverses</b>, <b>lignes voisines</b> (qui ne parcourent qu’une partie du tronçon choisi), <b>conflits</b>, <b>types de train</b>, <b>gares du graphique</b> et zoom. Les boutons en bas des filtres à gauche affichent ou masquent chaque ligne." },
           { t: "Un marqueur rouge est un conflit. Il en existe deux sortes : « gare » (deux trains sur un quai trop proches) et « dépassement » (les lignes de trains de même sens se croisent entre deux gares). Survolez-le pour voir le problème et une suggestion. Le croisement de lignes de trains de sens <i>opposés</i> est tout à fait normal." },
           { t: "Faites glisser une ligne pour décaler un trajet (les règles de <code>Maj</code> et <code>Ctrl</code> sont les mêmes que sur le tableau). Un clic sur une ligne ouvre le trajet. De fins connecteurs montrent le retournement : l’endroit où un trajet se termine et où le trajet inverse commence." },
         ],
@@ -100,15 +115,15 @@
           { t: "Ouvrez l’onglet <b>Zones à problèmes</b>. Le sélecteur en haut limite le bilan à tout le réseau ou aux favoris seulement." },
           { t: "Sections : <b>conflits par gare</b>, <b>conflits par ligne</b>, <b>« En retard maintenant »</b> et <b>plus grand retard moyen</b>. Une ligne et son sens inverse sont affichés sur une seule carte : c’est le même train en retournement." },
           { t: "Un clic sur une gare ouvre son tableau, un clic sur une ligne ouvre sa fiche. La carte d’une gare a le bouton <b>Corriger par décalage</b> (voir « Conflits »)." },
-          { t: "Les données s’accumulent pendant que vous travaillez : l’application analyse les gares en arrière-plan, le bilan se complète donc quelques minutes après le lancement. Le bouton « Réanalyser » de la nouvelle interface relance l’analyse." },
+          { t: "Les données s’accumulent pendant que vous travaillez : l’application analyse les gares en arrière-plan, le bilan se complète donc quelques minutes après le lancement. Le bouton « Réanalyser » relance l’analyse." },
         ],
       },
       favorites: {
         title: "Favoris : accès rapide",
         lead: "Les gares et les lignes dont vous avez souvent besoin peuvent être épinglées et ouvertes en un clic.",
         steps: [
-          { t: "<b>Gare</b> : ouvrez-la et appuyez sur ☆ à côté du champ de recherche. <b>Ligne</b> : ☆ dans la fiche de la ligne ou dans la rangée du tableau." },
-          { t: "Une barre d’accès rapide apparaît sous le champ de recherche (dans la nouvelle interface, dans le menu latéral) : un clic sur une gare ouvre le tableau, sur une ligne, sa fiche. Le × retire un élément." },
+          { t: "Cliquez sur ☆ à gauche d’un nom dans <b>Gares et lignes</b>. Les <b>favoris</b> apparaissent en tête." },
+          { t: "Les favoris se trouvent dans le menu latéral. Le × retire un élément." },
           { t: "Une ligne est ajoutée en <b>paire</b> avec son sens inverse ; en retirer une retire les deux." },
           { t: "Les favoris appartiennent à un serveur : après un changement de serveur, seules ses gares sont affichées.", n: "Les notifications et les « Zones à problèmes » peuvent être limitées aux favoris." },
         ],
@@ -127,7 +142,7 @@
         lead: "L’onglet « Éditeur » → « Affiche horaire » est une zone de dessin pour un horaire imprimable, comme ceux affichés aux arrêts : l’horaire s’insère d’un bouton, le reste, vous le disposez vous-même.",
         steps: [
           { t: "Ouvrez l’<b>Éditeur</b> et choisissez le mode <b>Affiche horaire</b>. Choisissez le format de la feuille (A4 portrait, A4 paysage ou personnalisé) et la couleur de fond." },
-          { t: "En bas, saisissez une gare et appuyez sur <b>Insérer l’horaire de la gare</b>. Le tableau apparaît sur la feuille." },
+          { t: "Sélectionnez une gare, puis <b>Insérer l’horaire de la gare</b>. Pour une ligne, choisissez un sens et insérez les départs de la première gare." },
           { t: "Réglez le tableau : <b>Colonnes</b> (arrivée, départ, ligne, couleur de la ligne, destination, quai) → « Insérer les colonnes » ; <b>Filtres</b> ; nombre de sections ; taille de police ; espace entre les heures ; langue du canevas." },
           { t: "Ajoutez de la décoration avec les boutons <b>Insérer</b> : texte, carré, cercle, triangle, ligne, image, plan de gare. Chaque objet peut être déplacé, pivoté par la poignée d’angle (<code>Maj</code> — par pas de 45°) et modifié dans le panneau « Objet » : couleur, alignement, calques, groupe (<code>Ctrl+G</code>), copie (<code>Ctrl+D</code>), style de ligne, opacité." },
           { t: "Texte : choisissez une police dans la liste avec recherche (★ pour les favoris) ; le bouton « Polices du PC » ajoute celles installées sur votre système ; puis la taille, le gras, l’alignement." },
@@ -139,11 +154,11 @@
         title: "Plan du réseau : dessiner un schéma de lignes",
         lead: "L’éditeur de plan construit un schéma de lignes soigné pour le métro ou le tramway à partir des données du serveur, puis vous permet de le peaufiner à la main et de le partager.",
         steps: [
-          { t: "Ouvrez l’<b>Éditeur</b> → <b>Plan du réseau</b>. Pour plusieurs plans (métro, tramways, tout le réseau), ajoutez-les avec le bouton ＋ à côté de la liste « Schéma » ; chacun a ses propres réglages." },
+          { t: "Ouvrez <b>Plan du réseau</b> dans le menu latéral. Le bouton ＋ près du sélecteur ajoute des plans avec leurs propres réglages." },
           { t: "Appuyez sur <b>Types de lignes</b> et cochez ce qu’il faut dessiner. Puis appuyez sur <b>Construire depuis MTR</b> : les gares et les lignes sont placées d’après les vraies coordonnées." },
           { t: "Si le plan existe déjà, avant la reconstruction l’application montre ce qui sera ajouté, supprimé ou renommé. Vos modifications manuelles sont conservées." },
           { t: "Peaufinez le résultat avec les outils de gauche (les boutons indiquent leurs raccourcis) : <code>V</code> sélection, <code>L</code> ligne, <code>S</code> gare, <code>T</code> correspondance, <code>R</code>/<code>O</code>/<code>D</code> formes, <code>A</code> texte, <code>I</code> icône. Faites glisser les gares et les nœuds ; un double-clic sur une ligne ajoute un point ; glisser sur un espace vide sélectionne avec un cadre." },
-          { t: "À droite se trouvent les propriétés de la sélection : couleurs, épaisseur et style des lignes, styles de correspondance, étiquettes, icônes. Les étiquettes des gares sont placées automatiquement mais peuvent être déplacées. Un plan surchargé s’allège en masquant des lignes (l’œil dans la liste) et en fusionnant les lignes d’un même numéro." },
+          { t: "Sélectionnez une gare et réordonnez les lignes de chaque côté avec ↑ ou ↓ dans le panneau de droite. Faites glisser les numéros aux terminus. Cliquez sur la légende pour modifier ses lignes et ses couleurs." },
           { t: "Activez les <b>Données en direct</b> pour voir sur le plan des anneaux rouges sur les gares en conflit et une pulsation sur les lignes en retard." },
           { t: "Pour partager : le bouton <b>Partager</b> propose d’enregistrer un seul <b>fichier HTML</b> (s’ouvre pour tout le monde, hors ligne) ou d’ouvrir le plan <b>dans un navigateur</b> où il s’actualise tout seul. <b>Exporter en PNG/SVG</b> donne une image et <b>Vers l’affiche</b> place le plan sur l’horaire imprimable.", n: "Annuler, c’est <code>Ctrl+Z</code>, y compris pour toute une « Construction depuis MTR ». Le bouton ⤢ ajuste le plan à l’écran." },
         ],
@@ -155,7 +170,7 @@
           { t: "<b>Langue</b> : « Auto » suit la langue du système ; RU, EN, DE, FR, PL, PT et CS sont disponibles. <b>Fuseau horaire</b> : toutes les heures sont recalculées d’un coup, alors que le serveur lui-même les stocke en UTC." },
           { t: "<b>Serveurs MTR</b> est la liste des adresses (voir « Démarrage rapide »). Changer de serveur recharge les données." },
           { t: "<b>Repères de lignes</b> : pour chaque type (train, tramway, bus…), choisissez la forme du badge et son contenu — un numéro, une icône ou rien. Les repères apparaissent dans les listes, les fiches et sur le tableau." },
-          { t: "<b>Interface</b> → « Interface expérimentale » active le nouvel aspect : menu latéral, palette sombre et nouvelles polices. Les données et les fonctions sont les mêmes — vous pouvez revenir en arrière à tout moment." },
+          { t: "Le <b>menu latéral</b> donne accès au tableau des gares, au graphique, aux éditeurs et aux paramètres. Le bouton du haut réduit le menu." },
           { t: "<b>Mises à jour</b> : l’application cherche seule les nouvelles versions ; « Recevoir les versions bêta » donne les nouveautés plus tôt mais avec d’éventuels bugs. Le bouton « Rechercher des mises à jour » lance une vérification manuelle." },
           { t: "<b>Diagnostics</b> → « Fichier de rapport de bug » enregistre un fichier texte avec la version, l’état du serveur et les erreurs récentes. Il ne contient ni mot de passe ni donnée personnelle — joignez-le sans crainte à un rapport de bug." },
         ],

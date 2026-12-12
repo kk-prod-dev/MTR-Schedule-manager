@@ -12,6 +12,21 @@ ui: {
   order: "Empfohlene Reihenfolge: „Schnellstart“ → „Die Stationstafel lesen“ → „Eine Fahrt verschieben“ → „Konflikte“. Der Rest nach Bedarf."
 },
 g: {
+  magic: {
+    "title": "MAGIC MTR: Karte, Ankünfte und Kontoverknüpfung",
+    "lead": "Wenn der Minecraft-Server MAGIC MTR verwendet, stehen seine geografische Karte, eine erweiterte Ankunftstafel sowie Daten zu Depots und Zügen zur Verfügung.",
+    "steps": [
+      {
+        "t": "Wählen Sie Ihren MTR-Server aus und prüfen Sie unter <b>Einstellungen → MAGIC MTR</b> die Dashboard-Adresse. Standardmäßig wird Port <code>8088</code> auf demselben Host verwendet. Eine abweichende Adresse erhalten Sie vom Serveradministrator."
+      },
+      {
+        "t": "Öffnen Sie die <b>Geografische Karte</b>. Falls nötig, wählen Sie „Im Browser öffnen“. Unter den regulären Ankünften der Station finden Sie <b>Die nächsten 24 Stunden</b>. Die Linienkarte zeigt Depot- und Zugdaten, soweit der Server sie bereitstellt."
+      },
+      {
+        "t": "Öffentliche Daten sind ohne Anmeldung verfügbar. Führen Sie für die Kontoverknüpfung <code>/magic auth</code> im Spiel auf demselben Server aus und geben Sie den sechsstelligen Code unter <b>Einstellungen → MAGIC MTR</b> ein. Dort sehen Sie Ihre Bearbeitungsrechte und können die Verknüpfung wieder lösen."
+      }
+    ]
+  },
   start: {
     title: "Schnellstart: verbinden und den ersten Fahrplan öffnen",
     lead: "Sie brauchen einen Minecraft-Server mit der Mod Minecraft Transit Railway und aktivierter Webkarte. Die App verändert nie etwas im Spiel — sie liest nur Daten und zeigt sie übersichtlicher an.",
@@ -52,7 +67,7 @@ g: {
     lead: "Ein Konflikt sind zwei Züge am selben Bahnsteig, die zu dicht aufeinander folgen (oder sich physisch überlappen). Wendepaare derselben Linie zählen nicht.",
     steps: [
       { t: "Legen Sie die Strenge fest: der Regler <b>Min. Abstand für einen Konflikt</b> in der Seitenleiste (standardmäßig 3 Minuten). Je größer der Wert, desto mehr Konflikte werden gefunden." },
-      { t: "Problem erkennen. Auf der Tafel ist es ein roter Ring um einen Block (die neue Oberfläche hat rechts zusätzlich eine Liste „Konflikte“ mit der Schaltfläche „Alle lösen“), im Graphen — rote Markierungen, und für das ganze Netz — der Tab „Problembereiche“." },
+      { t: "Problem erkennen. Auf der Tafel ist es ein roter Ring um einen Block (rechts steht außerdem eine Liste „Konflikte“ mit der Schaltfläche „Alle lösen“), im Graphen — rote Markierungen, und für das ganze Netz — der Tab „Problembereiche“." },
       { t: "Rechtsklick auf einen Block im Konflikt → „Konflikt gefunden — Vorschlag“: Die App sagt, um wie viele Minuten die Fahrt zu verschieben ist. Drücken Sie <b>Anwenden</b>." },
       { t: "Viele Konflikte? Drücken Sie im Tab „Problembereiche“ auf einer Stationskarte <b>Durch Verschieben beheben</b> — die App verschiebt die späteren Züge nacheinander (jeweils um höchstens 20 Minuten)." },
       { t: "Prüfen Sie das Ergebnis auf der Tafel. Gefällt es nicht — drücken Sie <code>Strg+Z</code>.", n: "Das automatische Verschieben bewegt jede Fahrt einzeln und gleicht die Wendekette nicht an; prüfen Sie danach also die Gegenrichtung." }
@@ -64,7 +79,7 @@ g: {
     steps: [
       { t: "Öffnen Sie den Tab <b>Zuggraph</b>. Geben Sie Station A und Station B ein (in derselben Richtung, nicht unbedingt benachbart) und drücken Sie <b>Graph erstellen</b>. Die Taste ⇄ tauscht A und B." },
       { t: "So lesen Sie ihn: <b>vertikal</b> — Stationen, <b>horizontal</b> — Zeit. Jede Linie ist eine Fahrt. Je steiler die Linie, desto schneller der Zug; ein flaches Stück ist ein Halt an einer Station." },
-      { t: "In der Seitenleiste: <b>Gegenfahrten</b>, <b>Nachbarlinien</b> (die nur einen Teil des gewählten Abschnitts befahren), <b>Konflikte</b>, <b>Zugtypen</b>, <b>Stationen im Graphen</b> und Zoom. Ein Klick auf eine Linie in der Legende blendet sie aus." },
+      { t: "In der Seitenleiste: <b>Gegenfahrten</b>, <b>Nachbarlinien</b> (die nur einen Teil des gewählten Abschnitts befahren), <b>Konflikte</b>, <b>Zugtypen</b>, <b>Stationen im Graphen</b> und Zoom. Nutzen Sie die Linienliste unten im linken Filterbereich, um einzelne Linien ein- oder auszublenden." },
       { t: "Eine rote Markierung ist ein Konflikt. Es gibt zwei Arten: „Station“ (zwei Züge am selben Bahnsteig zu dicht) und „Überholung“ (Linien gleichgerichteter Züge kreuzen sich zwischen Stationen). Fahren Sie darüber, um Problem und Vorschlag zu sehen. Kreuzen sich Linien <i>entgegengesetzter</i> Züge, ist das völlig normal." },
       { t: "Ziehen Sie eine Linie, um eine Fahrt zu verschieben (die Regeln für <code>Umschalt</code> und <code>Strg</code> sind wie auf der Tafel). Ein Klick auf eine Linie öffnet die Fahrt. Dünne Verbinder zeigen die Wende: wo eine Fahrt endet und die Gegenfahrt beginnt." }
     ]
@@ -99,15 +114,15 @@ g: {
       { t: "Öffnen Sie den Tab <b>Problembereiche</b>. Der Schalter oben beschränkt die Übersicht auf das ganze Netz oder nur auf Favoriten." },
       { t: "Abschnitte: <b>Konflikte nach Station</b>, <b>Konflikte nach Linie</b>, <b>„Jetzt verspätet“</b> und <b>größte durchschnittliche Verspätung</b>. Eine Linie und ihre Gegenlinie erscheinen als eine Karte — es ist derselbe Zug bei der Wende." },
       { t: "Ein Klick auf eine Station öffnet ihre Tafel, ein Klick auf eine Linie ihre Karte. Eine Stationskarte hat die Schaltfläche <b>Durch Verschieben beheben</b> (siehe „Konflikte“)." },
-      { t: "Die Daten sammeln sich während der Arbeit: Die App analysiert Stationen im Hintergrund, die Übersicht wird also einige Minuten nach dem Start vollständiger. Die Schaltfläche „Neu scannen“ in der neuen Oberfläche startet die Analyse erneut." }
+      { t: "Die Daten sammeln sich während der Arbeit: Die App analysiert Stationen im Hintergrund, die Übersicht wird also einige Minuten nach dem Start vollständiger. Die Schaltfläche „Neu scannen“ startet die Analyse erneut." }
     ]
   },
   favorites: {
     title: "Favoriten: Schnellzugriff",
     lead: "Häufig benötigte Stationen und Linien lassen sich anheften und mit einem Klick öffnen.",
     steps: [
-      { t: "<b>Station</b>: öffnen und ☆ neben dem Suchfeld drücken. <b>Linie</b>: ☆ in der Linienkarte oder in der Tabellenzeile." },
-      { t: "Unter dem Suchfeld erscheint eine Schnellzugriffsleiste (in der neuen Oberfläche — im Seitenmenü): Ein Klick auf eine Station öffnet die Tafel, auf eine Linie — die Karte. Das × entfernt einen Eintrag." },
+      { t: "Drücken Sie ☆ links neben einem Namen unter <b>Stationen und Linien</b>. <b>Favoriten</b> stehen oben." },
+      { t: "Die Favoriten stehen in der Seitenleiste. Das × entfernt einen Eintrag." },
       { t: "Eine Linie wird als <b>Paar</b> mit ihrer Gegenrichtung hinzugefügt; wird eine entfernt, verschwinden beide." },
       { t: "Favoriten gehören zu einem Server: Nach dem Serverwechsel werden nur dessen Stationen angezeigt.", n: "Benachrichtigungen und „Problembereiche“ lassen sich auf Favoriten beschränken." }
     ]
@@ -126,7 +141,7 @@ g: {
     lead: "Der Tab „Editor“ → „Fahrplan“ ist eine Zeichenfläche für einen druckbaren Aushang, wie er an Haltestellen hängt: Der Fahrplan wird per Schaltfläche eingefügt, den Rest gestalten Sie selbst.",
     steps: [
       { t: "Öffnen Sie den <b>Editor</b> und wählen Sie den Modus <b>Fahrplan</b>. Wählen Sie die Blattgröße (A4 hoch, A4 quer oder frei) und die Hintergrundfarbe." },
-      { t: "Geben Sie unten eine Station ein und drücken Sie <b>Stationsfahrplan einfügen</b>. Die Tabelle erscheint auf dem Blatt." },
+      { t: "Wählen Sie eine Station und klicken Sie auf <b>Stationsfahrplan einfügen</b>. Für eine Linie wählen Sie ihre Richtung und fügen die Abfahrten ab der ersten Station ein." },
       { t: "Passen Sie die Tabelle an: <b>Spalten</b> (Ankunft, Abfahrt, Linie, Linienfarbe, Ziel, Bahnsteig) → „Spalten einfügen“; <b>Filter</b>; Anzahl der Abschnitte; Schriftgröße; Abstand zwischen den Stunden; Sprache der Zeichenfläche." },
       { t: "Dekorieren Sie mit den <b>Einfügen</b>-Tasten: Text, Quadrat, Kreis, Dreieck, Linie, Bild, Stationsplan. Jedes Objekt lässt sich ziehen, am Eckgriff drehen (<code>Umschalt</code> — 45°-Schritte) und im Panel „Objekt“ ändern: Farbe, Ausrichtung, Ebenen, Gruppe (<code>Strg+G</code>), Kopie (<code>Strg+D</code>), Linienstil, Deckkraft." },
       { t: "Text: Wählen Sie eine Schrift aus der durchsuchbaren Liste (★ für Favoriten); die Schaltfläche „PC-Schriften“ ergänzt die im System installierten; dann Größe, Fett, Ausrichtung." },
@@ -138,11 +153,11 @@ g: {
     title: "Netzplan: ein Liniennetzplan zeichnen",
     lead: "Der Plan-Editor erstellt aus den Serverdaten einen sauberen Liniennetzplan für U-Bahn- oder Straßenbahnlinien; danach können Sie ihn von Hand verfeinern und teilen.",
     steps: [
-      { t: "Öffnen Sie den <b>Editor</b> → <b>Netzplan</b>. Für mehrere Pläne (U-Bahn, Straßenbahn, gesamtes Netz) fügen Sie sie mit der Taste ＋ neben der Liste „Plan“ hinzu; jeder hat eigene Einstellungen." },
+      { t: "Öffnen Sie <b>Netzplan</b> in der Seitenleiste. Mit ＋ neben der Planauswahl legen Sie weitere Pläne mit eigenen Einstellungen an." },
       { t: "Drücken Sie <b>Linientypen</b> und haken Sie an, was gezeichnet werden soll. Dann <b>Aus MTR erstellen</b> — Stationen und Linien werden nach echten Koordinaten angeordnet." },
       { t: "Existiert der Plan schon, zeigt die App vor einem Neuaufbau, was hinzugefügt, entfernt oder umbenannt wird. Ihre manuellen Änderungen bleiben erhalten." },
       { t: "Verfeinern Sie das Ergebnis mit den Werkzeugen links (die Tasten zeigen ihre Kürzel): <code>V</code> Auswahl, <code>L</code> Linie, <code>S</code> Station, <code>T</code> Umstieg, <code>R</code>/<code>O</code>/<code>D</code> Formen, <code>A</code> Text, <code>I</code> Symbol. Ziehen Sie Stationen und Knoten; ein Doppelklick auf eine Linie fügt einen Punkt hinzu; Ziehen auf leerer Fläche wählt mit einem Rahmen aus." },
-      { t: "Rechts stehen die Eigenschaften der Auswahl: Farben, Linienbreite und -stil, Umsteigestile, Beschriftungen, Symbole. Stationsbeschriftungen werden automatisch platziert, lassen sich aber ziehen. Ein überladener Plan wird durch Ausblenden von Linien (das Auge in der Liste) und Zusammenfassen von Linien derselben Nummer entlastet." },
+      { t: "Wählen Sie eine Station und ändern Sie rechts die Linienreihenfolge je Seite mit ↑ und ↓. Endnummern lassen sich ziehen. Klicken Sie auf die Legende, um ihre Zeilen und Farben zu bearbeiten." },
       { t: "Aktivieren Sie <b>Live-Daten</b>, um rote Ringe an Stationen mit Konflikten und pulsierende Linien bei Verspätung direkt auf dem Plan zu sehen." },
       { t: "Zum Teilen: Die Schaltfläche <b>Teilen</b> bietet an, eine einzelne <b>HTML-Datei</b> zu speichern (öffnet sich bei jedem, auch offline) oder den Plan <b>im Browser</b> zu öffnen, wo er sich selbst aktualisiert. <b>PNG/SVG exportieren</b> liefert ein Bild und <b>In den Fahrplan</b> setzt den Plan auf den druckbaren Aushang.", n: "Rückgängig ist <code>Strg+Z</code>, auch für ein ganzes „Aus MTR erstellen“. Die Taste ⤢ passt den Plan an den Bildschirm an." }
     ]
@@ -154,7 +169,7 @@ g: {
       { t: "<b>Sprache</b>: „Auto“ folgt der Systemsprache; verfügbar sind RU, EN, DE, FR, PL, PT und CS. <b>Zeitzone</b>: Alle Zeiten werden sofort umgerechnet, der Server selbst speichert sie in UTC." },
       { t: "<b>MTR-Server</b> ist die Adressliste (siehe „Schnellstart“). Ein Serverwechsel lädt die Daten neu." },
       { t: "<b>Linienmarken</b>: Wählen Sie für jeden Typ (Zug, Straßenbahn, Bus …) die Form der Marke und den Inhalt — Nummer, Symbol oder nichts. Marken erscheinen in Listen, Karten und auf der Tafel." },
-      { t: "<b>Oberfläche</b> → „Experimentelle Oberfläche“ schaltet das neue Aussehen ein: ein Seitenmenü, eine dunkle Palette und neue Schriften. Daten und Funktionen sind gleich — Sie können jederzeit zurückwechseln." },
+      { t: "Über die <b>Seitenleiste</b> öffnen Sie Stationstafel, Zuggraph, Editoren und Einstellungen. Die obere Schaltfläche klappt das Menü ein." },
       { t: "<b>Updates</b>: Die App sucht selbst nach neuen Versionen; „Beta-Versionen erhalten“ bringt Neues früher, aber mit möglichen Fehlern. Die Schaltfläche „Nach Updates suchen“ startet eine manuelle Prüfung." },
       { t: "<b>Diagnose</b> → „Fehlerbericht-Datei“ speichert eine Textdatei mit Version, Serverstatus und letzten Fehlern. Sie enthält keine Passwörter oder persönlichen Daten — hängen Sie sie ruhig an einen Fehlerbericht an." }
     ]
