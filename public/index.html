@@ -5,61 +5,116 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MTR Schedule Manager</title>
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="ui-next.css">
-<script>
-  // Экспериментальный UI: класс ставим до первой отрисовки, иначе при запуске мелькает
-  // классический вид (prefs грузятся асинхронно уже после). Синхронный запрос к своему
-  // же локальному серверу — копейки; при любой ошибке остаётся классический вид.
-  try {
-    var x = new XMLHttpRequest();
-    x.open("GET", "/api/prefs", false);
-    x.send();
-    if (x.status === 200 && JSON.parse(x.responseText).experimentalUi === true) {
-      document.documentElement.classList.add("ui-next");
-    }
-  } catch (e) {}
-</script>
+<link rel="stylesheet" href="layout.css">
 <script src="titlebar.js"></script>
 </head>
 <body>
   <header class="topbar">
-    <h1 data-i18n="appTitle">MTR Schedule Manager</h1>
-    <div class="next-only next-head">
+    <div class="next-head">
       <div id="nextCrumbs" class="next-crumbs"></div>
-      <div class="next-title-row"><div id="nextPageTitle" class="next-page-title"></div><span id="nextTitleExtra"></span></div>
+      <div class="next-title-row"><h1 id="nextPageTitle" class="next-page-title" tabindex="-1">Главная</h1><span id="nextTitleExtra"></span></div>
       <p id="nextPageLead" class="next-page-lead"></p>
     </div>
     <!-- Новый вид: переключатель «Табло / График» и инструменты раздела (переносятся сюда из .controls вкладки) -->
-    <div class="next-only nx-seg next-view-seg" role="tablist">
+    <div class="nx-seg next-view-seg" role="tablist">
       <button type="button" data-next-goto="schedule" data-i18n="nextNavSchedule">Табло станции</button>
       <button type="button" data-next-goto="graph" data-i18n="tabGraph">График движения</button>
     </div>
-    <div class="next-only next-head-tools" id="nextHeadTools"><span class="nx-help" id="nextHelp" hidden><button type="button" class="nx-help-btn" aria-label="?">?</button><span class="nx-help-pop" id="nextHelpPop" role="tooltip"></span></span></div>
-    <div id="statusBadge" class="status-badge" data-i18n="statusConnecting">Подключение...</div>
+    <div class="next-head-tools" id="nextHeadTools">
+      <span class="nx-help" id="nextHelp" hidden><button type="button" class="nx-help-btn" data-i18n-aria-label="helpLabel">?</button><span class="nx-help-pop" id="nextHelpPop" role="tooltip"></span></span>
+    </div>
+    <div id="statusBadge" class="status-badge">Подключение...</div>
   </header>
 
-  <nav class="tabs">
-    <div class="next-only next-brand" aria-hidden="true">
-      <svg width="26" height="26" viewBox="120 123 266 266"><path fill="#F68349" d="M327.558 131C336.068 131 343.947 135.316 348.399 142.364L348.819 143.054L378 192.903L341.026 213.605L317.061 172.667H259.167L359.961 345.154C369.295 361.126 357.502 381 338.691 381H239.373C230.589 381 222.477 376.401 218.113 368.946L181.225 305.934L218.2 285.233L249.871 339.333H307.488L210.095 172.667H190.547L164.974 216.352L128 195.648L158.789 143.054L159.209 142.364C163.661 135.316 171.54 131 180.049 131H327.558Z"/></svg>
-      <b>Schedule Manager</b>
+  <nav class="tabs" id="appNavigation">
+    <div class="next-brand">
+      <button id="navHome" type="button" aria-label="Главная" data-i18n-aria-label="nextHome" data-i18n-title="nextHome">
+        <svg width="26" height="26" viewBox="120 123 266 266" aria-hidden="true"><path fill="#F68349" d="M327.558 131C336.068 131 343.947 135.316 348.399 142.364L348.819 143.054L378 192.903L341.026 213.605L317.061 172.667H259.167L359.961 345.154C369.295 361.126 357.502 381 338.691 381H239.373C230.589 381 222.477 376.401 218.113 368.946L181.225 305.934L218.2 285.233L249.871 339.333H307.488L210.095 172.667H190.547L164.974 216.352L128 195.648L158.789 143.054L159.209 142.364C163.661 135.316 171.54 131 180.049 131H327.558Z"/></svg>
+        <b>Schedule Manager</b>
+      </button>
+      <button id="navCollapseToggle" type="button" aria-controls="appNavigation" aria-expanded="true" aria-label="Свернуть меню"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 5v14m7-10-3 3 3 3"/></svg></button>
     </div>
-    <!-- data-i18n-next — подпись пункта в экспериментальном UI (названия разделов из макетов) -->
-    <div class="next-only next-nav-group" data-i18n="nextGroupSchedules">Расписания</div>
-    <button class="tab-btn active" data-tab="schedule" data-i18n="tabSchedule" data-i18n-next="nextNavSchedule">Расписание по станции</button>
+    <div class="next-nav-group" data-i18n="nextGroupSchedules">Расписания</div>
+    <button class="tab-btn" data-tab="schedule" data-i18n="nextNavSchedule">Табло станции</button>
     <button class="tab-btn" data-tab="graph" data-i18n="tabGraph">График движения</button>
-    <button class="tab-btn" data-tab="routes" data-i18n="tabRoutes" data-i18n-next="nextNavRoutes">Маршруты</button>
-    <button class="tab-btn" data-tab="board" data-i18n="tabBoard" data-i18n-next="nextNavBoards">Редактор</button>
+    <button class="tab-btn" data-tab="routes" data-i18n="nextNavRoutes">Станции и маршруты</button>
+    <button class="tab-btn" data-tab="board" data-i18n="nextNavBoards">Генераторы табло</button>
     <!-- новый вид: «Схема сети» — отдельный пункт меню (режим вкладки «Редактор») -->
-    <button class="tab-btn next-only" data-tab="board" data-board-mode="scheme" id="nextNavScheme" data-i18n="boardModeScheme">Схема сети</button>
-    <button class="tab-btn" data-tab="problems"><span class="tab-label" data-i18n="problemsTabTitle" data-i18n-next="nextNavProblems">Проблемные места</span><span class="next-only nx-cnt" id="nextProblemsCount"></span></button>
-    <div class="next-only next-favs" id="nextFavs"></div>
-    <button class="tab-btn" data-tab="instructions" data-i18n="tabInstructions" data-i18n-next="nextNavHelp">Инструкции</button>
+    <button class="tab-btn" data-tab="board" data-board-mode="scheme" id="nextNavScheme" data-i18n="boardModeScheme">Схема сети</button>
+    <button class="tab-btn" data-tab="problems"><span class="tab-label" data-i18n="nextNavProblems">Задержки и проблемы</span><span class="nx-cnt" id="nextProblemsCount"></span></button>
+    <button id="nextFavsToggle" type="button" popovertarget="nextFavs" data-i18n-title="favoritesMenu" aria-controls="nextFavs" hidden>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></svg>
+    </button>
+    <div class="next-favs" id="nextFavs" aria-labelledby="nextFavsHeading"></div>
+    <button class="tab-btn" data-tab="instructions" data-i18n="nextNavHelp">Справка</button>
     <button class="tab-btn" data-tab="settings" data-i18n="tabSettings">Настройки</button>
   </nav>
 
   <main>
+    <section id="tab-home" class="tab-panel active">
+      <section class="home-server" aria-labelledby="homeServerTitle">
+        <header class="home-server-heading">
+          <div>
+            <h2 id="homeServerTitle" data-i18n="homeDispatchTitle">Диспетчерская</h2>
+            <p id="homeServerAddress"></p>
+          </div>
+          <div class="home-server-meta">
+            <dl class="home-stats">
+              <dt data-i18n="homeUpdated">Последний опрос отправлений</dt>
+              <dd id="homeUpdatedAt">—</dd>
+            </dl>
+            <span id="homeServerStatus" class="home-server-status" role="status">Подключение...</span>
+            <button type="button" class="icon-btn home-scope-star" id="homeScopeStar" aria-pressed="false"
+              data-i18n-title="favFilterActive" data-i18n-aria-label="favFilterActive" title="Только избранное" aria-label="Только избранное"><span aria-hidden="true">☆</span></button>
+          </div>
+        </header>
+      </section>
+      <section class="home-network-grid" aria-label="Транспортная сеть" data-i18n-aria-label="homeNetworkTitle" id="homeNetworkCards"></section>
+      <div class="home-dispatch-grid">
+        <section class="home-dispatch-panel home-map-panel" id="homeMapPanel" aria-labelledby="homeMapTitle">
+          <header class="home-dispatch-heading">
+            <h3 id="homeMapTitle" data-i18n="homeVanillaTitle">Карта MTR</h3>
+            <div class="home-map-tools">
+              <a id="homeVanillaExternal" target="_blank" rel="noopener noreferrer" data-i18n="homeMapExternal" hidden>Открыть в браузере</a>
+              <div id="homeLocalMapTools" class="home-map-tools" hidden>
+                <button type="button" class="icon-btn" data-home-zoom="0.8" data-i18n-title="zoomOutTitle" data-i18n-aria-label="zoomOutTitle">−</button>
+                <button type="button" class="icon-btn" data-home-zoom="1.25" data-i18n-title="zoomInTitle" data-i18n-aria-label="zoomInTitle">+</button>
+                <button type="button" class="icon-btn" data-home-zoom="fit" data-i18n-title="schemeFitBtn" data-i18n-aria-label="schemeFitBtn">⤢</button>
+              </div>
+              <button type="button" id="homeMapFullscreen" class="icon-btn" aria-pressed="false">⤢</button>
+            </div>
+          </header>
+          <div id="homeVanillaFrame" class="home-vanilla-frame" hidden></div>
+          <p id="homeVanillaStatus" class="hint home-vanilla-status" role="status"></p>
+          <div id="homeLocalMap" class="home-map-stage" hidden>
+            <svg id="homeMap" role="img" aria-labelledby="homeMapTitle" hidden><g></g></svg>
+            <p class="hint" id="homeMapStatus" role="status"></p>
+          </div>
+          <p class="home-map-legend hint small" id="homeLocalMapLegend" data-i18n="homeMapLegend" hidden>Кольца — конфликты платформ, подсветка линий — задержки</p>
+        </section>
+        <div class="home-dispatch-side">
+          <section class="home-dispatch-panel" aria-labelledby="homeArrivalsTitle">
+            <header class="home-dispatch-heading"><h3 id="homeArrivalsTitle" data-i18n="nearestTrainLabel">Ближайшие прибытия</h3></header>
+            <div class="home-arrival-station">
+              <select id="homeStation" data-i18n-aria-label="homeStationLabel" aria-label="Станция"></select>
+              <button type="button" id="homeStationOpen" class="secondary-btn" data-i18n="homeOpenBoard">Табло</button>
+            </div>
+            <div id="homeArrivals" class="home-dispatch-rows" aria-live="polite"></div>
+          </section>
+          <section class="home-dispatch-panel" aria-labelledby="homeProblemsTitle">
+            <header class="home-dispatch-heading"><h3 id="homeProblemsTitle" data-i18n="homeIssues">Задержки и конфликты</h3></header>
+            <div id="homeIssues" class="home-dispatch-rows"></div>
+          </section>
+        </div>
+      </div>
+      <section class="home-dispatch-panel" aria-labelledby="homeProfileTitle">
+        <header class="home-dispatch-heading"><h3 id="homeProfileTitle" data-i18n="homeDepartureProfile">Отправления по часам</h3></header>
+        <div id="homeDepartureProfile" class="home-profile"></div>
+      </section>
+    </section>
+
     <!-- ===== Расписание по станции ===== -->
-    <section id="tab-schedule" class="tab-panel active">
+    <section id="tab-schedule" class="tab-panel">
       <div class="controls">
         <div class="autocomplete" id="stationAC">
           <input type="text" id="stationInput" data-i18n-placeholder="stationPlaceholder" placeholder="Начните вводить название станции..." autocomplete="off">
@@ -67,14 +122,13 @@
         </div>
         <span id="scheduleLiveDot" class="live-dot" data-i18n-title="liveDotHint" title="Автообновление активно"></span>
         <button id="toggleFavoriteStationBtn" class="icon-btn" title="" style="font-size:16px;">☆</button>
-        <button id="newDraftBtnSchedule" data-i18n="newDraftBtn" data-i18n-next="nextNewDraft">+ Создать пробный маршрут</button>
+        <button id="newDraftBtnSchedule" data-i18n="nextNewDraft">+ Пробный маршрут</button>
       </div>
-      <div id="favoritesBar" class="favorites-bar" style="display:none;"></div>
       <p class="hint" id="scheduleMeta"></p>
 
       <div class="layout-with-sidebar">
         <aside class="sidebar" id="dashboardSidebar">
-          <div class="next-only nx-ph">
+          <div class="nx-ph">
             <span data-i18n="nextFilters">Фильтры</span>
             <button type="button" class="nx-ib nx-collapse" data-nx-collapse="dashboardSidebar" data-i18n-title="nextCollapse" title="Свернуть"></button>
           </div>
@@ -89,10 +143,10 @@
           </div>
 
           <div class="sidebar-section nx-mininterval">
-            <h4 data-i18n="minIntervalLabel" data-i18n-next="nextMinInterval">Мин. интервал для конфликта</h4>
+            <h4 data-i18n="nextMinInterval">Мин. интервал</h4>
             <input type="range" id="minIntervalSlider" min="0" max="5" step="0.5" value="3">
             <div class="hint small" id="minIntervalValue"></div>
-            <p class="next-only nx-note" data-i18n="nextDragHint">Тяните блок поезда, чтобы сдвинуть рейс. Shift — весь маршрут, Ctrl+клик — цепочка оборота.</p>
+            <p class="nx-note" data-i18n="nextDragHint">Тяните блок поезда, чтобы сдвинуть рейс. Shift — весь маршрут, Ctrl+клик — цепочка оборота.</p>
           </div>
 
           <div class="sidebar-section">
@@ -137,7 +191,7 @@
 
         <div class="main-area">
           <div class="board-panel">
-          <div class="next-only nx-ph nx-board-bar" id="nextBoardBar">
+          <div class="nx-ph nx-board-bar" id="nextBoardBar">
             <div class="nx-seg" role="group" id="nextDashWindow">
               <button type="button" data-hours="3">3 ч</button><button type="button" data-hours="6">6 ч</button><button type="button" data-hours="12">12 ч</button><button type="button" data-hours="24" data-i18n="nextDay">Сутки</button>
             </div>
@@ -162,7 +216,7 @@
               </div>
             </div>
           </div>
-          <div class="next-only nx-legend" id="nextBoardLegend">
+          <div class="nx-legend" id="nextBoardLegend">
             <span><i class="lg-conflict"></i><span data-i18n="nextLgConflict">конфликт</span></span>
             <span><i class="lg-late"></i><span data-i18n="nextLgLate">опоздание</span></span>
             <span><i class="lg-early"></i><span data-i18n="nextLgEarly">раньше графика</span></span>
@@ -175,11 +229,14 @@
           </div>
           <div class="board-side">
           <!-- Табло ближайших прибытий — под графиком дашборда -->
-          <div id="nearestTrainSection" style="display:none;" class="nearest-board-wrap">
-            <div class="nearest-board-title"><span data-i18n="nearestTrainLabel">Ближайшие прибытия</span><span class="next-only nx-after" id="nextNearestAfter"></span></div>
-            <table class="nearest-board-table" id="nearestTrainList"></table>
+          <div id="nearestTrainSection" class="nearest-board-wrap" hidden>
+            <div class="nearest-board-title"><span data-i18n="nearestTrainLabel">Ближайшие прибытия</span><span class="nx-after" id="nextNearestAfter"></span></div>
+            <div class="nearest-board-scroll" id="nearestBoardScroll" tabindex="0"
+              role="region" data-i18n-aria-label="nearestTrainLabel">
+              <table class="nearest-board-table" id="nearestTrainList" hidden></table>
+            </div>
           </div>
-          <div class="next-only nx-conflicts" id="nextConflictsPanel">
+          <div class="nx-conflicts" id="nextConflictsPanel">
             <div class="nx-ph"><span data-i18n="nextConflicts">Конфликты</span><span class="nx-chip bad" id="nextConflictsCount"></span><span class="nx-fill"></span><button type="button" class="nx-ghost" id="nextResolveAll" data-i18n="nextResolveAll">Решить все</button></div>
             <div class="nx-conflict-list" id="nextConflictList"></div>
           </div>
@@ -202,13 +259,13 @@
           <input type="text" id="graphToInput" data-i18n-placeholder="graphToPlaceholder" placeholder="Станция Б..." autocomplete="off">
           <div class="autocomplete-list" id="graphToACList"></div>
         </div>
-        <button id="buildGraphBtn" data-i18n="buildGraphBtn" data-i18n-next="nextBuild">Построить график</button>
-        <button id="newDraftBtnGraph" data-i18n="newDraftBtn" data-i18n-next="nextNewDraft">+ Создать пробный маршрут</button>
+        <button id="buildGraphBtn" data-i18n="nextBuild">Построить</button>
+        <button id="newDraftBtnGraph" data-i18n="nextNewDraft">+ Пробный маршрут</button>
       </div>
 
       <div class="layout-with-sidebar">
         <aside class="sidebar" id="graphSidebar">
-          <div class="next-only nx-ph">
+          <div class="nx-ph">
             <span data-i18n="nextFilters">Фильтры</span>
             <button type="button" class="nx-ib nx-collapse" data-nx-collapse="graphSidebar" data-i18n-title="nextCollapse" title="Свернуть"></button>
           </div>
@@ -225,7 +282,7 @@
               <input type="checkbox" id="showGraphConflictsToggle" checked>
               <span data-i18n="showConflictsLabel">Показывать конфликты</span>
             </label>
-            <label class="switch-row next-only">
+            <label class="switch-row">
               <input type="checkbox" id="nextShowTurnLinks" checked>
               <span data-i18n="nextTurnLinks">Связки оборота</span>
             </label>
@@ -259,6 +316,11 @@
             <div id="graphStationFilterList" class="checkbox-list"></div>
           </div>
 
+          <div id="graphRouteFilters" class="sidebar-section">
+            <h4 data-i18n="routesFilterLabel">Маршруты</h4>
+            <div id="graphLegend" class="graph-legend"></div>
+          </div>
+
           <div class="sidebar-section nx-hide">
             <button class="full-btn secondary-btn" id="resetGraphFiltersBtn" data-i18n="resetFilters">Сбросить фильтры</button>
           </div>
@@ -273,15 +335,13 @@
         </aside>
 
         <div class="main-area">
-          <div class="next-only nx-ph nx-graph-bar" id="nextGraphBar">
-            <div class="nx-legend-slot" id="nextGraphLegendSlot"></div>
+          <div class="nx-ph nx-graph-bar" id="nextGraphBar">
             <span class="nx-chip bad" id="nextGraphConflicts"></span>
             <div class="nx-seg" role="group" id="nextGraphWindow">
               <button type="button" data-hours="3">3 ч</button><button type="button" data-hours="6">6 ч</button><button type="button" data-hours="24" data-i18n="nextDay">Сутки</button>
             </div>
             <button type="button" id="nextGraphNow" data-i18n="nextNow">Сейчас</button>
           </div>
-          <div id="graphLegend" class="graph-legend"></div>
           <div class="graph-outer-wrap">
             <div class="graph-y-panel" id="graphYPanel">
               <!-- Подписи станций — отдельная фиксированная колонка слева -->
@@ -291,7 +351,7 @@
             </div>
           </div>
         </div>
-        <aside class="next-only nx-trip-panel" id="nextTripPanel">
+        <aside class="nx-trip-panel" id="nextTripPanel">
           <div class="nx-ph"><span data-i18n="nextTrip">Рейс</span><span class="nx-fill"></span><button type="button" class="nx-ib nx-close" id="nextTripClose" data-i18n-title="nextClose" title="Закрыть"></button></div>
           <div class="nx-trip-body" id="nextTripBody"></div>
         </aside>
@@ -309,35 +369,22 @@
           <option value="real" data-i18n="sourceFilterReal">Только настоящие</option>
           <option value="draft" data-i18n="sourceFilterDraft">Только пробные</option>
         </select>
-        <button type="button" class="next-only nx-sort-btn" id="nextRoutesSort" data-i18n="nextSortSamples">Больше замеров сначала</button>
-        <button id="newDraftBtn" data-i18n="newDraftBtn" data-i18n-next="nextNewDraft">+ Создать пробный маршрут</button>
+        <button type="button" class="nx-sort-btn" id="nextRoutesSort" data-i18n="nextSortSamples">Больше замеров сначала</button>
+        <button id="newDraftBtn" data-i18n="nextNewDraft">+ Пробный маршрут</button>
       </div>
-      <table class="route-table">
-        <thead>
-          <tr>
-            <th class="sortable-th" data-sort-key="name" data-i18n="colLine">Линия</th>
-            <th class="sortable-th" data-sort-key="number" data-i18n="colNumber">№</th>
-            <th class="sortable-th" data-sort-key="type" data-i18n="colType">Тип</th>
-            <th class="sortable-th" data-sort-key="stopCount" data-i18n="colStops">Остановок</th>
-            <th class="sortable-th col-sep" data-sort-key="sampleCount" data-i18n="colSamples">Образцов</th>
-            <th class="sortable-th" data-sort-key="avgDeviationMs" data-i18n="colAvgDev">Среднее отклонение</th>
-            <th class="sortable-th" data-sort-key="maxDeviationMs" data-i18n="colMaxDev">Макс. опоздание</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody id="routeListBody">
-          <tr><td colspan="8" class="empty">...</td></tr>
-        </tbody>
-      </table>
-      <!-- новый вид: тот же список, сгруппированный по типам транспорта (аккордеон) -->
-      <div class="next-only nx-route-groups" id="nextRouteGroups"></div>
+      <div class="nx-route-groups" id="nextRouteGroups"></div>
     </section>
 
     <!-- ===== Конструктор бумажных расписаний (Aushangfahrplan) ===== -->
     <section id="tab-board" class="tab-panel">
-      <div class="board-mode-switch">
-        <button id="boardModeTimetableBtn" class="board-mode-btn active" type="button" data-i18n="boardModeTimetable">Табло</button>
-        <button id="boardModeSchemeBtn" class="board-mode-btn" type="button" data-i18n="boardModeScheme">Схема сети</button>
+      <div class="nx-ed-bar" id="nxEdBar">
+        <div class="nx-ed-doc" id="nxEdDoc"></div>
+        <div class="nx-ed-actions" id="nxEdActions"></div>
+      </div>
+      <div class="nx-ed-row" id="nxEdRow">
+        <aside class="nx-ed-left" id="nxEdLeft"></aside>
+        <div class="nx-ed-canvas" id="nxEdCanvas"></div>
+        <aside class="nx-ed-insp" id="nxEdInspector"></aside>
       </div>
       <div id="boardModeTimetable">
       <p class="hint" data-i18n="boardHint">Редактор-холст для оформления бумажного расписания станции: свободно расставляйте текст, фигуры и картинки, а расписание вставляйте кнопкой ниже — редактировать вручную можно всё.</p>
@@ -351,9 +398,9 @@
               <option value="a4l" data-i18n="boardPageA4L">A4 альбом</option>
               <option value="custom" data-i18n="boardPageCustom">Свой размер</option>
             </select>
-            <input type="number" id="boardPageW" class="board-num-input" min="100" max="5000" style="display:none;" title="W (px)">
-            <input type="number" id="boardPageH" class="board-num-input" min="100" max="5000" style="display:none;" title="H (px)">
-            <input type="color" id="boardBgColor" value="#ffffff" title="Background">
+            <input type="number" id="boardPageW" class="board-num-input" min="100" max="5000" style="display:none;" data-i18n-title="boardPageWidth" data-i18n-aria-label="boardPageWidth">
+            <input type="number" id="boardPageH" class="board-num-input" min="100" max="5000" style="display:none;" data-i18n-title="boardPageHeight" data-i18n-aria-label="boardPageHeight">
+            <input type="color" id="boardBgColor" value="#ffffff" data-i18n-title="schemeFieldBg" data-i18n-aria-label="schemeFieldBg">
           </div>
         </div>
 
@@ -412,14 +459,14 @@
               <div class="autocomplete-list" id="boardFontACList"></div>
             </div>
             <button id="boardSysFontsBtn" class="secondary-btn" data-i18n="boardSystemFontsBtn">Шрифты с ПК</button>
-            <input type="number" id="boardFontSize" class="board-num-input" min="6" max="300" value="24" title="Size">
-            <button id="boardBoldBtn" class="icon-btn" title="Bold"><b>B</b></button>
-            <button id="boardItalicBtn" class="icon-btn" title="Italic"><i>I</i></button>
-            <button id="boardUnderlineBtn" class="icon-btn" title="Underline"><span style="text-decoration:underline">U</span></button>
-            <button id="boardStrikeBtn" class="icon-btn" title="Strikethrough"><span style="text-decoration:line-through">S</span></button>
-            <button id="boardAlignLeft" class="icon-btn" title="Left"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 2.5h12M1 7h8M1 11.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
-            <button id="boardAlignCenter" class="icon-btn" title="Center"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 2.5h12M3 7h8M1 11.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
-            <button id="boardAlignRight" class="icon-btn" title="Right"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 2.5h12M5 7h8M1 11.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+            <input type="number" id="boardFontSize" class="board-num-input" min="6" max="300" value="24" data-i18n-title="schemeFieldFontSize" data-i18n-aria-label="schemeFieldFontSize">
+            <button id="boardBoldBtn" class="icon-btn" data-i18n-title="boardBold" data-i18n-aria-label="boardBold"><b>B</b></button>
+            <button id="boardItalicBtn" class="icon-btn" data-i18n-title="boardItalic" data-i18n-aria-label="boardItalic"><i>I</i></button>
+            <button id="boardUnderlineBtn" class="icon-btn" data-i18n-title="boardUnderline" data-i18n-aria-label="boardUnderline"><span style="text-decoration:underline">U</span></button>
+            <button id="boardStrikeBtn" class="icon-btn" data-i18n-title="boardStrike" data-i18n-aria-label="boardStrike"><span style="text-decoration:line-through">S</span></button>
+            <button id="boardAlignLeft" class="icon-btn" data-i18n-title="boardObjAlignLeft" data-i18n-aria-label="boardObjAlignLeft"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 2.5h12M1 7h8M1 11.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+            <button id="boardAlignCenter" class="icon-btn" data-i18n-title="boardObjAlignCenterH" data-i18n-aria-label="boardObjAlignCenterH"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 2.5h12M3 7h8M1 11.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
+            <button id="boardAlignRight" class="icon-btn" data-i18n-title="boardObjAlignRight" data-i18n-aria-label="boardObjAlignRight"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 2.5h12M5 7h8M1 11.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg></button>
           </div>
         </div>
 
@@ -496,6 +543,11 @@
             <div class="autocomplete-list" id="boardStationACList"></div>
           </div>
           <button id="boardInsertScheduleBtn" data-i18n="boardInsertScheduleBtn">Вставить расписание станции</button>
+          <div class="autocomplete" id="boardRouteAC">
+            <input type="text" id="boardRouteInput" data-i18n-placeholder="routeSearchPlaceholder" placeholder="Поиск маршрута..." autocomplete="off">
+            <div class="autocomplete-list" id="boardRouteACList"></div>
+          </div>
+          <button type="button" id="boardInsertRouteScheduleBtn" data-i18n="boardInsertRouteScheduleBtn">Вставить отправления маршрута</button>
           <button id="boardInsertSchemeBtn" class="secondary-btn" data-i18n="boardInsertSchemeBtn">+ Схема станции</button>
           <button id="boardFitCanvasBtn" class="secondary-btn" data-i18n="boardFitCanvasBtn" data-i18n-title="boardFitCanvasHint" title="Подогнать размер листа под таблицу">Лист под таблицу</button>
         </div>
@@ -516,7 +568,7 @@
           <button id="boardPresetSaveBtn" class="secondary-btn" data-i18n="boardPresetSaveBtn">Сохранить пресет</button>
           <select id="boardPresetSelect"></select>
           <button id="boardPresetLoadBtn" class="secondary-btn" data-i18n="boardPresetLoadBtn">Загрузить</button>
-          <button id="boardPresetDeleteBtn" class="icon-btn" title="Delete preset">🗑</button>
+          <button id="boardPresetDeleteBtn" class="icon-btn" data-i18n-title="boardPresetDelete" data-i18n-aria-label="boardPresetDelete">🗑</button>
         </div>
         <div class="board-toolbar-group">
           <button id="boardShareExportBtn" class="secondary-btn" data-i18n="boardShareExportBtn">Код для шаринга</button>
@@ -541,68 +593,110 @@
       <!-- Схема сети (networkScheme.js + schemeCore.js) -->
       <div id="boardModeScheme" style="display:none;">
         <p class="hint" data-i18n="schemeHint">Схема сети: «Построить из MTR» раскладывает выбранные линии по реальным координатам станций; повторное построение сохраняет ваши ручные правки и добавляет новое из MTR.</p>
-        <div class="board-toolbar">
-          <div class="board-toolbar-group">
-            <label class="board-sections" data-i18n-title="schemeSwitchTitle" title="Несколько схем: метро, трамваи, вся сеть…">
-              <span data-i18n="schemeSwitchLabel">Схема</span>
-              <select id="schemeSelect"></select>
-            </label>
-            <button id="schemeNewBtn" class="secondary-btn" type="button" data-i18n-title="schemeNewTitle" title="Добавить схему">＋</button>
-            <button id="schemeRenameBtn" class="secondary-btn" type="button" data-i18n-title="schemeRenameTitle" title="Переименовать схему">✎</button>
-            <button id="schemeDupBtn" class="secondary-btn" type="button" data-i18n-title="schemeDupTitle" title="Дублировать схему">⧉</button>
-            <button id="schemeDelBtn" class="secondary-btn" type="button" data-i18n-title="schemeDelTitle" title="Удалить схему">🗑</button>
-          </div>
-          <div class="board-toolbar-group">
-            <div class="board-dd">
-              <button id="schemeTypesBtn" class="secondary-btn" type="button"><span data-i18n="schemeTypesBtn">Типы маршрутов</span> <span id="schemeTypesCount"></span> ▾</button>
-              <div class="board-dd-panel" id="schemeTypesPanel"></div>
+        <p class="hint small" id="schemeStatus"></p>
+        <div class="nx-scheme-doc" id="nxSchemeDoc">
+          <div class="nx-menu-wrap" id="nxSchemeDocWrap">
+            <button type="button" class="nx-docsw" id="nxSchemeDocBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="nxSchemeDocMenu" data-i18n-title="schemeSwitchTitle" title="Несколько схем: метро, трамваи, вся сеть…">
+              <span class="nx-sq"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#D6FFF6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5z M9 4v13.5 M15 6.5V20"/></svg></span>
+              <span class="nx-docname" id="nxSchemeDocName"></span>
+              <svg class="nx-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="nx-menu" id="nxSchemeDocMenu" role="menu">
+              <div class="nx-menu-list" id="nxSchemeDocList"></div>
+              <div class="nx-menu-sep"></div>
+              <div class="nx-menu-acts" role="group">
+                <button id="schemeNewBtn" class="secondary-btn" type="button" data-i18n-title="schemeNewTitle" title="Добавить схему">＋</button>
+                <button id="schemeRenameBtn" class="secondary-btn" type="button" data-i18n-title="schemeRenameTitle" title="Переименовать схему">✎</button>
+                <button id="schemeDupBtn" class="secondary-btn" type="button" data-i18n-title="schemeDupTitle" title="Дублировать схему">⧉</button>
+                <button id="schemeDelBtn" class="secondary-btn" type="button" data-i18n-title="schemeDelTitle" title="Удалить схему">🗑</button>
+              </div>
             </div>
-            <label class="board-sections" data-i18n-title="schemeAlignTitle" title="Перегоны, отклонённые от 0/45/90° не больше чем на этот угол, выравниваются при построении">
-              <span data-i18n="schemeAlignLabel">Выравнивание</span>
-              <select id="schemeAlignTol">
-                <option value="0" data-i18n="schemeAlignOff">выкл</option>
-                <option value="10">10°</option>
-                <option value="15">15°</option>
-                <option value="20">20°</option>
-              </select>
-            </label>
-            <label class="board-sections" data-i18n-title="schemeCompressTitle" title="Длинные перегоны без станций (между городами) сокращаются до этого числа клеток при построении новых станций">
-              <span data-i18n="schemeCompressLabel">Сжатие пустот</span>
-              <select id="schemeCompress">
-                <option value="0" data-i18n="schemeAlignOff">выкл</option>
-                <option value="8">8</option>
-                <option value="5">5</option>
-                <option value="3">3</option>
-              </select>
-            </label>
-            <label class="board-sections" data-i18n-title="schemeMinGapTitle" title="Новые станции ставятся не ближе этого числа клеток друг к другу">
-              <span data-i18n="schemeMinGapLabel">Мин. расстояние</span>
-              <select id="schemeMinGap">
-                <option value="0" data-i18n="schemeMinGapAuto">авто</option>
-                <option value="2">2</option>
-                <option value="3">3</option>
-                <option value="4">4</option>
-                <option value="5">5</option>
-                <option value="6">6</option>
-              </select>
-            </label>
-            <button id="schemeGenerateBtn" type="button" data-i18n="schemeGenerateBtn">Построить из MTR</button>
+          </div>
+          <span class="nx-docstats" id="nxSchemeDocStats"></span>
+        </div>
+        <div class="nx-scheme-acts" id="nxSchemeActs">
+          <span class="nx-slot nx-hist">
+            <button type="button" class="icon-btn" id="schemeUndoBtn" data-i18n-title="boardUndo" data-hotkey="Ctrl+Z" title="Отменить">↶</button>
+            <button type="button" class="icon-btn" id="schemeRedoBtn" data-i18n-title="boardRedo" data-hotkey="Ctrl+Y" title="Повторить">↷</button>
+          </span>
+          <span class="nx-vsep"></span>
+          <span class="nx-slot">
             <label class="board-sections" data-i18n-title="schemeLiveTitle" title="Конфликты на станциях и опоздания линий прямо на схеме">
               <input type="checkbox" id="schemeLiveToggle">
               <span data-i18n="schemeLiveLabel">Живые данные</span>
             </label>
+          </span>
+          <span class="nx-vsep"></span>
+          <span class="nx-slot">
+            <button id="schemeGenerateBtn" type="button" data-i18n="schemeGenerateBtn">Построить из MTR</button>
+          </span>
+          <div class="nx-menu-wrap" id="nxSchemeExportWrap">
+            <button type="button" class="nx-exp-btn" id="nxSchemeExportBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="nxSchemeExportMenu"><span data-i18n="nxSchemeExport">Экспорт</span> <svg class="nx-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+            <div class="nx-menu nx-menu-right" id="nxSchemeExportMenu" role="menu">
+              <button id="schemeExportPngBtn" class="secondary-btn" type="button" data-i18n="schemeExportPng">Экспорт PNG</button>
+              <button id="schemeExportSvgBtn" class="secondary-btn" type="button" data-i18n="schemeExportSvg">Экспорт SVG</button>
+              <button id="schemeToBoardBtn" class="secondary-btn" type="button" data-i18n="schemeToBoard" data-i18n-title="schemeToBoardTitle" title="Вставить схему картинкой на холст табло">В табло</button>
+            </div>
           </div>
-          <div class="board-toolbar-group">
-            <button id="schemeExportPngBtn" class="secondary-btn" type="button" data-i18n="schemeExportPng">Экспорт PNG</button>
-            <button id="schemeExportSvgBtn" class="secondary-btn" type="button" data-i18n="schemeExportSvg">Экспорт SVG</button>
-            <button id="schemeToBoardBtn" class="secondary-btn" type="button" data-i18n="schemeToBoard" data-i18n-title="schemeToBoardTitle" title="Вставить схему картинкой на холст табло">В табло</button>
+          <span class="nx-slot">
             <button id="schemePublishBtn" class="secondary-btn" type="button" data-i18n="schemePublishBtn">Поделиться</button>
+          </span>
+        </div>
+        <div class="nx-build-pop" id="nxSchemeBuildPop" role="dialog" aria-labelledby="nxBuildTitle">
+          <div class="nxbp-head">
+            <h3 id="nxBuildTitle" data-i18n="schemeGenerateBtn">Построить из MTR</h3>
+            <button type="button" class="nxbp-x" id="nxBuildClose" data-i18n-title="nxBuildClose" title="Закрыть" aria-label="Закрыть"><svg width="13" height="13" viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="currentColor" stroke-width="1.4"/></svg></button>
           </div>
-          <div class="board-toolbar-group">
-            <button id="schemeResetBtn" class="secondary-btn" type="button" data-i18n="schemeResetBtn">Новая пустая схема</button>
+          <div class="nxbp-body">
+            <div class="nxbp-field">
+              <span class="nxbp-lbl" data-i18n="schemeBuildSource">Выбор маршрутов</span>
+              <div id="schemeTypesPanel"></div>
+            </div>
+            <div class="nxbp-opts">
+              <label class="board-sections" data-i18n-title="schemeAlignTitle" title="Перегоны, отклонённые от 0/45/90° не больше чем на этот угол, выравниваются при построении">
+                <span data-i18n="schemeAlignLabel">Выравнивание</span>
+                <select id="schemeAlignTol">
+                  <option value="0" data-i18n="schemeAlignOff">выкл</option>
+                  <option value="10">10°</option>
+                  <option value="15">15°</option>
+                  <option value="20">20°</option>
+                </select>
+              </label>
+              <label class="board-sections" data-i18n-title="schemeCompressTitle" title="Длинные перегоны без станций (между городами) сокращаются до этого числа клеток при построении новых станций">
+                <span data-i18n="schemeCompressLabel">Сжатие пустот</span>
+                <select id="schemeCompress">
+                  <option value="0" data-i18n="schemeAlignOff">выкл</option>
+                  <option value="8">8</option>
+                  <option value="5">5</option>
+                  <option value="3">3</option>
+                </select>
+              </label>
+              <label class="board-sections" data-i18n-title="schemeMinGapTitle" title="Новые станции ставятся не ближе этого числа клеток друг к другу">
+                <span data-i18n="schemeMinGapLabel">Мин. расстояние</span>
+                <select id="schemeMinGap">
+                  <option value="0" data-i18n="schemeMinGapAuto">авто</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                  <option value="5">5</option>
+                  <option value="6">6</option>
+                </select>
+              </label>
+            </div>
+            <div class="nxbp-diff" id="nxBuildDiff">
+              <div class="nxbp-diff-title" data-i18n="nxBuildWhat">Что изменится</div>
+              <div id="nxBuildDiffRows"></div>
+              <div class="nxbp-keep" data-i18n="nxBuildKeep">Ваши правки положения и стиля сохранятся</div>
+            </div>
+            <p class="nxbp-msg" id="nxBuildMsg" role="status"></p>
+          </div>
+          <div class="nxbp-foot">
+            <button id="schemeResetBtn" class="secondary-btn" type="button" data-i18n="schemeResetBtn">Очистить холст</button>
+            <span class="nx-fill"></span>
+            <button type="button" id="nxBuildCancel" class="secondary-btn" data-i18n="schemeAskCancel">Отмена</button>
+            <button type="button" id="nxBuildGo" class="nxbp-go" data-i18n="nxBuildGo">Построить</button>
           </div>
         </div>
-        <p class="hint small" id="schemeStatus"></p>
         <div class="scheme-layout">
           <div class="scheme-tools" id="schemeTools">
             <button type="button" class="icon-btn" data-tool="select" data-i18n-title="schemeToolSelect" data-hotkey="V" title="Выбор"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 2l9 6-4 1 2 5-2 1-2-5-3 3z" fill="currentColor"/></svg></button>
@@ -616,9 +710,6 @@
             <button type="button" class="icon-btn" data-tool="text" data-i18n-title="schemeToolText" data-hotkey="A" title="Текст"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 4h10M8 4v9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
             <button type="button" class="icon-btn" data-tool="icon" data-i18n-title="schemeToolIcon" data-hotkey="I" title="Значок"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 1.5l1.9 4.1 4.4.5-3.3 3 .9 4.4L8 11.3l-3.9 2.2.9-4.4-3.3-3 4.4-.5z" fill="currentColor"/></svg></button>
             <button type="button" class="icon-btn" data-tool="terrain" data-i18n-title="schemeToolTerrain" data-hotkey="B" title="Рельеф"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M1.5 6.5c2-2 3.5-2 5 0s3 2 5 0 2.5-1.5 3 -1" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M1.5 11c2-2 3.5-2 5 0s3 2 5 0 2.5-1.5 3-1" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg></button>
-            <div class="scheme-tools-sep"></div>
-            <button type="button" class="icon-btn" id="schemeUndoBtn" data-i18n-title="boardUndo" data-hotkey="Ctrl+Z" title="Отменить">↶</button>
-            <button type="button" class="icon-btn" id="schemeRedoBtn" data-i18n-title="boardRedo" data-hotkey="Ctrl+Y" title="Повторить">↷</button>
           </div>
           <div class="scheme-canvas">
             <svg id="schemeSvg" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -629,7 +720,7 @@
               <button id="schemeFitBtn" class="board-zoom-btn scheme-fit-btn" type="button" data-i18n-title="schemeFitBtn" title="Вписать в экран">⤢</button>
             </div>
             <div class="scheme-tool-hint" id="schemeToolHint"></div>
-            <div class="next-only nx-scheme-legend">
+            <div class="nx-scheme-legend">
               <span><i class="lg-ring"></i><span data-i18n="nextLgStationConflict">конфликт на станции</span></span>
               <span><i class="lg-late"></i><span data-i18n="nextLgLineLate">линия опаздывает</span></span>
             </div>
@@ -639,10 +730,9 @@
       </div>
     </section>
 
-    <!-- ===== Проблемные места ===== -->
     <section id="tab-problems" class="tab-panel">
       <p class="hint" data-i18n="problemsHint">Маршруты и станции с наибольшим числом конфликтов или опозданий.</p>
-      <div class="controls next-only nx-problems-tools">
+      <div class="controls nx-problems-tools">
         <div class="nx-seg" role="group" id="nextProblemsScope">
           <button type="button" data-scope="all" data-i18n="nextScopeAll">Вся сеть</button><button type="button" data-scope="fav" data-i18n="nextScopeFav">Избранное</button>
         </div>
@@ -653,120 +743,119 @@
 
     <!-- ===== Инструкции ===== -->
     <section id="tab-instructions" class="tab-panel">
-      <p class="hint" data-i18n="instructionsHint">Список всех возможностей приложения — кликни по пункту, чтобы раскрыть подробное описание.</p>
       <div id="instructionsList" class="instructions-list"></div>
     </section>
 
     <!-- ===== Настройки ===== -->
     <section id="tab-settings" class="tab-panel">
       <div class="settings-cards">
-      <div class="settings-block">
-        <label data-i18n="languageLabel">Язык интерфейса</label>
-        <select id="languageSelect">
-          <option value="auto" data-i18n="autoOption">Авто (по настройкам системы)</option>
-          <option value="ru">Русский</option>
-          <option value="en">English</option>
-          <option value="de">Deutsch</option>
-          <option value="fr">Français</option>
-          <option value="pl">Polski</option>
-          <option value="pt">Português</option>
-          <option value="cs">Čeština</option>
-        </select>
-      </div>
-      <div class="settings-block">
-        <label data-i18n="serverListLabel">MTR Servers</label>
-        <select id="serverListSelect" class="sidebar-select" style="margin-bottom:6px;"></select>
-        <div style="display:flex;gap:4px;margin-bottom:4px;">
-          <input type="text" id="serverUrlInput" class="sidebar-input"
-            placeholder="http://my-mtr-server:8888" style="flex:1;font-size:12px;">
-          <button id="serverUrlAddBtn" class="secondary-btn" style="white-space:nowrap;padding:4px 8px" title="Add">+</button>
-          <button id="serverUrlRemoveBtn" class="secondary-btn" style="white-space:nowrap;padding:4px 8px" title="Remove">−</button>
+        <div class="settings-columns">
+          <div class="settings-column">
+            <div class="settings-block">
+              <label data-i18n="serverListLabel">MTR Servers</label>
+              <select id="serverListSelect" class="sidebar-select"></select>
+              <div class="settings-input-row">
+                <input type="text" id="serverUrlInput" class="sidebar-input"
+                  placeholder="http://my-mtr-server:8888">
+                <button id="serverUrlAddBtn" class="secondary-btn" style="white-space:nowrap;padding:4px 8px" data-i18n-title="serverAdd" data-i18n-aria-label="serverAdd">+</button>
+                <button id="serverUrlRemoveBtn" class="secondary-btn" style="white-space:nowrap;padding:4px 8px" data-i18n-title="serverRemove" data-i18n-aria-label="serverRemove">−</button>
+              </div>
+              <p class="hint small" id="serverUrlHint" data-i18n="serverUrlHint"></p>
+            </div>
+            <div class="settings-block">
+              <label data-i18n="updatesSectionLabel">Обновления</label>
+              <label class="switch-row">
+                <input type="checkbox" id="betaUpdatesToggle">
+                <span data-i18n="betaUpdatesLabel">Получать бета-версии</span>
+              </label>
+              <p class="hint small" data-i18n="betaUpdatesHint">Приложение будет обновляться на пре-релизы — новые функции раньше всех, но возможны ошибки. Выключите, чтобы вернуться к стабильным версиям (обновление придёт, когда стабильная станет новее беты).</p>
+            </div>
+          </div>
+          <div class="settings-column">
+            <div class="settings-block">
+              <label data-i18n="languageLabel">Язык интерфейса</label>
+              <select id="languageSelect">
+                <option value="auto" data-i18n="autoOption">Авто (по настройкам системы)</option>
+                <option value="ru">Русский</option>
+                <option value="en">English</option>
+                <option value="de">Deutsch</option>
+                <option value="fr">Français</option>
+                <option value="pl">Polski</option>
+                <option value="pt">Português</option>
+                <option value="cs">Čeština</option>
+              </select>
+            </div>
+            <div class="settings-block">
+              <label data-i18n="timezoneLabel">Часовой пояс</label>
+              <select id="timezoneSelect"></select>
+              <p class="hint small" id="tzHelp"><span id="tzDetectedHint"></span><br>
+                <span data-i18n="settingsNote">Все времена в приложении (расписания, графики, аналитика) автоматически пересчитываются под выбранный часовой пояс. Исходные данные сервер всегда хранит в UTC.</span>
+              </p>
+            </div>
+            <div class="settings-block settings-notifications">
+              <label data-i18n="notifSectionLabel">Уведомления</label>
+              <label class="switch-row" id="autostartRow" hidden>
+                <input type="checkbox" id="autostartCb">
+                <span data-i18n="notifAutostart">Запускать в фоне при входе в систему</span>
+              </label>
+              <p class="hint small" id="autostartStatus" role="status" hidden></p>
+              <label class="switch-row">
+                <input type="checkbox" id="notifConflictCb">
+                <span data-i18n="notifConflict">Уведомлять о новых конфликтах платформ</span>
+              </label>
+              <label class="switch-row">
+                <input type="checkbox" id="notifDelayCb">
+                <span data-i18n="notifDelay">Уведомлять о новых опозданиях</span>
+              </label>
+              <label class="switch-row">
+                <input type="checkbox" id="notifOnlyFavCb">
+                <span data-i18n="notifOnlyFav">Уведомлять только по избранному</span>
+              </label>
+              <div class="settings-pair settings-notif-timing">
+                <div class="settings-notif-value">
+                  <label for="notifDelayThreshold" data-i18n="notifDelayThresholdLabel">Порог опоздания</label>
+                  <select id="notifDelayThreshold" style="width:auto;">
+                    <option value="1">1</option>
+                    <option value="5">5</option>
+                    <option value="10">10</option>
+                    <option value="30">30</option>
+                    <option value="60">60</option>
+                    <option value="120">120</option>
+                    <option value="180">180</option>
+                  </select>
+                  <span class="hint small" style="margin:0;" data-i18n="formulaMinutesShort">мин</span>
+                </div>
+                <div class="settings-notif-value">
+                  <label for="notifCooldownSelect" data-i18n="notifCooldownLabel">Пауза между уведомлениями</label>
+                  <select id="notifCooldownSelect" style="width:auto;">
+                    <option value="1">1</option>
+                    <option value="5">5</option>
+                    <option value="10">10</option>
+                    <option value="30">30</option>
+                    <option value="60">60</option>
+                  </select>
+                  <span class="hint small" style="margin:0;" data-i18n="formulaMinutesShort">мин</span>
+                </div>
+              </div>
+              <p class="hint small" id="notifPermissionHint" style="color:var(--amber);"></p>
+            </div>
+          </div>
+          <div class="settings-column">
+            <div class="settings-block" id="routeMarkersBlock">
+              <label data-i18n="routeMarkersLabel">Метки маршрутов</label>
+              <p class="hint small" data-i18n="routeMarkersHint">Как отмечать маршруты каждого типа в списках, карточках и табло: форма метки и что внутри.</p>
+              <div id="routeMarkersList"></div>
+            </div>
+          </div>
         </div>
-        <p class="hint small" id="serverUrlHint" data-i18n="serverUrlHint"></p>
-      </div>
-      <div class="settings-block">
-        <label data-i18n="timezoneLabel">Часовой пояс</label>
-        <select id="timezoneSelect"></select>
-        <p class="hint small" id="tzDetectedHint"></p>
-        <p class="hint small" data-i18n="settingsNote">Все времена в приложении (расписания, графики, аналитика) автоматически пересчитываются под выбранный часовой пояс. Исходные данные сервер всегда хранит в UTC.</p>
-      </div>
-
-      <div class="settings-block">
-        <label data-i18n="notifSectionLabel">Уведомления</label>
-        <label class="switch-row" style="margin-bottom:6px;">
-          <input type="checkbox" id="notifConflictCb">
-          <span data-i18n="notifConflict">Уведомлять о новых конфликтах платформ</span>
-        </label>
-        <label class="switch-row" style="margin-bottom:6px;">
-          <input type="checkbox" id="notifDelayCb">
-          <span data-i18n="notifDelay">Уведомлять о новых опозданиях</span>
-        </label>
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-          <span class="hint small" style="margin:0;" data-i18n="notifDelayThresholdLabel">Порог опоздания</span>
-          <select id="notifDelayThreshold" style="width:auto;">
-            <option value="1">1</option>
-            <option value="5">5</option>
-            <option value="10">10</option>
-            <option value="30">30</option>
-            <option value="60">60</option>
-            <option value="120">120</option>
-            <option value="180">180</option>
-          </select>
-          <span class="hint small" style="margin:0;" data-i18n="formulaMinutesShort">мин</span>
+        <div class="settings-block settings-footer">
+          <h2 data-i18n="diagSectionLabel">Диагностика</h2>
+          <p class="hint small" data-i18n="diagReportHint">Сохранит текстовый файл с версией, статусом сервера, настройками и последними ошибками — приложите его к сообщению об ошибке. Паролей и личных данных в файле нет.</p>
+          <button class="secondary-btn" id="diagReportBtn" data-i18n="diagReportBtn">Отчёт для баг-репорта</button>
+          <span class="hint small" id="appVersionLabel"></span>
+          <button class="secondary-btn" id="checkUpdateBtn" data-i18n="checkUpdateBtn">Проверить обновления</button>
+          <button class="secondary-btn" id="supportBtn" data-i18n="supportBtn">Поддержка</button>
         </div>
-        <label class="switch-row" style="margin-bottom:6px;">
-          <input type="checkbox" id="notifOnlyFavCb">
-          <span data-i18n="notifOnlyFav">Уведомлять только по избранному</span>
-        </label>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <span class="hint small" style="margin:0;" data-i18n="notifCooldownLabel">Пауза между уведомлениями</span>
-          <select id="notifCooldownSelect" style="width:auto;">
-            <option value="1">1</option>
-            <option value="5">5</option>
-            <option value="10">10</option>
-            <option value="30">30</option>
-            <option value="60">60</option>
-          </select>
-          <span class="hint small" style="margin:0;" data-i18n="formulaMinutesShort">мин</span>
-        </div>
-        <p class="hint small" id="notifPermissionHint" style="color:var(--amber);"></p>
-      </div>
-
-      <div class="settings-block">
-        <label data-i18n="interfaceSectionLabel">Интерфейс</label>
-        <label class="switch-row">
-          <input type="checkbox" id="experimentalUiToggle">
-          <span data-i18n="experimentalUiLabel">Экспериментальный интерфейс</span>
-        </label>
-        <p class="hint small" data-i18n="experimentalUiHint">Новый вид приложения: боковое меню, тёмная палитра и шрифты нового логотипа. Логика и данные те же — выключите, чтобы вернуть классический вид.</p>
-      </div>
-
-      <div class="settings-block" id="routeMarkersBlock">
-        <label data-i18n="routeMarkersLabel">Метки маршрутов</label>
-        <p class="hint small" data-i18n="routeMarkersHint">Как отмечать маршруты каждого типа в списках, карточках и табло: форма метки и что внутри.</p>
-        <div id="routeMarkersList"></div>
-      </div>
-
-      <div class="settings-block">
-        <label data-i18n="updatesSectionLabel">Обновления</label>
-        <label class="switch-row">
-          <input type="checkbox" id="betaUpdatesToggle">
-          <span data-i18n="betaUpdatesLabel">Получать бета-версии</span>
-        </label>
-        <p class="hint small" data-i18n="betaUpdatesHint">Приложение будет обновляться на пре-релизы — новые функции раньше всех, но возможны ошибки. Выключите, чтобы вернуться к стабильным версиям (обновление придёт, когда стабильная станет новее беты).</p>
-      </div>
-
-      <div class="settings-block">
-        <label data-i18n="diagSectionLabel">Диагностика</label>
-        <button class="secondary-btn" id="diagReportBtn" data-i18n="diagReportBtn">Отчёт для баг-репорта</button>
-        <p class="hint small" data-i18n="diagReportHint">Сохранит текстовый файл с версией, статусом сервера, настройками и последними ошибками — приложите его к сообщению об ошибке. Паролей и личных данных в файле нет.</p>
-      </div>
-
-      <div class="settings-block settings-footer" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-        <span class="hint small" id="appVersionLabel" style="opacity:0.6;"></span>
-        <button class="secondary-btn" id="checkUpdateBtn" data-i18n="checkUpdateBtn">Проверить обновления</button>
-        <button class="secondary-btn" id="supportBtn" data-i18n="supportBtn">Поддержка</button>
-      </div>
       </div>
     </section>
   </main>
@@ -853,12 +942,22 @@
 
   <script src="vendor/fabric.min.js"></script>
   <script src="vendor/lz-string.min.js"></script>
+  <script src="schemeCore.js"></script>
   <script src="routeMarkers.js"></script>
+  <script src="guide.js"></script>
+  <script src="guide-de.js"></script>
+  <script src="guide-fr.js"></script>
+  <script src="guide-pl.js"></script>
+  <script src="guide-pt.js"></script>
+  <script src="guide-cs.js"></script>
   <script src="app.js"></script>
+  <script src="editorUi.js"></script>
   <script src="boardEditor.js"></script>
   <script src="mapIcons.js"></script>
-  <script src="schemeCore.js"></script>
+  <script src="exportWatermark.js"></script>
   <script src="networkScheme.js"></script>
+  <script src="homeDispatch.js"></script>
+  <script src="homeVanilla.js"></script>
   <script src="i18n-extra.js"></script>
 </body>
 </html>

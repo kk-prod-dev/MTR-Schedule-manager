@@ -52,17 +52,33 @@
 
 <script src="vendor/lz-string.min.js"></script>
 <script src="mapIcons.js"></script>
+<script src="exportWatermark.js"></script>
 <script src="schemeCore.js"></script>
 <script>
 (function () {
   "use strict";
-  var ru = /^ru\b/i.test(navigator.language || "");
-  var T = ru
-    ? { fit: "Вписать", png: "Скачать PNG", untitled: "Схема сети", bad: "Схема повреждена или неполная. Попросите автора поделиться ей заново.",
-        gone: "Схема не открыта в приложении. Откройте её снова кнопкой «Открыть в браузере».", offline: "приложение закрыто — показана последняя версия" }
-    : { fit: "Fit", png: "Download PNG", untitled: "Network map", bad: "The map is damaged or incomplete. Ask the author to share it again.",
-        gone: "This map is not open in the app. Open it again with “Open in browser”.", offline: "app closed — showing the last version" };
-  document.documentElement.lang = ru ? "ru" : "en";
+  var translations = {
+    ru: { fit: "Вписать", png: "Скачать PNG", untitled: "Схема сети", bad: "Схема повреждена или неполная. Попросите автора поделиться ею заново.",
+      gone: "Схема не открыта в приложении. Откройте её снова кнопкой «Открыть в браузере».", offline: "приложение закрыто — показана последняя версия" },
+    en: { fit: "Fit", png: "Download PNG", untitled: "Network map", bad: "The map is damaged or incomplete. Ask the author to share it again.",
+      gone: "This map is not open in the app. Open it again with “Open in browser”.", offline: "app closed — showing the last version" },
+    de: { fit: "Einpassen", png: "PNG herunterladen", untitled: "Netzplan", bad: "Der Netzplan ist beschädigt oder unvollständig. Bitten Sie den Autor, ihn erneut zu teilen.",
+      gone: "Der Netzplan ist nicht in der App geöffnet. Öffnen Sie ihn erneut über „Im Browser öffnen“.", offline: "App geschlossen – letzte Version wird angezeigt" },
+    fr: { fit: "Ajuster à la fenêtre", png: "Télécharger le PNG", untitled: "Plan du réseau", bad: "Le plan est endommagé ou incomplet. Demandez à son auteur de le partager à nouveau.",
+      gone: "Le plan est fermé dans l’application. Rouvrez-le avec « Ouvrir dans le navigateur ».", offline: "application fermée • dernière version affichée" },
+    pl: { fit: "Dopasuj do okna", png: "Pobierz PNG", untitled: "Schemat sieci", bad: "Schemat jest uszkodzony lub niekompletny. Poproś autora o ponowne udostępnienie.",
+      gone: "Schemat jest zamknięty w aplikacji. Otwórz go ponownie przyciskiem „Otwórz w przeglądarce”.", offline: "aplikacja zamknięta • wyświetlono ostatnią wersję" },
+    pt: { fit: "Ajustar à janela", png: "Descarregar PNG", untitled: "Mapa da rede", bad: "O mapa está danificado ou incompleto. Peça ao autor para o partilhar novamente.",
+      gone: "O mapa está fechado na aplicação. Volte a abri-lo com «Abrir no navegador».", offline: "aplicação fechada • a mostrar a última versão" },
+    cs: { fit: "Přizpůsobit oknu", png: "Stáhnout PNG", untitled: "Schéma sítě", bad: "Schéma je poškozené nebo neúplné. Požádejte autora o opětovné sdílení.",
+      gone: "Schéma je v aplikaci zavřené. Znovu je otevřete tlačítkem „Otevřít v prohlížeči“.", offline: "aplikace je zavřená • zobrazena poslední verze" },
+  };
+  var lang = (navigator.languages || [navigator.language]).map(function (tag) {
+    return (tag || "").toLowerCase().split("-")[0];
+  }).find(function (tag) { return Object.hasOwn(translations, tag); }) || "en";
+  var T = translations[lang];
+  document.documentElement.lang = lang;
+  document.title = T.untitled + " — MTR Schedule Manager";
   document.getElementById("fitBtn").textContent = T.fit;
   document.getElementById("pngBtn").textContent = T.png;
 

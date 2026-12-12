@@ -1,6 +1,6 @@
 // Метки маршрутов: цветная фигура с номером или значком внутри, своя для каждого типа
-// транспорта (Настройки → «Метки маршрутов», settings.routeMarkers). Чистый модуль без
-// зависимостей от app.js: конфиг и номер маршрута передаются в html().
+// транспорта (Настройки → «Метки маршрутов», settings.routeMarkers).
+// Конфиг и номер маршрута передаются в html().
 // По умолчанию — кружок без содержимого, то есть прежний вид «цветная точка».
 (function () {
   const SHAPES = ["circle", "parallelogram", "plaque", "capsule", "square", "diamond", "hexagon", "triangle"];
@@ -40,14 +40,8 @@
     return /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(String(color || "")) ? color : "#8b8f9a";
   }
 
-  // Текст/значок внутри: светлый на тёмном цвете маршрута, тёмный на светлом
-  function inkFor(hex) {
-    let h = hex.slice(1);
-    if (h.length === 3) h = h.split("").map((c) => c + c).join("");
-    const ch = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
-      .map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
-    const lum = 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
-    return lum > 0.35 ? "#17141f" : "#ffffff";
+  function inkFor(color) {
+    return SchemeCore.textColorOn(safeColor(color));
   }
 
   function esc(s) {
@@ -84,5 +78,5 @@
     return `<span class="rmk rmk-${c.shape} rmk-${size} ${kind}" style="--rmk:${color};color:${inkFor(color)}"${title}>${inner}</span>`;
   }
 
-  window.RouteMarkers = { SHAPES, ICONS, CONTENTS, DEFAULT, KNOWN_TYPES, configFor, html, inkFor: (c) => inkFor(safeColor(c)) };
+  window.RouteMarkers = { SHAPES, ICONS, CONTENTS, DEFAULT, KNOWN_TYPES, configFor, html, safeColor, inkFor };
 })();

@@ -235,6 +235,7 @@ function buildStationSchedule(stationId) {
           dwellTimeMs: stops[idx].dwellTime ?? 0,
           deviationMs: group.deviation,
           tripOriginMs: t0,
+          relArrivalMs: departureInfo.isDraftEntry ? null : t0raw + arrivalOffset + group.deviation,
           arrivalMs,
           arrivalTime: formatTimeOfDay(arrivalMs),
           arrivalTimeShort: formatTimeOfDayShort(arrivalMs),
@@ -1114,6 +1115,7 @@ function stationConflictInfo(stationId, intervalMs) {
   }
 
   const conflictRouteIds = new Set();
+  const routePairs = new Map();
   // Считаем ЧИСЛО КОНФЛИКТНЫХ РЕЙСОВ (блоков), а не число задействованных
   // маршрутов — так же, как клиент на вкладке станции (conflictKeys.size).
   // Иначе при «слипании» рейсов одного маршрута сервер схлопывал бы счётчик
@@ -1135,6 +1137,10 @@ function stationConflictInfo(stationId, intervalMs) {
         conflictEntries.add(nxt);
         conflictRouteIds.add(cur.routeId);
         conflictRouteIds.add(nxt.routeId);
+        if (cur.routeId !== nxt.routeId) {
+          const pair = [cur.routeId, nxt.routeId].sort();
+          routePairs.set(JSON.stringify(pair), pair);
+        }
       }
     }
   }
@@ -1144,6 +1150,7 @@ function stationConflictInfo(stationId, intervalMs) {
     stationName: sched.stationName,
     conflictCount: conflictEntries.size,
     routeIds: Array.from(conflictRouteIds),
+    routePairs: [...routePairs.values()],
   };
 }
 
@@ -1249,9 +1256,37 @@ function getSchemeData() {
   return { stations, routes, fetchedAt: topology.fetchedAt };
 }
 
+function getDepartureProfile(shiftMs) {
+  const topology = store.getTopology();
+  const snapshot = store.getDepartures();
+  if (!topology || !snapshot) return null;
+  const routes = new Map(topology.routes.filter((route) => !route.hidden && route.stations?.length > 1)
+    .map((route) => [route.id, route]));
+  const currentTime = snapshot.currentTime || snapshot.fetchedAt;
+  const rows = [];
+  for (const entry of snapshot.departures || []) {
+    const route = routes.get(entry.id);
+    if (!route) continue;
+    // t0 points to the end of the last stop. First departure follows the first dwell.
+    const elapsed = route.stations.slice(1).reduce((total, stop, index) =>
+      total + (route.durations?.[index] || 0) + (stop.dwellTime || 0), 0);
+    const counts = Array(24).fill(0);
+    for (const group of entry.departures || []) {
+      for (const offset of group.departures || []) {
+        if (!Number.isFinite(offset)) continue;
+        const time = normalizeTimeOfDay(currentTime + offset - elapsed + shiftMs);
+        counts[Math.floor(time / 3600000)]++;
+      }
+    }
+    rows.push({ routeId: entry.id, counts });
+  }
+  return rows;
+}
+
 module.exports = {
   ...module.exports,
   getSchemeData,
+  getDepartureProfile,
   getAllConflictingStations,
   conflictCandidateIds,
   scanStationsForConflicts,

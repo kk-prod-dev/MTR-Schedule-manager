@@ -44,11 +44,11 @@ const NetworkScheme = (function () {
   const C = () => window.SchemeCore;
   let project = null;
   // alignTol — допуск выравнивания перегонов при построении, градусы (0 = выкл)
-  let ui = { mode: "timetable", types: null, live: false, alignTol: 15, compress: 5, minGap: 0, customIcons: [] };
+  let ui = { mode: "timetable", types: null, live: false, alignTol: 15, compress: 5, minGap: 0, customIcons: [], joinVertices: true };
   // что ставит инструмент «Значок»: категория, вариант, плашка, цвет или свой рисунок
   const iconPick = { icon: "park", variant: 0, plate: "circle", plateColor: "", fill: "", img: "" };
   const ICON_PX = 512, ICON_LIB_MAX = 30;
-  let schemeData = null;
+  let schemeData = null, schemeDataServer = null;
   let initialized = false;
   const el = {};
 
@@ -59,6 +59,9 @@ const NetworkScheme = (function () {
   let transferFirst = null;  // id станции — инструмент «пересадка»
   let drag = null;
   let hoverPt = null;
+  const NODE_HOVER_PX = 48; // радиус (экранные px), в котором показываются общие углы
+  let nodeHover = null;     // курсор в мировых координатах (только режим «выделение»)
+  let nodeKey = "";         // набор углов, с которым нарисован оверлей
   let undoStack = [], redoStack = [];
   let saveTimer = null;
   let liveData = null, liveTimer = null;
@@ -219,14 +222,91 @@ const NetworkScheme = (function () {
     for (let k = 1; k < steps; k++) out.push({ x: p.x + (dx / steps) * k, y: p.y + (dy / steps) * k });
     return out;
   }
-  // Варианты трассы перегона: прямой — один; иначе два излома (диагональ
-  // первой или в конце). Каждый — список промежуточных узлов, включая излом
-  function hopRoutes(a, b, grid) {
+  function hopElbows(a, b) {
     const dx = b.x - a.x, dy = b.y - a.y;
-    if (!dx || !dy || Math.abs(dx) === Math.abs(dy)) return [gridCellsBetween(a, b, grid)];
+    if (!dx || !dy || Math.abs(dx) === Math.abs(dy)) return [];
     const m = Math.min(Math.abs(dx), Math.abs(dy)), sx = Math.sign(dx), sy = Math.sign(dy);
-    return [{ x: a.x + sx * m, y: a.y + sy * m }, { x: b.x - sx * m, y: b.y - sy * m }]
-      .map((e) => [...gridCellsBetween(a, e, grid), e, ...gridCellsBetween(e, b, grid)]);
+    return [{ x: a.x + sx * m, y: a.y + sy * m }, { x: b.x - sx * m, y: b.y - sy * m }];
+  }
+
+  // Варианты трассы — списки промежуточных узлов, включая излом.
+  function hopRoutes(a, b, grid) {
+    const elbows = hopElbows(a, b);
+    if (!elbows.length) return [gridCellsBetween(a, b, grid)];
+    return elbows.map((e) => [...gridCellsBetween(a, e, grid), e, ...gridCellsBetween(e, b, grid)]);
+  }
+
+  const direction = (dx, dy) => Math.atan2(dy, dx);
+  const angleBetween = (a, b) => {
+    const diff = Math.abs(a - b);
+    return Math.min(diff, 2 * Math.PI - diff);
+  };
+  const turnCost = (a, b, original = Math.PI / 4) => {
+    const steps = Math.round(angleBetween(a, b) / (Math.PI / 4));
+    // Возврат по входящему отрезку допустим у реального разворота маршрута.
+    if (original >= 3 * Math.PI / 4) return steps === 4 ? 12 : steps * 3;
+    return [0, 3, 8, 24, 1000][steps] * (original <= Math.PI / 8 ? 2 : 1);
+  };
+  function worldTurn(a, b, c, stations) {
+    const p = stations.get(a), q = stations.get(b), r = stations.get(c);
+    if (!p || !q || !r || a === b || b === c) return undefined;
+    if ((p.x === q.x && p.z === q.z) || (q.x === r.x && q.z === r.z)) return undefined;
+    return angleBetween(direction(q.x - p.x, q.z - p.z), direction(r.x - q.x, r.z - q.z));
+  }
+
+  // Общий перегон получает один изгиб, оценённый по подходам всех линий.
+  function chooseElbows(seqs, pos, occ, grid, stations) {
+    const hops = new Map();
+    const dirs = (a, b, e) => [
+      direction((e || b).x - a.x, (e || b).y - a.y),
+      direction(b.x - (e || a).x, b.y - (e || a).y),
+    ];
+    for (const ids of seqs) {
+      for (const [from, to] of hopsOf(ids)) {
+        const key = hopKey(from, to);
+        if (hops.has(key)) continue;
+        const [a, b] = [pos.get(from < to ? from : to), pos.get(from < to ? to : from)];
+        const elbows = hopElbows(a, b);
+        const routes = hopRoutes(a, b, grid);
+        const options = routes.map((cells, i) => {
+          const elbow = elbows[i];
+          return { elbow, forward: dirs(a, b, elbow), reverse: dirs(b, a, elbow),
+            cost: 10 * cells.filter((q) => occ.has(pkey(q))).length };
+        });
+        hops.set(key, { options, index: options.length > 1 && options[1].cost < options[0].cost ? 1 : 0, turns: [] });
+      }
+    }
+    for (const ids of seqs) {
+      for (let i = 1; i < ids.length - 1; i++) {
+        const [a, b, c] = [ids[i - 1], ids[i], ids[i + 1]];
+        const inHop = hops.get(hopKey(a, b)), outHop = hops.get(hopKey(b, c));
+        if (!inHop || !outHop || inHop === outHop) continue;
+        const original = worldTurn(a, b, c, stations);
+        const cost = () => turnCost(
+          inHop.options[inHop.index][a < b ? "forward" : "reverse"][1],
+          outHop.options[outHop.index][b < c ? "forward" : "reverse"][0],
+          original,
+        );
+        inHop.turns.push(cost);
+        outHop.turns.push(cost);
+      }
+    }
+    for (let pass = 0; pass < 4; pass++) {
+      let changed = false;
+      for (const hop of hops.values()) {
+        if (hop.options.length < 2) continue;
+        const score = () => hop.options[hop.index].cost + hop.turns.reduce((sum, cost) => sum + cost(), 0);
+        const before = score();
+        hop.index = 1 - hop.index;
+        if (score() < before) changed = true;
+        else hop.index = 1 - hop.index;
+      }
+      if (!changed) break;
+    }
+    return new Map([...hops].flatMap(([key, hop]) => {
+      const { elbow } = hop.options[hop.index];
+      return elbow ? [[key, elbow]] : [];
+    }));
   }
 
   // via: hopKey -> точки трассы перегона, заданные заранее (от станции с
@@ -234,7 +314,6 @@ const NetworkScheme = (function () {
   function buildPath(ids, pos, occ, elbows, grid, via) {
     const pts = [];
     let prevDir = null;
-    const sgn = Math.sign;
     // излом, у которого трасса проходит через чужую станцию, — хуже
     const through = (a, e, b) => [...gridCellsBetween(a, e, grid), e, ...gridCellsBetween(e, b, grid)]
       .filter((q) => occ.has(pkey(q))).length;
@@ -250,29 +329,27 @@ const NetworkScheme = (function () {
         const list = ids[i - 1] < ids[i] ? fixed : fixed.slice().reverse();
         for (const q of list) pts.push({ x: q.x, y: q.y });
         const e = list[list.length - 1];
-        prevDir = sgn(b.x - e.x) + ":" + sgn(b.y - e.y);
+        prevDir = direction(b.x - e.x, b.y - e.y);
       } else if (dx && dy && Math.abs(dx) !== Math.abs(dy)) {
         const segKey = [ids[i - 1], ids[i]].sort().join("|");
         let e = elbows.get(segKey);
         if (!e) {
-          const m = Math.min(Math.abs(dx), Math.abs(dy));
-          const eDiag = { x: a.x + sgn(dx) * m, y: a.y + sgn(dy) * m };
-          const eStraight = { x: b.x - sgn(dx) * m, y: b.y - sgn(dy) * m };
-          const dirOf = (p, q) => sgn(q.x - p.x) + ":" + sgn(q.y - p.y);
+          const [eDiag, eStraight] = hopElbows(a, b);
           // и дальше: если следующий перегон ровный, в станцию лучше
           // приходить в его направлении — иначе станция окажется в изломе
           const c2 = i + 1 < ids.length ? pos.get(ids[i + 1]) : null;
           const ox = c2 && c2.x - b.x, oy = c2 && c2.y - b.y;
-          const nextDir = c2 && (ox || oy) && (!ox || !oy || Math.abs(ox) === Math.abs(oy)) ? dirOf(b, c2) : null;
-          const score = (c) => through(a, c, b) * 10 + (prevDir && dirOf(a, c) !== prevDir ? 1 : 0)
-            + (nextDir && dirOf(c, b) !== nextDir ? 1 : 0);
+          const nextDir = c2 && (ox || oy) && (!ox || !oy || Math.abs(ox) === Math.abs(oy)) ? direction(ox, oy) : null;
+          const score = (c) => through(a, c, b) * 10
+            + (prevDir === null ? 0 : turnCost(prevDir, direction(c.x - a.x, c.y - a.y)))
+            + (nextDir === null ? 0 : turnCost(direction(b.x - c.x, b.y - c.y), nextDir));
           e = score(eDiag) < score(eStraight) ? eDiag : eStraight;
           elbows.set(segKey, e);
         }
         pts.push({ x: e.x, y: e.y });
-        prevDir = sgn(b.x - e.x) + ":" + sgn(b.y - e.y);
+        prevDir = direction(b.x - e.x, b.y - e.y);
       } else {
-        prevDir = sgn(dx) + ":" + sgn(dy);
+        prevDir = direction(dx, dy);
       }
       pts.push(b);
     }
@@ -307,9 +384,10 @@ const NetworkScheme = (function () {
    * туда не встала другая станция. Возвращает пути групп (fixed[i] — путь,
    * который уже задан и не перестраивается).
    */
-  function slideOffBends(groups, fixed, pos, occ, movable, elbows, grid, style) {
+  function slideOffBends(groups, fixed, pos, occ, movable, grid, style, stations) {
     const via = new Map();
     const idsOf = groups.map((gr) => gr.fullIds.filter((id) => pos.has(id)).filter((id, i, arr) => i === 0 || id !== arr[i - 1]));
+    const elbows = chooseElbows(idsOf.filter((_, gi) => !fixed[gi]), pos, occ, grid, stations);
     const build = (gi) => buildPath(idsOf[gi], pos, occ, elbows, grid, via);
     const paths = groups.map((_, gi) => fixed[gi] || build(gi));
     const byStation = new Map();
@@ -665,20 +743,20 @@ const NetworkScheme = (function () {
    * перегон берётся, если он ровный). Проход трассы через чужую станцию —
    * штраф ×10, как в untangle.
    */
-  function unbend(pos, groups, movable, occ, grid) {
+  function unbend(pos, groups, movable, occ, grid, stations) {
     const seqs = groups.map((g) => g.fullIds.filter((id) => pos.has(id)).filter((id, i, a) => i === 0 || id !== a[i - 1]));
     const occBy = new Map();
     seqs.forEach((s, si) => s.forEach((id, i) => {
       if (!movable.has(id)) return;
       if (!occBy.has(id)) occBy.set(id, []);
-      occBy.get(id).push([si, i]);
+      occBy.get(id).push([si, i, worldTurn(s[i - 1], id, s[i + 1], stations)]);
     }));
     const at = new Map();
     for (const [id, p] of pos) at.set(pkey(p), id);
     const allHops = [];
     const seenHop = new Set();
     for (const s of seqs) for (const [a, b] of hopsOf(s)) { const k = hopKey(a, b); if (!seenHop.has(k)) { seenHop.add(k); allHops.push([a, b]); } }
-    const dirOf = (p, q) => Math.sign(q.x - p.x) + ":" + Math.sign(q.y - p.y);
+    const dirOf = (p, q) => direction(q.x - p.x, q.y - p.y);
     const octiHop = (p, q) => { const dx = q.x - p.x, dy = q.y - p.y; return (dx || dy) && (!dx || !dy || Math.abs(dx) === Math.abs(dy)); };
     // варианты трассы a→b: первый/последний шаг, излом, проходы сквозь станции
     const variants = (aId, bId) => {
@@ -704,7 +782,7 @@ const NetworkScheme = (function () {
     };
     const localCost = (id) => {
       let cost = 0;
-      for (const [si, i] of occBy.get(id)) {
+      for (const [si, i, original] of occBy.get(id)) {
         const s = seqs[si];
         const vin = i > 0 ? variants(s[i - 1], id) : [null];
         const vout = i + 1 < s.length ? variants(id, s[i + 1]) : [null];
@@ -714,9 +792,9 @@ const NetworkScheme = (function () {
         for (const a of vin) {
           for (const b of vout) {
             let c = 0;
-            if (a) c += a.elbow + 10 * a.through + (before && a.first !== before ? 3 : 0);
-            if (b) c += b.elbow + 10 * b.through + (after && b.last !== after ? 3 : 0);
-            if (a && b && a.last !== b.first) c += 3;
+            if (a) c += a.elbow + 10 * a.through + (before === null ? 0 : turnCost(before, a.first));
+            if (b) c += b.elbow + 10 * b.through + (after === null ? 0 : turnCost(b.last, after));
+            if (a && b) c += turnCost(a.last, b.first, original);
             best = Math.min(best, c);
           }
         }
@@ -763,14 +841,39 @@ const NetworkScheme = (function () {
    * пути до точки расхождения — та, что уходит левее, идёт левой полосой.
    * Полоса > 0 = слева от направления полилинии.
    */
-  function assignLanes(lines, pos) {
+  function assignLanes(lines, pos, stopsByStation, passesByStation) {
     const hops = new Map(); // hopKey -> { a, b, entries: [{ line, seq, idx }] }
     // сквозные проезды: "g>h" -> { g, h, v, keys:Set } — линии, идущие по
     // перегону g и сразу по h через общую станцию v
     const through = new Map();
     const laneKey = (line) => (line.group ? "g:" + line.group : line.id);
+    const P = (id) => pos.get(id);
+    const vsub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
+    const reverse = (v) => ({ x: -v.x, y: -v.y });
     lines.forEach((line, order) => {
       const ids = (line._fullIds || line.mtrStationIds).filter((id, i, arr) => i === 0 || id !== arr[i - 1]);
+      const reversedIds = ids.slice().reverse();
+      // Направление ветки у узла задаёт ближайший отрезок трассы.
+      // Хорда до следующей станции может смотреть в другую сторону после излома.
+      let pointIdx = 0;
+      const arms = ids.map((id) => {
+        const p = P(id);
+        let at = pointIdx;
+        while (at < line.points.length) {
+          const q = line.points[at];
+          if (q.x === p.x && q.y === p.y) break;
+          at++;
+        }
+        if (at === line.points.length) return null;
+        pointIdx = at + 1;
+        const ray = (step) => {
+          for (let i = at + step; line.points[i]; i += step) {
+            const q = line.points[i];
+            if (q.x !== p.x || q.y !== p.y) return vsub(q, p);
+          }
+        };
+        return { back: ray(-1), forward: ray(1) };
+      });
       line._hopLanes = [];
       for (let i = 0; i + 1 < ids.length; i++) {
         const a = ids[i], b = ids[i + 1];
@@ -787,12 +890,12 @@ const NetworkScheme = (function () {
         const h = hops.get(k);
         // последовательность в ориентации перегона a→b
         const fwd = ids[i] === h.a;
-        const seq = fwd ? ids : [...ids].reverse();
+        const seq = fwd ? ids : reversedIds;
         const idx = fwd ? i : ids.length - 2 - i;
         // и в обратной ориентации (для сравнения в системе хода другой линии)
-        const seqR = fwd ? [...ids].reverse() : ids;
+        const seqR = fwd ? reversedIds : ids;
         const idxR = seq.length - 2 - idx;
-        const entry = { line, order, seq, idx, seqR, idxR, dir: fwd ? 1 : -1, hopIdx: i };
+        const entry = { line, order, seq, idx, seqR, idxR, arms, dir: fwd ? 1 : -1, hopIdx: i };
         // объединённые линии (и повторный проезд одной линии по тому же перегону) — одной полосой
         // (раньше проверялась только группа — линия с разворотом по тому же
         // пути занимала две полосы и рисовалась узкой петлёй)
@@ -800,21 +903,25 @@ const NetworkScheme = (function () {
         if (twin) (twin.dups || (twin.dups = [])).push(entry); else h.entries.push(entry);
       }
     });
-    const P = (id) => pos.get(id);
-    const vsub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
+    function rayAt(entry, seq, i, step, refDir) {
+      const alongLine = entry.dir === refDir;
+      const arm = entry.arms[alongLine ? i : seq.length - 1 - i];
+      const direction = step * (alongLine ? 1 : -1);
+      return arm?.[direction === 1 ? "forward" : "back"] || vsub(P(seq[i + step]), P(seq[i]));
+    }
     const leftness = (v, t) => Math.atan2(v.x * t.y - v.y * t.x, v.x * t.x + v.y * t.y);
     // Идём по общему пути от станции (i1 в s1, i2 в s2) шагом step, пока линии
-    // совпадают. Если одна линия пропускает остановки, а через 1–4 станции
-    // пути снова сходятся — это не расхождение, идём дальше (иначе порядок
-    // решала бы почти нулевая разница углов и линии «переплетались»).
+    // совпадают. Ищем пропуск остановок только вдоль общего направления.
+    // Близкое повторное соединение разных веток — отдельная развилка.
     // Возвращает последнюю общую станцию перед настоящим расхождением или
     // null, если одна из линий закончилась.
-    function walk(s1, i1, s2, i2, step) {
+    function walk(s1, i1, s2, i2, step, ray1, ray2) {
       const inside = (s, i) => i >= 0 && i < s.length;
       for (;;) {
         const n1 = i1 + step, n2 = i2 + step;
         if (!inside(s1, n1) || !inside(s2, n2)) return null;
         if (s1[n1] === s2[n2]) { i1 = n1; i2 = n2; continue; }
+        if (Math.abs(leftness(ray1(i1, step), ray2(i2, step))) > MIN_ANGLE) return { i1, i2 };
         let rejoin = null;
         for (let k1 = 1; k1 <= 4 && !rejoin; k1++) {
           for (let k2 = 1; k2 <= 4; k2++) {
@@ -839,19 +946,20 @@ const NetworkScheme = (function () {
       const s1 = flip ? e1.seqR : e1.seq, s2 = flip ? e2.seqR : e2.seq;
       const i1 = flip ? e1.idxR : e1.idx, i2 = flip ? e2.idxR : e2.idx;
       const inRef = (r) => r * ref.dir; // результат в системе ref → в системе перегона
+      const ray1 = (i, step) => rayAt(e1, s1, i, step, ref.dir);
+      const ray2 = (i, step) => rayAt(e2, s2, i, step, ref.dir);
       // назад: та линия, что приходит левее (относительно хода ref), — левее
-      const rb = walk(s1, i1, s2, i2, -1);
+      const rb = walk(s1, i1, s2, i2, -1, ray1, ray2);
       if (rb) {
-        const v = P(s1[rb.i1]), t = vsub(P(s1[rb.i1 + 1]), v);
-        const back = { x: -t.x, y: -t.y };
-        const l1 = -leftness(vsub(P(s1[rb.i1 - 1]), v), back), l2 = -leftness(vsub(P(s2[rb.i2 - 1]), v), back);
+        const back = reverse(ray1(rb.i1, 1));
+        const l1 = -leftness(ray1(rb.i1, -1), back), l2 = -leftness(ray2(rb.i2, -1), back);
         if (Math.abs(l1 - l2) > MIN_ANGLE) return inRef(l2 - l1);
       }
       // вперёд: та, что уходит левее, — левее
-      const rf = walk(s1, i1 + 1, s2, i2 + 1, 1);
+      const rf = walk(s1, i1 + 1, s2, i2 + 1, 1, ray1, ray2);
       if (rf) {
-        const w = P(s1[rf.i1]), t = vsub(w, P(s1[rf.i1 - 1]));
-        const l1 = leftness(vsub(P(s1[rf.i1 + 1]), w), t), l2 = leftness(vsub(P(s2[rf.i2 + 1]), w), t);
+        const t = reverse(ray1(rf.i1, -1));
+        const l1 = leftness(ray1(rf.i1, 1), t), l2 = leftness(ray2(rf.i2, 1), t);
         if (Math.abs(l1 - l2) > MIN_ANGLE) return inRef(l2 - l1);
       }
       // расхождения нет (общий путь целиком) — по номеру линии
@@ -872,6 +980,54 @@ const NetworkScheme = (function () {
       if (!byG.has(r.g)) byG.set(r.g, []);
       byG.get(r.g).push(r);
     }
+    // У прямой станции с остановками и пропусками держим останавливающиеся
+    // линии рядом. Порядок выбирается для всего общего пучка, иначе полосы
+    // поменялись бы местами прямо перед пеньками.
+    const stopBlocks = new Map(), visited = new Set();
+    const members = (e) => [e, ...(e.dups || [])];
+    for (const [seed, hop] of (passesByStation.size ? hops : [])) {
+      if (hop.entries.length < 3 || visited.has(seed)) continue;
+      const component = [seed];
+      visited.add(seed);
+      let stops = null, conflicting = false;
+      for (const hk of component) {
+        const h = hops.get(hk);
+        for (const r of byH.get(hk) || []) {
+          const g = hops.get(r.g);
+          if (r.g === hk || r.keys.size !== h.entries.length || g.entries.length !== h.entries.length) continue;
+          if (!visited.has(r.g)) { visited.add(r.g); component.push(r.g); }
+          const stopIds = stopsByStation.get(r.v), passIds = passesByStation.get(r.v);
+          if (!stopIds || !passIds) continue;
+          const arm = (hop) => {
+            const e = hop.entries[0];
+            return hop.a === r.v ? rayAt(e, e.seq, e.idx, 1, 1) : rayAt(e, e.seq, e.idx + 1, -1, 1);
+          };
+          if (Math.abs(leftness(arm(h), reverse(arm(g)))) > MIN_ANGLE) continue;
+          const groupStops = h.entries.filter((e) => members(e).some((m) => stopIds.has(m.line.id)));
+          if (groupStops.length < 2 || groupStops.length === h.entries.length) continue;
+          if (!h.entries.every((e) => groupStops.includes(e) || members(e).some((m) => passIds.has(m.line.id)))) continue;
+          const keys = new Set(groupStops.map((e) => laneKey(e.line)));
+          if (!stops) stops = keys;
+          else if (keys.size !== stops.size || [...keys].some((k) => !stops.has(k))) conflicting = true;
+        }
+      }
+      if (stops && !conflicting) for (const hk of component) stopBlocks.set(hk, stops);
+    }
+
+    function groupStops(hk, order) {
+      const stops = stopBlocks.get(hk);
+      if (!stops) return order;
+      const stopping = [], passing = [];
+      let passed = 0;
+      for (const e of order) {
+        if (stops.has(laneKey(e.line))) stopping.push({ e, passed });
+        else { passing.push(e); passed++; }
+      }
+      // Медиана числа пропусков перед каждой остановкой даёт меньше всего
+      // перестановок. Внутренний порядок обеих групп сохраняется.
+      const cut = stopping[Math.floor(stopping.length / 2)].passed;
+      return [...passing.slice(0, cut), ...stopping.map(({ e }) => e), ...passing.slice(cut)];
+    }
     const posIn = new Map(); // hopKey -> Map(laneKey -> позиция; больше = левее в системе перегона a→b)
     const sIn = (hk, v) => (hops.get(hk).b === v ? 1 : -1); // приезд в v по перегону: совпадает с a→b?
     const sOut = (hk, v) => (hops.get(hk).a === v ? 1 : -1); // отъезд из v
@@ -889,12 +1045,17 @@ const NetworkScheme = (function () {
     // пустая полоса — к центру пучок вернётся под значком станции
     function inheritFrom(hk) {
       const list = hops.get(hk).entries;
-      for (const r of byH.get(hk) || []) {
+      const neighbours = byH.get(hk) || [];
+      const block = stopBlocks.get(hk);
+      const sameBundle = (r) => stopBlocks.get(r.g) === block;
+      const sources = block ? neighbours.slice().sort((a, b) => Number(sameBundle(b)) - Number(sameBundle(a))) : neighbours;
+      for (const r of sources) {
         if (r.g === hk || !posIn.has(r.g) || !list.every((e) => r.keys.has(laneKey(e.line)))) continue;
         const pg = posIn.get(r.g), sg = sIn(r.g, r.v) * sOut(hk, r.v);
         const val = (e) => pg.get(laneKey(e.line)) * sg; // больше = левее в системе hk
         if (list.some((e) => val(e) == null || Number.isNaN(val(e)))) continue;
         const sorted = list.slice().sort((a, b) => val(b) - val(a));
+        if (groupStops(hk, sorted).some((e, i) => e !== sorted[i])) continue;
         const vals = sorted.map(val);
         // в станции — тоже, если пучок без дыр и смещён от оси не больше
         // чем на полосу: одиночная линия после развилки иначе делала
@@ -930,7 +1091,7 @@ const NetworkScheme = (function () {
       }
       const idx = list.map((_, i) => i).sort((i, j) => score[j] - score[i] || cmp(list[i], list[j]));
       const m = new Map();
-      idx.forEach((i, k) => assign(m, list[i], (n - 1) / 2 - k));
+      groupStops(hk, idx.map((i) => list[i])).forEach((e, k) => assign(m, e, (n - 1) / 2 - k));
       posIn.set(hk, m);
     }
     const frontier = new Map();
@@ -1204,7 +1365,7 @@ const NetworkScheme = (function () {
     const freshSet = new Set(fresh);
     gridAlign(pos, allHops, alignable, freshSet, occ, grid);
     untangle(pos, allHops, alignable, freshSet, occ, grid);
-    unbend(pos, groups, freshSet, occ, grid);
+    unbend(pos, groups, freshSet, occ, grid, stById);
 
     const usedPrev = new Set();
     const plan = groups.map((g) => {
@@ -1218,7 +1379,7 @@ const NetworkScheme = (function () {
         && !g.fullIds.some((s) => freshSet.has(s)) && old.points.length >= 2;
       return { id, old, ids, sameRoute };
     });
-    const paths = slideOffBends(groups, plan.map((x) => (x.sameRoute ? x.old.points : null)), pos, occ, freshSet, new Map(), grid, prev.style);
+    const paths = slideOffBends(groups, plan.map((x) => (x.sameRoute ? x.old.points : null)), pos, occ, freshSet, grid, prev.style, stById);
     // первый по порядку MTR маршрут каждого номера — его цвет и название
     const firstOfNumber = new Map();
     for (const g of groups) {
@@ -1253,28 +1414,29 @@ const NetworkScheme = (function () {
     // скрытые линии полос не занимают (как в relayoutLanes): иначе после
     // пересборки в пучках видимых линий оставались дыры под скрытых соседей
     const visible = lines.filter((l) => !l.hidden);
+    const passesByStation = new Map();
+    for (const l of lines) for (const sid of l.mtrPassIds) {
+      if (!passesByStation.has(sid)) passesByStation.set(sid, new Set());
+      passesByStation.get(sid).add(l.id);
+    }
     splitOverlaps(visible, insertPoint);
     withJunctions(visible, [...stLines.keys()], pos);
-    assignLanes(visible, pos);
+    assignLanes(visible, pos, stLines, passesByStation);
     compactLanes(visible);
     lines.forEach((l) => { if (l.hidden) { delete l.lanes; delete l._fullIds; } });
     const lineIds = new Set(lines.map((l) => l.id));
     const userLines = prevLines.filter((l) => !isMtr(l.id, P_LINE));
 
-    const passMap = new Map();
-    for (const g of groups) for (const sid of g.pass) {
-      if (!passMap.has(sid)) passMap.set(sid, []);
-      passMap.get(sid).push(lineIdOf(g));
-    }
     const stations = [];
     for (const [id, lset] of stLines) {
       const s = stById.get(id);
       const nm = splitName(s.name);
       const old = prevStations.get(id);
       const myLines = [...lset];
+      const passLineIds = [...(passesByStation.get(id) || [])];
       if (old) {
         const keepUser = old.lineIds.filter((l) => !isMtr(l, P_LINE));
-        const st = Object.assign({}, old, { lineIds: [...myLines, ...keepUser], passLineIds: passMap.get(id) || [], mtrName: s.name });
+        const st = Object.assign({}, old, { lineIds: [...myLines, ...keepUser], passLineIds, mtrName: s.name });
         // переименование в MTR доходит до схемы, если имя не правили вручную
         const oldNm = splitName(old.mtrName);
         if (old.name === oldNm.name) st.name = nm.name;
@@ -1284,7 +1446,7 @@ const NetworkScheme = (function () {
         const p = pos.get(id);
         stations.push({
           id: P_ST + id, mtrStationId: id, mtrName: s.name, name: nm.name, sub: nm.sub,
-          x: p.x, y: p.y, style: "auto", label: { pos: "auto", angle: 0 }, lineIds: myLines, passLineIds: passMap.get(id) || [],
+          x: p.x, y: p.y, style: "auto", label: { pos: "auto", angle: 0 }, lineIds: myLines, passLineIds,
         });
       }
     }
@@ -1403,6 +1565,7 @@ const NetworkScheme = (function () {
     lastDrawn = C().render(el.scene, project, { live: ui.live ? liveData : null, highlight: hl });
     applyView();
     renderOverlay();
+    updateDocStats();
   }
 
   // ------------------------------------------------------------
@@ -1421,7 +1584,7 @@ const NetworkScheme = (function () {
     const mk = C().el;
     const z = project.view.zoom;
     const s = 8 / z;
-    const b = C().shapeBox(sh);
+    const b = C().shapeBox(sh, project.style.fontFamily);
     const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
     const rot = sh.type === "line" ? 0 : sh.rot;
     if (sh.type === "line") {
@@ -1453,12 +1616,125 @@ const NetworkScheme = (function () {
     return geo ? geo.c : st;
   }
 
+  // По одному <g data-kind="badge" data-line> на видимый значок.
+  function badgeNodes(stId) {
+    if (!el.scene) return [];
+    return Array.from(el.scene.querySelectorAll('[data-kind="badge"]')).filter((n) => n.getAttribute("data-id") === stId);
+  }
+  function badgeBox(stId, lineId) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const n of badgeNodes(stId)) {
+      if (lineId && n.getAttribute("data-line") !== lineId) continue;
+      let b;
+      try { b = n.getBBox(); } catch (e) { continue; }
+      x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.width); y1 = Math.max(y1, b.y + b.height);
+    }
+    return x0 === Infinity ? null : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  function badgeOffset(badge, lineId) {
+    if (!lineId) return { x: badge.dx, y: badge.dy };
+    const [, x, y] = badge.offsets.find(([id]) => id === lineId) || [lineId, 0, 0];
+    return { x, y };
+  }
+
+  function setBadgeOffset(badge, lineId, { x, y }) {
+    if (!lineId) {
+      badge.dx = Math.max(-2000, Math.min(2000, x));
+      badge.dy = Math.max(-2000, Math.min(2000, y));
+      return;
+    }
+    badge.offsets = badge.offsets.filter(([id]) => id !== lineId);
+    if (x || y) badge.offsets.push([lineId, Math.max(-20000, Math.min(20000, x)), Math.max(-20000, Math.min(20000, y))]);
+  }
+  function badgeTargets() {
+    if (sel?.kind !== "badge") return [];
+    return sel.badges.flatMap(({ id, lineId }) => {
+      const st = project.stations.find((s) => s.id === id);
+      const line = project.lines.find((l) => l.id === lineId);
+      return st && line ? [{ st, line }] : [];
+    });
+  }
+  // Бейдж на карте — одна плашка на все линии с тем же номером и цветом (раскладка
+  // сворачивает их по ключу «номер|цвет»), поэтому правка идёт по всем таким линиям
+  // карты и по объединённым с ними. Набор берётся ОДИН раз — в начале правки (фокус
+  // поля / открытие запроса): по ходу набора номер уже другой, а пустой номер
+  // совпал бы со всеми безномерными линиями цвета. Без номера — только линия и её группа
+  function badgeSyncSet(line) {
+    const base = (line.number || "") ? project.lines.filter((l) => (l.number || "") === line.number && l.color === line.color) : [line];
+    const out = new Set();
+    for (const l of base.length ? base : [line]) groupOf(l).forEach((m) => out.add(m));
+    return [...out];
+  }
+  function applyBadgeNumber(set, v) { set.forEach((l) => { l.number = v; }); }
+  function editBadgeNumber() {
+    if (sel?.kind !== "badge" || sel.badges.length !== 1) return;
+    const line = badgeTargets()[0]?.line;
+    if (!line) return;
+    const old = line.number || "";
+    const set = badgeSyncSet(line);
+    askText(tt("schemeAskBadgeNumber"), old, (raw) => {
+      // пустой номер убрал бы бейдж (и выделение стало бы невидимым) — оставляем прежний;
+      // тот же номер — не шаг истории
+      const v = String(raw).trim();
+      if (!v || v === old) return;
+      pushHistory();
+      applyBadgeNumber(set, v);
+      changed();
+    });
+  }
+  // «Удалить» у блока номеров — скрыть; вернуть можно в свойствах станции
+  function hideSelectedBadges() {
+    const targets = badgeTargets();
+    if (!targets.length) return;
+    pushHistory();
+    for (const { st, line } of targets) {
+      if (!st.badge.hiddenLineIds.includes(line.id)) st.badge.hiddenLineIds.push(line.id);
+    }
+    const { st } = targets[0];
+    sel = targets.every((t) => t.st === st) ? { kind: "station", id: st.id } : null;
+    changed();
+  }
+
   // выделенная линия вместе с объединёнными с ней — для подсветки
   function highlightSet() {
     if (!sel || sel.kind !== "line") return null;
     const ln = project.lines.find((l) => l.id === sel.id);
     if (!ln) return null;
     return new Set(project.lines.filter((l) => l === ln || (ln.group && l.group === ln.group)).map((l) => l.id));
+  }
+
+  // Общие углы линий (вершины не в станциях): Map pkey → {x, y}
+  function cornerNodes() {
+    const stKeys = new Set(project.stations.map((st) => pkey(st)));
+    const nodes = new Map();
+    for (const l of project.lines) {
+      for (const p of l.points) {
+        const k = pkey(p);
+        if (!stKeys.has(k) && !nodes.has(k)) nodes.set(k, { x: p.x, y: p.y });
+      }
+    }
+    return nodes;
+  }
+
+  // Какие углы показывать сейчас. Без выделения линии все углы сразу не рисуем —
+  // на крупном масштабе они выглядят как «оставшиеся» точки снятой линии. Видны:
+  // углы в NODE_HOVER_PX от курсора, выделенный угол и узлы группы.
+  // key — состав набора, по нему mousemove решает, нужна ли перерисовка.
+  function visibleNodes() {
+    const none = { list: [], key: "" };
+    if (tool !== "select" || project.view.zoom * project.grid < 9) return none;
+    if (sel && sel.kind === "line") return none;
+    if (drag && drag.type !== "node") return none;
+    const all = cornerNodes();
+    const out = new Map();
+    if (nodeHover) {
+      const r = NODE_HOVER_PX / project.view.zoom;
+      for (const [k, n] of all) if (Math.hypot(n.x - nodeHover.x, n.y - nodeHover.y) <= r) out.set(k, n);
+    }
+    if (sel && sel.kind === "node") out.set(pkey(sel), { x: sel.x, y: sel.y });
+    if (group) for (const k of group.nodes) if (all.has(k)) out.set(k, all.get(k));
+    const list = [...out.values()];
+    return { list, key: [...out.keys()].sort().join("|") };
   }
 
   // ключ подсветки, с которым нарисована сцена: выделение меняется без render()
@@ -1485,6 +1761,7 @@ const NetworkScheme = (function () {
     const stKeys = new Set(project.stations.map((st) => pkey(st)));
     const selLine = sel && sel.kind === "line" ? project.lines.find((l) => l.id === sel.id) : null;
     if (tool === "select" && selLine) {
+      nodeKey = "";
       const disp = C().vertexDisplayPoints(project, selLine);
       selLine.points.forEach((q, i) => {
         if (stKeys.has(pkey(q))) return;
@@ -1495,15 +1772,11 @@ const NetworkScheme = (function () {
           "data-kind": "vertex", "data-id": selLine.id, "data-idx": i, "stroke-width": 1.5 / z,
         }, g);
       });
-    } else if (tool === "select" && z * project.grid >= 9) {
-      const nodes = new Map();
-      for (const l of project.lines) {
-        for (const p of l.points) {
-          const k = pkey(p);
-          if (!stKeys.has(k) && !nodes.has(k)) nodes.set(k, { x: p.x, y: p.y });
-        }
-      }
-      for (const n of nodes.values()) {
+    } else {
+      // общие углы — только рядом с курсором, выделенный и узлы группы
+      const vis = visibleNodes();
+      nodeKey = vis.key;
+      for (const n of vis.list) {
         const active = (sel && sel.kind === "node" && sel.x === n.x && sel.y === n.y) || (group && group.nodes.has(pkey(n)));
         mk("rect", {
           x: n.x - s / 2, y: n.y - s / 2, width: s, height: s, rx: 1.5 / z,
@@ -1520,13 +1793,21 @@ const NetworkScheme = (function () {
       group.shapes.forEach((id) => {
         const sh = project.shapes.find((x) => x.id === id);
         if (!sh) return;
-        const b = C().shapeBox(sh);
+        const b = C().shapeBox(sh, project.style.fontFamily);
         mk("rect", { x: b.x, y: b.y, width: b.w, height: b.h, class: "sc-shape-box", "stroke-width": 1.5 / z }, g);
       });
     }
     if (sel && sel.kind === "shape") {
       const sh = project.shapes.find((x) => x.id === sel.id);
       if (sh && tool === "select") drawShapeHandles(g, sh);
+    }
+    if (sel && sel.kind === "badge") {
+      for (const { id, lineId } of sel.badges) {
+        const bb = badgeBox(id, lineId);
+        if (!bb) continue;
+        const pd = 3 / z;
+        mk("rect", { x: bb.x - pd, y: bb.y - pd, width: bb.w + pd * 2, height: bb.h + pd * 2, rx: 3 / z, class: "sc-shape-box", "stroke-width": 1.5 / z }, g);
+      }
     }
     if (sel && sel.kind === "transfer") {
       const tr = project.transfers.find((x) => x.id === sel.id);
@@ -1581,6 +1862,7 @@ const NetworkScheme = (function () {
     return {
       kind: node.getAttribute("data-kind"), id: node.getAttribute("data-id"), idx: Number(node.getAttribute("data-idx")),
       x: Number(node.getAttribute("data-x")), y: Number(node.getAttribute("data-y")), h: node.getAttribute("data-h"),
+      line: node.getAttribute("data-line"),
     };
   }
   const stationAt = (p, tol) => project.stations.find((s) => Math.hypot(s.x - p.x, s.y - p.y) <= tol);
@@ -1675,8 +1957,21 @@ const NetworkScheme = (function () {
       renderProps();
       return;
     }
-    if (hit.kind === "label" || hit.kind === "badge") {
-      // подпись и блок номеров двигаются сами по себе, выделяется станция
+    if (hit.kind === "badge" && hit.line) {
+      const badges = sel?.kind === "badge" ? sel.badges : [];
+      const selected = badges.find((b) => b.id === hit.id && b.lineId === hit.line);
+      const picked = { id: hit.id, lineId: hit.line };
+      const next = e.shiftKey ? (selected ? badges.filter((b) => b !== selected) : [...badges, picked])
+        : (selected ? badges : [picked]);
+      sel = next.length ? { kind: "badge", badges: next } : null;
+      group = null;
+      renderOverlay();
+      renderProps();
+      if (!e.shiftKey) startDrag(e, "badge", hit.id, hit.line);
+      return;
+    }
+    if (hit.kind === "label") {
+      // подпись двигается сама по себе, выделяется станция
       sel = { kind: "station", id: hit.id };
       renderOverlay();
       renderProps();
@@ -1901,7 +2196,7 @@ const NetworkScheme = (function () {
     for (const st of project.stations) { stKeys.add(pkey(st)); if (inside(st.x, st.y)) g.stations.add(st.id); }
     for (const l of project.lines) for (const q of l.points) if (!stKeys.has(pkey(q)) && inside(q.x, q.y)) g.nodes.add(pkey(q));
     for (const sh of project.shapes) {
-      const b = C().shapeBox(sh);
+      const b = C().shapeBox(sh, project.style.fontFamily);
       if (inside(b.x + b.w / 2, b.y + b.h / 2)) g.shapes.add(sh.id);
     }
     if (g.stations.size === 1 && !g.nodes.size && !g.shapes.size) { sel = { kind: "station", id: [...g.stations][0] }; group = null; }
@@ -2047,10 +2342,22 @@ const NetworkScheme = (function () {
     }
     const q = rotPt(w, c0, -d.rot);
     let x1 = b0.x, y1 = b0.y, x2 = b0.x + b0.w, y2 = b0.y + b0.h;
-    if (d.h.includes("w")) x1 = Math.min(q.x, x2 - 4);
-    if (d.h.includes("e")) x2 = Math.max(q.x, x1 + 4);
-    if (d.h.includes("n")) y1 = Math.min(q.y, y2 - 4);
-    if (d.h.includes("s")) y2 = Math.max(q.y, y1 + 4);
+    if (e && e.shiftKey && d.h.length === 2 && b0.w > 0 && b0.h > 0) {
+      // Shift + угловая ручка: пропорции box0 сохраняются, противоположный
+      // угол неподвижен; ведущая ось — та, где курсор ушёл дальше (в долях)
+      const sx = d.h.includes("w") ? -1 : 1, sy = d.h.includes("n") ? -1 : 1;
+      const ax = sx < 0 ? x2 : x1, ay = sy < 0 ? y2 : y1;
+      const kMin = 4 / Math.min(b0.w, b0.h);
+      const k = Math.max(kMin, (q.x - ax) * sx / b0.w, (q.y - ay) * sy / b0.h);
+      const nw = Math.max(4, Math.round(b0.w * k)), nh = Math.max(4, Math.round(b0.h * k));
+      if (sx < 0) x1 = ax - nw; else x2 = ax + nw;
+      if (sy < 0) y1 = ay - nh; else y2 = ay + nh;
+    } else {
+      if (d.h.includes("w")) x1 = Math.min(q.x, x2 - 4);
+      if (d.h.includes("e")) x2 = Math.max(q.x, x1 + 4);
+      if (d.h.includes("n")) y1 = Math.min(q.y, y2 - 4);
+      if (d.h.includes("s")) y2 = Math.max(q.y, y1 + 4);
+    }
     const nc = rotPt({ x: (x1 + x2) / 2, y: (y1 + y2) / 2 }, c0, d.rot);
     sh.w = Math.round(x2 - x1);
     sh.h = Math.round(y2 - y1);
@@ -2060,9 +2367,9 @@ const NetworkScheme = (function () {
 
   // Станция, лежащая на отрезке своей линии (а не в вершине), встраивается
   // в неё вершиной — иначе при перетаскивании линия за ней не пойдёт
-  function anchorStation(s) {
+  function anchorStation(s, includePasses = false) {
     for (const l of project.lines) {
-      if (!s.lineIds.includes(l.id) || l.points.some((q) => q.x === s.x && q.y === s.y)) continue;
+      if (!(s.lineIds.includes(l.id) || (includePasses && s.passLineIds.includes(l.id))) || l.points.some((q) => q.x === s.x && q.y === s.y)) continue;
       const near = C().nearestOnPolyline(l.points, s);
       if (near && near.dist < 1) insertPoint(l, near.seg + 1, { x: s.x, y: s.y });
     }
@@ -2212,7 +2519,7 @@ const NetworkScheme = (function () {
     applyView();
   }
 
-  function startDrag(e, type, id) {
+  function startDrag(e, type, id, lineId) {
     const w = toWorld(e);
     let orig;
     if (type === "station") { const s = project.stations.find((x) => x.id === id); orig = { x: s.x, y: s.y }; }
@@ -2220,9 +2527,12 @@ const NetworkScheme = (function () {
     else if (type === "vertex") { const q = project.lines.find((l) => l.id === id).points[sel.vidx]; orig = { x: q.x, y: q.y }; }
     else if (type === "shape") { const s = project.shapes.find((x) => x.id === id); orig = { x: s.x, y: s.y }; }
     else if (type === "label") { const s = project.stations.find((x) => x.id === id); orig = { x: s.label.dx, y: s.label.dy }; }
-    else if (type === "badge") { const s = project.stations.find((x) => x.id === id); orig = { x: s.badge.dx, y: s.badge.dy }; }
+    else if (type === "badge") { const s = project.stations.find((x) => x.id === id); orig = badgeOffset(s.badge, lineId); }
     else orig = { x: project.legend.x, y: project.legend.y };
     drag = { type, id, start: w, orig, last: orig, snapshot: JSON.stringify(project), moved: false };
+    if (type === "badge") {
+      drag.badges = badgeTargets().map(({ st, line }) => ({ badge: st.badge, id: line.id, offset: badgeOffset(st.badge, line.id) }));
+    }
   }
 
   // Угол линий: все вершины всех линий в этой точке двигаются вместе
@@ -2247,6 +2557,9 @@ const NetworkScheme = (function () {
       return;
     }
     const w = toWorld(e);
+    // углы по наведению: пока тянем угол — следим за курсором без отдельной
+    // перерисовки (её делает render()); без drag — только если набор углов изменился
+    nodeHover = drag || (el.svg.contains(e.target) && tool === "select") ? w : null;
     if (drag) {
       if (drag.type === "marquee") { marquee.x1 = w.x; marquee.y1 = w.y; renderOverlay(); return; }
       if (drag.type === "terrain") { paintTerrain(drag, drag.lastW, w); drag.lastW = w; hoverPt = w; renderOverlay(); return; }
@@ -2301,7 +2614,10 @@ const NetworkScheme = (function () {
       }
       else if (drag.type === "shape") { const sh = project.shapes.find((x) => x.id === drag.id); sh.x = np.x; sh.y = np.y; }
       else if (drag.type === "label") { const st = project.stations.find((x) => x.id === drag.id); st.label.dx = np.x; st.label.dy = np.y; }
-      else if (drag.type === "badge") { const st = project.stations.find((x) => x.id === drag.id); st.badge.dx = np.x; st.badge.dy = np.y; }
+      else if (drag.type === "badge") {
+        const dx = np.x - drag.orig.x, dy = np.y - drag.orig.y;
+        for (const { badge, id, offset } of drag.badges) setBadgeOffset(badge, id, { x: offset.x + dx, y: offset.y + dy });
+      }
       else { project.legend.x = np.x; project.legend.y = np.y; }
       drag.last = np;
       render();
@@ -2313,7 +2629,7 @@ const NetworkScheme = (function () {
     } else if (tool === "terrain") {
       hoverPt = w;
       renderOverlay();
-    }
+    } else if (tool === "select" && visibleNodes().key !== nodeKey) renderOverlay();
   }
 
   function onMouseUp() {
@@ -2378,9 +2694,10 @@ const NetworkScheme = (function () {
   }
 
   function renameSelection() {
+    if (sel && sel.kind === "badge") { editBadgeNumber(); return; }
     if (sel && sel.kind === "station") {
       const st = project.stations.find((s) => s.id === sel.id);
-      if (st) askText(tt("schemeAskStation"), st.name, (v) => { pushHistory(); st.name = v; changed(); });
+      if (st) askText(tt("schemeAskStation"), st.name, (v) => { pushHistory(); st.name = v; changed(); }, true);
     } else if (sel && sel.kind === "line") {
       const l = project.lines.find((x) => x.id === sel.id);
       if (l) askText(tt("schemeAskLine"), l.name, (v) => { pushHistory(); l.name = v; changed(); });
@@ -2395,6 +2712,14 @@ const NetworkScheme = (function () {
     if (tool === "line") { finishLine(); return; }
     if (!hit || tool !== "select") return;
     if (hit.kind === "label") { sel = { kind: "station", id: hit.id }; group = null; renameSelection(); return; }
+    if (hit.kind === "badge" && hit.line && !e.shiftKey) {
+      sel = { kind: "badge", badges: [{ id: hit.id, lineId: hit.line }] };
+      group = null;
+      renderOverlay();
+      renderProps();
+      editBadgeNumber();
+      return;
+    }
     if (hit.kind === "station") {
       const st = project.stations.find((s) => s.id === hit.id);
       if (!st) return;
@@ -2415,9 +2740,9 @@ const NetworkScheme = (function () {
 
   // ---- Копирование стиля ----
   const STYLE_KEYS = {
-    station: ["style", "fill", "stroke", "strokeW", "size", "labelSize", "labelColor"],
+    station: ["style", "fill", "stroke", "strokeW", "size", "labelSize", "labelColor", "fontFamily", "markerRotation"],
     line: ["color", "width", "dash", "offset"],
-    shape: ["fill", "stroke", "strokeW", "opacity", "dash", "rx", "fontSize", "bold", "align", "italic", "font", "lineH", "letterSp"],
+    shape: ["fill", "stroke", "strokeW", "opacity", "dash", "rx", "fontSize", "bold", "align", "italic", "font", "lineH", "letterSp", "fontFamily"],
   };
   function selectedObject() {
     if (!sel) return null;
@@ -2518,6 +2843,19 @@ const NetworkScheme = (function () {
     return { k, steps, p: { x: Math.round(a.x + (ab.x * k) / steps), y: Math.round(a.y + (ab.y * k) / steps) } };
   }
 
+  function splitSharedSegment(line, direction, point, centre = point) {
+    for (const other of project.lines) {
+      if (other === line || other.hidden) continue;
+      // Work backwards: one route may traverse the same corridor twice.
+      for (let i = other.points.length - 2; i >= 0; i--) {
+        const hit = C().nearestOnPolyline([other.points[i], other.points[i + 1]], centre);
+        if (!hit || hit.dist > 0.001 || hit.t <= 0 || hit.t >= 1) continue;
+        if (Math.abs(hit.dir.x * direction.y - hit.dir.y * direction.x) > 0.00001) continue;
+        insertPoint(other, i + 1, { ...point });
+      }
+    }
+  }
+
   function insertVertex(lineId, w) {
     const line = project.lines.find((l) => l.id === lineId);
     if (!line) return;
@@ -2528,7 +2866,8 @@ const NetworkScheme = (function () {
     if (s.k <= 0 || s.k >= s.steps) return;
     pushHistory();
     insertPoint(line, near.seg + 1, s.p);
-    sel = { kind: "node", x: s.p.x, y: s.p.y };
+    if (ui.joinVertices) splitSharedSegment(line, near.dir, s.p, C().nearestOnPolyline([a, b], s.p).point);
+    sel = ui.joinVertices ? { kind: "node", x: s.p.x, y: s.p.y } : { kind: "line", id: line.id, vidx: near.seg + 1 };
     changed();
   }
 
@@ -2560,6 +2899,7 @@ const NetworkScheme = (function () {
       id: "st-" + Date.now().toString(36), name: tt("schemeNewStation", { n: nStations }), sub: "",
       x: p.x, y: p.y, style: "auto", label: { pos: "auto", angle: 0 }, lineIds: onLines,
     };
+    st.badge = { dx: 0, dy: 0, hide: false, offsets: [], hiddenLineIds: [] };
     project.stations.push(st);
     sel = { kind: "station", id: st.id };
     changed();
@@ -2576,6 +2916,14 @@ const NetworkScheme = (function () {
         color: drawing.color, width: null, dash: "solid", offset: 0, points: pts,
       };
       project.lines.push(line);
+      if (ui.joinVertices) {
+        for (let i = 1; i < pts.length; i++) {
+          const segment = C().nearestOnPolyline([pts[i - 1], pts[i]], pts[i]);
+          if (!segment) continue;
+          splitSharedSegment(line, segment.dir, pts[i - 1]);
+          splitSharedSegment(line, segment.dir, pts[i]);
+        }
+      }
       for (const st of project.stations) {
         if (pts.some((q) => q.x === st.x && q.y === st.y) && !st.lineIds.includes(line.id)) st.lineIds.push(line.id);
       }
@@ -2620,6 +2968,7 @@ const NetworkScheme = (function () {
       return;
     }
     if (!sel) return;
+    if (sel.kind === "badge") { hideSelectedBadges(); return; }
     pushHistory();
     if (sel.kind === "station") {
       project.stations = project.stations.filter((s) => s.id !== sel.id);
@@ -2675,6 +3024,7 @@ const NetworkScheme = (function () {
     tool = name;
     transferFirst = null;
     hoverPt = null;
+    nodeHover = null;
     // кисть рельефа ничего не выделяет — панель справа показывает слои
     if (name === "terrain") clearSelection();
     el.toolBtns.forEach((b) => b.classList.toggle("active", b.dataset.tool === name));
@@ -2688,6 +3038,14 @@ const NetworkScheme = (function () {
   function fitView() {
     const b = C().bounds(project);
     if (!b) return;
+    for (const badges of lastDrawn?.badges.values() || []) {
+      for (const { box } of badges) {
+        b.minX = Math.min(b.minX, box.cx - box.hw);
+        b.minY = Math.min(b.minY, box.cy - box.hh);
+        b.maxX = Math.max(b.maxX, box.cx + box.hw);
+        b.maxY = Math.max(b.maxY, box.cy + box.hh);
+      }
+    }
     const r = el.svg.getBoundingClientRect();
     if (!r.width || !r.height) return;
     const pad = 60;
@@ -2752,6 +3110,37 @@ const NetworkScheme = (function () {
     return input;
   }
   function textInput(value, apply) { return bindEdit(h("input", { type: "text", value: value || "" }), apply); }
+  function sharedVertexField() {
+    const input = h("input", { type: "checkbox", checked: ui.joinVertices });
+    input.addEventListener("change", () => { ui.joinVertices = input.checked; scheduleSave(); });
+    return field("schemeJoinVertices", input);
+  }
+
+  function stationNameInput(st) {
+    const input = h("textarea", { rows: "2", maxlength: "160", class: "scheme-list-name", "aria-label": tt("schemeFieldName") });
+    input.value = st.name;
+    return bindEdit(input, (value) => { st.name = value; });
+  }
+
+  let installedFonts;
+  function fontField(target) {
+    let list = document.getElementById("schemeFontFamilies");
+    if (!list) {
+      list = h("datalist", { id: "schemeFontFamilies" });
+      document.body.append(list);
+    }
+    const input = h("input", { type: "text", list: list.id, maxlength: "100", value: target.fontFamily || "", placeholder: project.style.fontFamily || "Segoe UI" });
+    input.addEventListener("focus", async () => {
+      if (!window.queryLocalFonts || list.children.length) return;
+      try {
+        installedFonts ||= window.queryLocalFonts();
+        const families = [...new Set((await installedFonts).map((font) => font.family))].sort((a, b) => a.localeCompare(b));
+        list.replaceChildren(...families.map((value) => h("option", { value })));
+      } catch { installedFonts = null; } // A typed family still works if enumeration is unavailable.
+    });
+    return field("schemeFontFamily", bindEdit(input, (value) => { target.fontFamily = value.trim(); }, "change"));
+  }
+
   function numInput(value, min, max, apply, placeholder) {
     return bindEdit(h("input", { type: "number", min, max, value: value == null ? "" : value, placeholder }), apply);
   }
@@ -2813,6 +3202,7 @@ const NetworkScheme = (function () {
 
   function stationFields(st) {
     return [
+      field("schemeFieldRotation", numInput(st.markerRotation || 0, -360, 360, (v) => { st.markerRotation = Math.max(-360, Math.min(360, Number(v) || 0)); })),
       field("schemeFieldStationStyle", selectInput(st.style, C().STATION_STYLES.map((s) => [s, tt("schemeStStyle_" + s)]), (v) => { st.style = v; })),
       field("schemeFieldTransferStyle", selectInput(st.transferStyle || "", [["", tt("schemeTrStyle_default")], ...C().TRANSFER_STYLES.map((x) => [x, tt("schemeTrStyle_" + x)])], (v) => { st.transferStyle = v; })),
       field("schemeFieldFill", optColor(st.fill, project.style.stationFill, (v) => { st.fill = v; })),
@@ -2821,6 +3211,7 @@ const NetworkScheme = (function () {
       field("schemeFieldSize", slider(st.size, 0.3, 4, 0.1, (v) => { st.size = v; })),
       field("schemeFieldLabelPos", selectInput(st.label.pos, C().LABEL_POS.map((s) => [s, tt("schemeLabelPos_" + s)]), (v) => { st.label.pos = v; })),
       field("schemeFieldLabelAngle", selectInput(st.label.angle, C().LABEL_ANGLES.map((a) => [a, a + "°"]), (v) => { st.label.angle = Number(v); })),
+      fontField(st),
       field("schemeFieldLabelSize", optNum(st.labelSize, 6, 48, 1, (v) => { st.labelSize = v; }, String(project.style.labelSize))),
       field("schemeFieldLabelColor", optColor(st.labelColor, project.style.labelColor, (v) => { st.labelColor = v; })),
       ...stationExtraFields(st),
@@ -2875,7 +3266,12 @@ const NetworkScheme = (function () {
       rows.push(field("schemeFieldBadgeShow", checkInput(!st.badge.hide, (v) => { st.badge.hide = !v; })));
       rows.push(field("schemeFieldEndStyle", selectInput(st.endStyle || "", [["", tt("schemeEndStyle_default")], ...C().END_STYLES.map((x) => [x, tt("schemeEndStyle_" + x)])], (v) => { st.endStyle = v; })));
       rows.push(field("schemeFieldEndSize", optNum(st.endSize, 0.5, 4, 0.1, (v) => { st.endSize = v; }, "auto")));
-      if (st.badge.dx || st.badge.dy) rows.push(h("div", { class: "scheme-btn-row" }, [reset("schemeBadgeReset", () => { st.badge.dx = 0; st.badge.dy = 0; })]));
+      if (st.badge.dx || st.badge.dy || st.badge.offsets.length) {
+        rows.push(h("div", { class: "scheme-btn-row" }, [reset("schemeBadgeReset", () => {
+          setBadgeOffset(st.badge, null, { x: 0, y: 0 });
+          st.badge.offsets = [];
+        })]));
+      }
     }
     return rows;
   }
@@ -3079,7 +3475,7 @@ const NetworkScheme = (function () {
     } else if (sh.type === "text") {
       const ta = bindEdit(h("textarea", { rows: "3" }), (v) => { sh.text = v; });
       ta.value = sh.text;
-      rows.push(field("schemeFieldText", ta));
+      rows.push(field("schemeFieldText", ta), fontField(sh));
       rows.push(field("schemeFieldFontSize", numInput(sh.fontSize, 6, 200, (v) => { sh.fontSize = Math.max(6, Math.min(200, Number(v) || 16)); })));
       rows.push(field("schemeFieldFont", selectInput(sh.font || "", Object.keys(C().TEXT_FONTS).map((k) => [k, tt("schemeFont_" + (k || "default"))]), (v) => { sh.font = v; })));
       rows.push(field("schemeFieldLineH", numInput(sh.lineH, 0.8, 4, (v) => { sh.lineH = Math.max(0.8, Math.min(4, Number(v) || 1.2)); }, "1.2")));
@@ -3110,10 +3506,10 @@ const NetworkScheme = (function () {
   }
 
   // Списки для быстрого переименования линий и станций
-  function renameLists() {
+  function renameLists(routesOnly = false) {
     const wrap = h("div", { class: "scheme-lists" });
     const lines = project.lines.filter((l) => l.points.length >= 2);
-    if (lines.length) {
+    if (routesOnly && lines.length) {
       wrap.append(h("div", { class: "scheme-props-title", text: tt("schemeListLines") }));
       // показ линий по типам (например, скрыть автобусы, не удаляя их)
       const typeCount = new Map();
@@ -3132,35 +3528,50 @@ const NetworkScheme = (function () {
       // у каждой объединённой группы своя обводка — чтобы группы различались
       const groupIds = [...new Set(lines.filter((l) => l.group).map((l) => l.group))].sort();
       const groupColor = (g) => RING_COLORS[groupIds.indexOf(g) % RING_COLORS.length];
+      const merge = button("schemeMergeBtn", mergeLines);
+      const unmerge = button("schemeUnmergeBtn", () => { const ids = new Set(mergePick); mergePick.clear(); unmergeLines(ids); });
+      const counter = h("span", { class: "hint small", role: "status" });
+      const update = () => {
+        const picked = lines.filter((l) => mergePick.has(l.id));
+        merge.disabled = picked.length < 2;
+        unmerge.disabled = !picked.some((l) => l.group);
+        counter.textContent = tt("schemePickedCount", { n: picked.length });
+      };
+      update();
+      wrap.append(h("div", { class: "scheme-btn-row" }, [merge, unmerge]), counter);
+      const search = h("input", { type: "search", placeholder: tt("schemeFindRoute"), "aria-label": tt("schemeFindRoute") });
+      search.value = routeInspectorQuery;
+      wrap.append(search);
+      const rows = [];
+      const filterRows = () => {
+        const term = routeInspectorQuery.trim().toLocaleLowerCase();
+        rows.forEach(([row, l]) => { row.hidden = !(l.number + " " + l.name).toLocaleLowerCase().includes(term); });
+      };
+      search.addEventListener("input", () => { routeInspectorQuery = search.value; filterRows(); });
       lines.forEach((l) => {
         const pick = h("input", { type: "checkbox", class: "scheme-list-pick", title: tt("schemeMergePick") });
         pick.checked = mergePick.has(l.id);
-        pick.addEventListener("change", () => { if (pick.checked) mergePick.add(l.id); else mergePick.delete(l.id); });
+        pick.addEventListener("change", () => { if (pick.checked) mergePick.add(l.id); else mergePick.delete(l.id); update(); });
         const eye = h("button", {
-          type: "button", class: "icon-btn scheme-eye" + (l.hidden ? " off" : ""), title: tt("schemeToggleLine"),
+          type: "button", class: "icon-btn scheme-eye" + (l.hidden ? " off" : ""), title: tt("schemeToggleLine"), "aria-pressed": String(!l.hidden), "aria-label": tt("schemeToggleLine") + " · " + (l.number || l.name),
           onclick: () => { pushHistory(); l.hidden = !l.hidden; relayoutLanes(); changed(); },
         }, [eyeIcon(!!l.hidden)]);
         const colorInp = bindEdit(h("input", { type: "color", value: l.color, class: "scheme-list-color" }), (v) => { l.color = v; shareGroupProps(l); });
         if (l.group) colorInp.style.outline = "2px solid " + groupColor(l.group);
-        wrap.append(h("div", { class: "scheme-list-row" + (l.group ? " is-merged" : "") + (l.hidden ? " is-hidden" : "") }, [
-          eye,
-          pick,
-          colorInp,
-          bindEdit(h("input", { type: "text", value: l.number, class: "scheme-list-num", title: tt("schemeFieldNumber") }), (v) => { l.number = v.slice(0, 24); }),
-          bindEdit(h("input", { type: "text", value: l.name, class: "scheme-list-name", title: tt("schemeFieldName") }), (v) => { l.name = v; }),
-          h("button", { type: "button", class: "icon-btn", text: "◎", title: tt("schemeSelectLine"), onclick: () => { clearSelection(); sel = { kind: "line", id: l.id }; renderOverlay(); renderProps(); } }),
-        ]));
+        const row = h("div", { class: "scheme-managed-route" }, [
+          h("label", { class: "scheme-pick-route" }, [pick, h("strong", { text: [l.number, l.name].filter(Boolean).join(" · ") || l.id })]),
+          h("div", { class: "scheme-route-actions" }, [
+            eye, h("span", { text: tt(l.hidden ? "schemeHidden" : "schemeShown") }), colorInp,
+            button("schemeSelectLine", () => { clearSelection(); sel = { kind: "line", id: l.id }; routesInspector = false; renderOverlay(); renderProps(); }),
+          ]),
+        ]);
+        if (l.group) row.append(h("small", { text: tt("schemeMergedInfo", { n: lines.filter((member) => member.group === l.group).length }) }));
+        wrap.append(row);
+        rows.push([row, l]);
       });
+      filterRows();
     }
-    if (lines.length > 1) {
-      wrap.append(
-        h("p", { class: "hint small", text: tt("schemeMergeHint") }),
-        h("div", { class: "scheme-btn-row" }, [
-          button("schemeMergeBtn", mergeLines),
-          button("schemeUnmergeBtn", () => { unmergeLines(new Set(mergePick)); mergePick.clear(); renderProps(); }),
-        ]),
-      );
-    }
+    if (routesOnly) return wrap;
     wrap.append(h("div", { class: "scheme-props-title", text: tt("schemeListStations") }));
     const search = h("input", { type: "text", placeholder: tt("schemeSearchStations") });
     const box = h("div", { class: "scheme-station-list" });
@@ -3168,7 +3579,7 @@ const NetworkScheme = (function () {
       const q = search.value.trim().toLowerCase();
       const hits = project.stations.filter((s) => !q || (s.name + " " + s.sub).toLowerCase().includes(q)).slice(0, 40);
       box.replaceChildren(...hits.map((s) => h("div", { class: "scheme-list-row" }, [
-        bindEdit(h("input", { type: "text", value: s.name, class: "scheme-list-name" }), (v) => { s.name = v; }),
+        stationNameInput(s),
         h("button", { type: "button", class: "icon-btn", text: "◎", title: tt("schemeFindStation"), onclick: () => focusStation(s.id) }),
       ])));
     };
@@ -3194,12 +3605,109 @@ const NetworkScheme = (function () {
     scheduleSave();
   }
 
+  function reorderButtons(index, count, update) {
+    return h("span", { class: "scheme-btn-row" }, [-1, 1].map((step) => {
+      const label = tt(step < 0 ? "schemeMoveUp" : "schemeMoveDown");
+      return h("button", {
+        type: "button", class: "icon-btn", text: step < 0 ? "↑" : "↓",
+        title: label, "aria-label": label, disabled: index + step < 0 || index + step >= count,
+        onclick: () => { pushHistory(); update(step); changed(); },
+      });
+    }));
+  }
+
+  function reordered(keys, index, step) {
+    [keys[index], keys[index + step]] = [keys[index + step], keys[index]];
+    return keys;
+  }
+
+  function schemeLineLabel(line) {
+    const swatch = h("i", { class: "scheme-order-swatch", "aria-hidden": "true" });
+    swatch.style.backgroundColor = line.color;
+    return h("span", { class: "scheme-order-label" }, [
+      swatch, h("span", { text: [line.number, line.name].filter(Boolean).join(" · ") || line.id }),
+    ]);
+  }
+
+  function trackOrderFields(st) {
+    const arms = C().stationApproaches(project, st).filter(([, rows]) => rows.length > 1);
+    if (!arms.length && !st.trackOrder.length) return document.createDocumentFragment();
+    const arrows = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"];
+    return h("section", { class: "scheme-order" }, [
+      h("div", { class: "scheme-props-title", text: tt("schemeTrackOrder") }),
+      h("p", { class: "hint small", text: tt("schemeTrackOrderHint") }),
+      ...arms.map(([dir, rows]) => h("fieldset", null, [
+        h("legend", { text: arrows[dir] }),
+        ...rows.map(({ line }, index) => h("div", { class: "scheme-order-row" }, [
+          schemeLineLabel(line),
+          reorderButtons(index, rows.length, (step) => {
+            anchorStation(st, true);
+            st.trackOrder = st.trackOrder.filter(([d]) => d !== dir);
+            st.trackOrder.push([dir, reordered(rows.map(({ key }) => key), index, step)]);
+          }),
+        ])),
+      ])),
+      st.trackOrder.length && button("schemeOrderAutomatic", () => {
+        pushHistory();
+        st.trackOrder = [];
+        changed();
+      }),
+    ]);
+  }
+
+  function legendFields() {
+    const legend = project.legend;
+    const rows = C().legendRows(project);
+    return [
+      field("schemeFieldShowLegend", checkInput(legend.show, (v) => { legend.show = v; })),
+      field("schemeFieldLegendTitle", textInput(legend.title, (v) => { legend.title = v; })),
+      field("schemeFieldLabelSize", numInput(legend.size, 6, 48, (v) => {
+        legend.size = v === "" ? null : Math.max(6, Math.min(48, Number(v) || 12));
+      }, String(project.style.labelSize))),
+      field("schemeFieldLabelColor", colorInput(legend.textColor, (v) => { legend.textColor = v; })),
+      field("schemeFieldBg", colorInput(legend.bg, (v) => { legend.bg = v; })),
+      ...rows.map(({ line, key, name, hidden }, index) => {
+        const update = (newName, newHidden) => {
+          legend.rows = legend.rows.filter(([id]) => id !== key);
+          if (newName || newHidden) legend.rows.push([key, newName, newHidden]);
+        };
+        return h("div", { class: "scheme-order legend-row" }, [
+          h("div", { class: "scheme-order-row" }, [
+            schemeLineLabel(line),
+            reorderButtons(index, rows.length, (step) => {
+              legend.order = reordered(rows.map((row) => row.key), index, step);
+            }),
+          ]),
+          field("schemeLegendRowName", textInput(name, (v) => { name = v; update(name, hidden); })),
+          field("schemeLegendRowVisible", checkInput(!hidden, (v) => { hidden = !v; update(name, hidden); })),
+        ]);
+      }),
+      (legend.order.length || legend.rows.length) && button("schemeLegendResetRows", () => {
+        pushHistory();
+        legend.order = [];
+        legend.rows = [];
+        changed();
+      }),
+    ];
+  }
+
+  let routesInspector = false, routeInspectorQuery = "";
   function renderProps() {
     const box = el.props;
     if (!box) return;
     box.replaceChildren();
     const title = (key) => h("div", { class: "scheme-props-title", text: tt(key) });
 
+    if (project.lines.length) {
+      const switcher = h("div", { class: "scheme-inspector-switch", role: "group" });
+      for (const [routes, key] of [[false, "schemeProperties"], [true, "tabRoutes"]]) {
+        const tab = button(key, () => { routesInspector = routes; renderProps(); });
+        tab.setAttribute("aria-pressed", String(routesInspector === routes));
+        switcher.append(tab);
+      }
+      box.append(switcher);
+      if (routesInspector) { box.append(renameLists(true)); return; }
+    }
     if (group) {
       const n = group.stations.size, m = group.shapes.size, k = group.nodes.size;
       box.append(title("schemePropGroup"), h("p", { class: "hint small", text: tt("schemeGroupInfo", { s: n, f: m, n: k }) }));
@@ -3227,8 +3735,9 @@ const NetworkScheme = (function () {
       if (!st) { sel = null; return renderProps(); }
       box.append(
         title("schemePropStation"),
-        field("schemeFieldName", textInput(st.name, (v) => { st.name = v; })),
+        field("schemeFieldName", stationNameInput(st)),
         field("schemeFieldSub", textInput(st.sub, (v) => { st.sub = v; })),
+        trackOrderFields(st),
         ...stationFields(st),
         styleButtons(),
       );
@@ -3237,6 +3746,54 @@ const NetworkScheme = (function () {
       }
       if (st.mtrStationId) box.append(button("schemeOpenSchedule", () => openStation(st.mtrStationId)));
       box.append(button("schemeDelete", deleteSelection, "secondary-btn danger"));
+      return;
+    }
+    if (sel && sel.kind === "badge") {
+      const targets = badgeTargets();
+      if (!targets.length) { sel = null; return renderProps(); }
+      box.append(title("schemePropBadge"));
+      for (const line of new Set(targets.map((target) => target.line))) {
+        // правка номера — line.number (+ объединённые): меняются все бейджи линии на карте и в легенде
+        const chip = h("span", { class: "scheme-badge-chip", text: line.number || "" });
+        const col = /^#[0-9a-fA-F]{6}$/.test(line.color) ? line.color : "#888888";
+        const lum = (0.299 * parseInt(col.slice(1, 3), 16) + 0.587 * parseInt(col.slice(3, 5), 16) + 0.114 * parseInt(col.slice(5, 7), 16)) / 255;
+        Object.assign(chip.style, { background: col, color: lum > 0.6 ? "#111827" : "#ffffff", padding: "2px 8px", borderRadius: "5px", fontWeight: "700", minWidth: "28px", textAlign: "center", flex: "none" });
+        // набор линий — на фокусе (начало серии правок); пустое значение в линии не пишем,
+        // поле при уходе возвращается к последнему номеру: бейдж не исчезает из-под выделения
+        const inp = h("input", { type: "text", value: line.number || "" });
+        let set = null, pushed = false;
+        inp.addEventListener("focus", () => { set = badgeSyncSet(line); pushed = false; });
+        inp.addEventListener("input", () => {
+          const v = inp.value.trim();
+          if (!v) return;
+          if (!set) set = badgeSyncSet(line);
+          if (!pushed) { pushHistory(); pushed = true; }
+          applyBadgeNumber(set, v);
+          chip.textContent = v;
+          render();
+          scheduleSave();
+        });
+        inp.addEventListener("blur", () => { inp.value = line.number || ""; });
+        const row = h("label", { class: "scheme-field scheme-badge-row" }, [chip, inp]);
+        Object.assign(row.style, { flexDirection: "row", alignItems: "center", gap: "8px" });
+        box.append(row);
+      }
+      if (targets.some(({ st, line }) => {
+        const { x, y } = badgeOffset(st.badge, line.id);
+        return x || y;
+      })) box.append(button("schemeBadgeReset", () => {
+        pushHistory();
+        targets.forEach(({ st, line }) => setBadgeOffset(st.badge, line.id, { x: 0, y: 0 }));
+        changed();
+      }));
+      box.append(button("schemeBadgeHide", hideSelectedBadges));
+      if (targets.every(({ st }) => st === targets[0].st)) {
+        box.append(button("schemeBadgeSelectStation", () => {
+          sel = { kind: "station", id: targets[0].st.id };
+          renderOverlay();
+          renderProps();
+        }));
+      }
       return;
     }
     if (tool === "terrain" && !sel && !group) {
@@ -3279,6 +3836,7 @@ const NetworkScheme = (function () {
       const bump = (d) => () => { pushHistory(); line.offset = Math.max(-8, Math.min(8, line.offset + d)); shareGroupProps(line); offsetVal.textContent = String(line.offset); render(); scheduleSave(); };
       box.append(
         title("schemePropLine"),
+        sharedVertexField(),
         field("schemeFieldName", textInput(line.name, (v) => { line.name = v; })),
         field("schemeFieldNumber", textInput(line.number, (v) => { line.number = v; })),
         field("schemeFieldColor", colorInput(line.color, (v) => { line.color = v; shareGroupProps(line); })),
@@ -3315,7 +3873,11 @@ const NetworkScheme = (function () {
       box.append(button("schemeDelete", deleteSelection, "secondary-btn danger"));
       return;
     }
-    // Ничего не выбрано / легенда — общие настройки схемы
+    if (sel?.kind === "legend") {
+      box.append(title("schemePropLegend"), ...legendFields().filter(Boolean));
+      return;
+    }
+    // Ничего не выбрано — общие настройки схемы
     const st = project.style;
     box.append(
       title("schemePropScheme"),
@@ -3324,6 +3886,7 @@ const NetworkScheme = (function () {
         h("button", { type: "button", class: "secondary-btn", text: "−", title: tt("schemeMapScaleDown"), onclick: () => scaleMap(0.5) }),
         h("button", { type: "button", class: "secondary-btn", text: "+", title: tt("schemeMapScaleUp"), onclick: () => scaleMap(2) }),
       ])),
+      sharedVertexField(),
       title("schemePropLook"),
       field("schemeFieldLineWidth", slider(st.lineWidth, 1, 24, 1, (v) => { st.lineWidth = v; })),
       field("schemeFieldLaneGap", slider(st.laneGap, 0, 8, 0.5, (v) => { st.laneGap = v; })),
@@ -3336,6 +3899,7 @@ const NetworkScheme = (function () {
       field("schemeFieldEndOutline", checkInput(st.endOutline, (v) => { st.endOutline = v; })),
       field("schemeFieldStationFill", colorInput(st.stationFill, (v) => { st.stationFill = v; })),
       field("schemeFieldStationStroke", colorInput(st.stationStroke, (v) => { st.stationStroke = v; })),
+      fontField(st),
       field("schemeFieldLabelSize", numInput(st.labelSize, 6, 48, (v) => { st.labelSize = Math.max(6, Math.min(48, Number(v) || 12)); })),
       field("schemeFieldLabelColor", colorInput(st.labelColor, (v) => { st.labelColor = v; })),
       field("schemeFieldLabelAuto", checkInput(st.labelAuto, (v) => { st.labelAuto = v; })),
@@ -3343,7 +3907,11 @@ const NetworkScheme = (function () {
       ...riconAllFields(),
       title("schemePropLegend"),
       field("schemeFieldShowLegend", checkInput(project.legend.show, (v) => { project.legend.show = v; })),
-      field("schemeFieldLegendTitle", textInput(project.legend.title, (v) => { project.legend.title = v; })),
+      button("schemeLegendEdit", () => {
+        sel = { kind: "legend", id: "legend" };
+        renderOverlay();
+        renderProps();
+      }),
       h("p", { class: "hint small", text: tt("schemeStats", { lines: project.lines.length, stations: project.stations.length, transfers: project.transfers.length }) }),
       renameLists(),
     );
@@ -3403,12 +3971,51 @@ const NetworkScheme = (function () {
   }
 
   async function loadSchemeData(force) {
-    if (schemeData && !force) return schemeData;
+    const server = typeof currentServerKey === "function" ? currentServerKey() : "";
+    if (schemeData && schemeDataServer === server && !force) return schemeData;
     const res = await fetch("/api/scheme-data");
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || res.status);
+    if (typeof currentServerKey === "function" && server !== currentServerKey()) return loadSchemeData();
+    schemeDataServer = server;
     schemeData = body;
     return body;
+  }
+
+  function renderRoutePicker(entry) {
+    const picked = new Set(entry.routeIds);
+    const search = h("input", { type: "search", placeholder: tt("schemeFindRoute"), "aria-label": tt("schemeFindRoute") });
+    const list = h("div", { class: "scheme-route-choices" });
+    const routes = schemeData.routes.filter((r) => r.stationIds.length >= 2);
+    const count = h("span", { class: "hint small", role: "status" });
+    const updateCount = () => {
+      const n = routes.filter((r) => picked.has(r.id)).length;
+      count.textContent = tt("schemePickedCount", { n });
+    };
+    const fill = () => {
+      const q = search.value.trim().toLocaleLowerCase();
+      const names = new Map(schemeData.stations.map((s) => [s.id, s.name]));
+      const rows = [];
+      for (const route of routes) {
+        const ids = route.stationIds;
+        const title = [route.number, route.name].filter(Boolean).join(" · ") || route.id;
+        const stops = [names.get(ids[0]), names.get(ids[ids.length - 1])].filter(Boolean).join(" → ");
+        if (!(title + " " + stops).toLocaleLowerCase().includes(q)) continue;
+        const cb = h("input", { type: "checkbox", checked: picked.has(route.id) });
+        cb.addEventListener("change", () => {
+          if (cb.checked) picked.add(route.id); else picked.delete(route.id);
+          entry.routeIds = [...picked];
+          updateCount();
+          scheduleSave();
+        });
+        rows.push(h("label", {}, [cb, h("span", {}, [h("strong", { text: title }), h("small", { text: stops })])]));
+      }
+      list.replaceChildren(...rows);
+    };
+    search.addEventListener("input", fill);
+    fill();
+    updateCount();
+    el.typesPanel.append(search, count, list);
   }
 
   function renderTypes() {
@@ -3420,22 +4027,33 @@ const NetworkScheme = (function () {
       const def = all.filter((x) => DEFAULT_TYPES.includes(x));
       ui.types = def.length ? def : all;
     }
+    ensureSchemes();
+    const entry = activeScheme();
+    const mode = h("select", { "aria-label": tt("schemeBuildSource") }, [
+      h("option", { value: "types", text: tt("schemeTypesBtn") }),
+      h("option", { value: "routes", text: tt("schemeSpecificRoutes") }),
+    ]);
+    mode.value = Array.isArray(entry.routeIds) ? "routes" : "types";
+    mode.addEventListener("change", () => {
+      entry.routeIds = mode.value === "routes" ? [] : null;
+      if (pop.built) showPopPreview(null);
+      renderTypes();
+      scheduleSave();
+      el.typesPanel.querySelector("select").focus();
+    });
+    el.typesPanel.replaceChildren(mode);
+    if (Array.isArray(entry.routeIds)) { renderRoutePicker(entry); return; }
     const selTypes = new Set(ui.types);
-    // в ui.types могут остаться типы, которых на этом сервере нет (другой
-    // сервер, старая схема) — считаем только те, что есть в списке
-    const showCount = () => { el.typesCount.textContent = `(${ui.types.filter((x) => counts.has(x)).length})`; };
-    el.typesPanel.replaceChildren(...all.map((type) => {
+    el.typesPanel.append(...all.map((type) => {
       const cb = h("input", { type: "checkbox", checked: selTypes.has(type) });
       cb.addEventListener("change", () => {
         const s = new Set(ui.types);
         if (cb.checked) s.add(type); else s.delete(type);
         ui.types = [...s];
-        showCount();
         scheduleSave();
       });
       return h("label", null, [cb, h("span", { text: " " + typeLabel(type) + " " }), h("span", { class: "hint small", text: `(${counts.get(type)})` })]);
     }));
-    showCount();
   }
 
   // Что изменит пересборка из MTR: объекты MTR (по префиксу id) добавятся,
@@ -3461,64 +4079,281 @@ const NetworkScheme = (function () {
     return { lines, stations, transfers, total: cnt(lines) + cnt(stations) + transfers.added + transfers.removed };
   }
 
-  function confirmRebuild(diff) {
-    return new Promise((resolve) => {
-      if (askBox) askBox.remove();
-      const MAX = 14;
-      const section = (titleKey, r) => {
-        const nodes = [];
-        const part = (cls, labelKey, arr) => {
-          if (!arr.length) return;
-          nodes.push(h("div", { class: "scheme-diff-head " + cls, text: tt(labelKey, { n: arr.length }) }));
-          const ul = h("ul", { class: "scheme-diff-list " + cls });
-          arr.slice(0, MAX).forEach((x) => ul.append(h("li", { text: x || "—" })));
-          if (arr.length > MAX) ul.append(h("li", { class: "more", text: tt("schemeRebuildMore", { n: arr.length - MAX }) }));
-          nodes.push(ul);
-        };
-        part("add", "schemeRebuildAdded", r.added);
-        part("del", "schemeRebuildRemoved", r.removed);
-        part("ren", "schemeRebuildRenamed", r.renamed);
-        return nodes.length ? [h("div", { class: "scheme-diff-title", text: tt(titleKey) }), ...nodes] : [];
-      };
-      const done = (v) => { if (askBox) { askBox.remove(); askBox = null; } resolve(v); };
-      const trLine = diff.transfers.added || diff.transfers.removed
-        ? [h("div", { class: "scheme-diff-title", text: tt("schemeRebuildTransfers", { a: diff.transfers.added, r: diff.transfers.removed }) })] : [];
-      askBox = h("div", { class: "scheme-ask scheme-diff" }, [
-        h("div", { class: "scheme-ask-label", text: tt("schemeRebuildTitle", { n: diff.total }) }),
-        h("div", { class: "scheme-diff-body" }, [...section("schemeListLines", diff.lines), ...section("schemeListStations", diff.stations), ...trLine]),
-        h("div", { class: "scheme-ask-btns" }, [
-          h("button", { type: "button", text: tt("schemeRebuildApply"), onclick: () => done(true) }),
-          h("button", { type: "button", class: "secondary-btn", text: tt("schemeAskCancel"), onclick: () => done(false) }),
-        ]),
-      ]);
-      el.canvasBox.appendChild(askBox);
+  // Построение без применения: { next, diff }. next = результат buildFromMtr ({project, stats}),
+  // diff — что изменится (null для первого построения, когда сравнивать не с чем).
+  // null вместо результата — не выбран ни один тип маршрутов (статус уже выставлен)
+  async function buildPreview() {
+    const data = await loadSchemeData(true);
+    renderTypes();
+    const ids = activeScheme().routeIds;
+    const picked = Array.isArray(ids) ? new Set(ids) : null;
+    const routes = picked ? data.routes.filter((r) => picked.has(r.id)) : data.routes;
+    const types = new Set(routes.filter((r) => r.stationIds.length >= 2 && (picked || ui.types.includes(r.type))).map((r) => r.type));
+    if (picked && !types.size) { setStatus(tt("schemePickRoute")); return null; }
+    if (!types.size) { setStatus(tt("schemeNoTypes")); return null; }
+    const next = buildFromMtr({ ...data, routes }, types, project, { alignTol: ui.alignTol, compress: ui.compress, minGap: ui.minGap });
+    // base — схема, с которой сравнивали: если она успела смениться (undo, другая схема), применять результат нельзя
+    return { next, diff: next.stats.hadMtr ? diffProjects(project, next.project) : null, base: project };
+  }
+
+  function applyBuilt(next) {
+    pushHistory();
+    project = next.project;
+    sel = null; group = null;
+    changed();
+    if (!next.stats.hadMtr) fitView();
+    setStatus(tt(next.stats.hadMtr ? "schemeUpdated" : "schemeGenerated", next.stats) + (next.stats.compressSkipped ? " " + tt("schemeCompressSkipped") : ""));
+    if (ui.live) refreshLive();
+  }
+
+  // Окно «Построить из MTR».
+  // seq — «поколение» окна (меняется при открытии/закрытии): результат сборки, начатой раньше, игнорируется;
+  // run — номер последнего запуска, только он возвращает кнопке рабочий вид
+  const pop = { el: null, btn: null, go: null, cancel: null, built: null, busy: false, project: null, seq: 0, run: 0 };
+  const popOpen = () => !!(pop.el && pop.el.classList.contains("open"));
+  const POP_ROW_KEY = {
+    "lines+": "nxBuildLinesAdd", "lines−": "nxBuildLinesDel", "lines≈": "nxBuildLinesRen",
+    "stations+": "nxBuildStAdd", "stations−": "nxBuildStDel", "stations≈": "nxBuildStRen",
+    "transfers+": "nxBuildTrAdd", "transfers−": "nxBuildTrDel",
+  };
+
+  function popMsg(text) { const m = document.getElementById("nxBuildMsg"); if (m) m.textContent = text || ""; }
+
+  // Сегменты по <select>: select остаётся источником значения (его читают обработчики и
+  // сохранение), сегмент пишет в него и шлёт change
+  function renderPopSegs() {
+    ["schemeAlignTol", "schemeCompress", "schemeMinGap"].forEach((id) => {
+      const sel = document.getElementById(id);
+      if (!sel) return;
+      let seg = sel.nextElementSibling;
+      if (!seg || !seg.classList.contains("nx-seg")) {
+        seg = h("div", { class: "nx-seg", role: "group" });
+        sel.after(seg);
+      }
+      seg.replaceChildren(...Array.from(sel.options).map((o) => h("button", {
+        type: "button", class: o.value === sel.value ? "on" : "", text: o.textContent.trim(),
+        onclick: () => { sel.value = o.value; sel.dispatchEvent(new Event("change", { bubbles: true })); renderPopSegs(); },
+      })));
     });
   }
 
-  async function generate() {
-    try {
-      setStatus(tt("schemeGenerating"));
-      const data = await loadSchemeData(true);
-      renderTypes();
-      const types = new Set(ui.types || []);
-      if (!types.size) { setStatus(tt("schemeNoTypes")); return; }
-      const res = buildFromMtr(data, types, project, { alignTol: ui.alignTol, compress: ui.compress, minGap: ui.minGap });
-      // пересборка уже построенной схемы: сначала показываем, что изменится
-      if (res.stats.hadMtr) {
-        const diff = diffProjects(project, res.project);
-        if (diff.total && !(await confirmRebuild(diff))) { setStatus(tt("schemeRebuildCancelled")); return; }
-      }
-      pushHistory();
-      project = res.project;
-      sel = null; group = null;
-      changed();
-      if (!res.stats.hadMtr) fitView();
-      setStatus(tt(res.stats.hadMtr ? "schemeUpdated" : "schemeGenerated", res.stats) + (res.stats.compressSkipped ? " " + tt("schemeCompressSkipped") : ""));
-      if (ui.live) refreshLive();
-    } catch (e) {
-      console.error("NetworkScheme.generate failed:", e);
-      setStatus(tt("schemeGenerateError") + ": " + e.message);
+  function placePop() {
+    if (!pop.el || !pop.btn) return;
+    const r = pop.btn.getBoundingClientRect(), w = pop.el.offsetWidth || 384;
+    pop.el.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + "px";
+    pop.el.style.top = Math.round(r.bottom + 8) + "px";
+  }
+
+  // Список изменений — в окне, на месте askBox: «+N … : имена», только DOM-API
+  function showPopPreview(built) {
+    pop.built = built;
+    const box = document.getElementById("nxBuildDiff");
+    const rows = document.getElementById("nxBuildDiffRows");
+    if (box) box.classList.toggle("show", !!built);
+    if (pop.go) pop.go.textContent = tt(built ? "schemeRebuildApply" : "nxBuildGo");
+    if (!built || !rows) return;
+    const list = window.EditorUi ? window.EditorUi.summarizeDiff(built.diff) : [];
+    rows.replaceChildren(...list.map((r) => {
+      const names = r.sample.length ? ": " + r.sample.join(" · ") + (r.n > r.sample.length ? "…" : "") : "";
+      return h("div", { class: "nxbp-row" }, [
+        h("span", { class: "nxbp-n " + (r.sign === "+" ? "add" : r.sign === "−" ? "del" : "ren"), text: r.sign + r.n }),
+        h("span", { class: "nxbp-t", text: tt(POP_ROW_KEY[r.kind + r.sign]) + names }),
+      ]);
+    }));
+  }
+
+  function closePop() {
+    if (!pop.el) return;
+    pop.el.classList.remove("open");
+    if (pop.btn) pop.btn.setAttribute("aria-expanded", "false");
+    pop.built = null;
+    pop.seq++;
+  }
+
+  function openPop() {
+    if (!pop.el || !visible()) return;
+    pop.project = project;
+    pop.seq++; pop.run++;
+    pop.busy = false; pop.go.disabled = false;
+    showPopPreview(null);
+    popMsg("");
+    pop.cancel.textContent = tt("schemeAskCancel");
+    pop.el.classList.add("open");
+    pop.btn.setAttribute("aria-expanded", "true");
+    renderPopSegs();
+    placePop();
+    if (!schemeData || (typeof currentServerKey === "function" && schemeDataServer !== currentServerKey())) {
+      el.typesPanel.replaceChildren();
+      loadSchemeData().then(renderTypes).catch((e) => { if (popOpen()) popMsg(e.message); });
     }
+    pop.go.focus();
+  }
+
+  async function popGo() {
+    if (pop.busy) return;
+    const seq = pop.seq, run = ++pop.run;
+    pop.busy = true; pop.go.disabled = true;
+    try {
+      if (pop.built) {
+        const built = pop.built;
+        // схема изменилась после предпросмотра (undo и т.п.) — он больше не соответствует
+        if (built.base !== project) { showPopPreview(null); popMsg(tt("nxBuildStale")); return; }
+        closePop();
+        applyBuilt(built.next);
+        return;
+      }
+      popMsg(tt("schemeGenerating"));
+      const built = await buildPreview();
+      if (seq !== pop.seq) return; // окно закрыли (и, возможно, открыли заново), пока строилось — результат устарел
+      if (!built) { popMsg(tt(Array.isArray(activeScheme().routeIds) ? "schemePickRoute" : "schemeNoTypes")); return; }
+      if (built.diff && built.diff.total) { popMsg(""); showPopPreview(built); return; }
+      closePop();
+      applyBuilt(built.next);
+    } catch (e) {
+      console.error("NetworkScheme.popGo failed:", e);
+      if (seq === pop.seq) popMsg(tt("schemeGenerateError") + ": " + e.message);
+      setStatus(tt("schemeGenerateError") + ": " + e.message);
+    } finally {
+      if (run === pop.run) { pop.busy = false; pop.go.disabled = false; }
+    }
+  }
+
+  function initBuildPop() {
+    pop.el = document.getElementById("nxSchemeBuildPop");
+    pop.btn = document.getElementById("schemeGenerateBtn");
+    pop.go = document.getElementById("nxBuildGo");
+    pop.cancel = document.getElementById("nxBuildCancel");
+    if (!pop.btn) return;
+    if (!pop.el || !pop.go || !pop.cancel) { pop.btn.addEventListener("click", generate); return; }
+    pop.btn.setAttribute("aria-haspopup", "dialog");
+    pop.btn.setAttribute("aria-expanded", "false");
+    pop.btn.addEventListener("click", () => {
+      if (popOpen()) closePop(); else openPop();
+    });
+    pop.go.addEventListener("click", popGo);
+    pop.cancel.addEventListener("click", () => { if (pop.built) setStatus(tt("schemeRebuildCancelled")); closePop(); });
+    document.getElementById("nxBuildClose").addEventListener("click", closePop);
+    // другие настройки или типы — прежний предпросмотр больше не соответствует
+    pop.el.addEventListener("change", () => { if (pop.built) showPopPreview(null); });
+    // «Новая пустая схема» (перенесена в окно): сам сброс — обработчик кнопки в init (он зарегистрирован позже, поэтому проверка отложена); окно закрываем, если схема сменилась
+    document.getElementById("schemeResetBtn").addEventListener("click", () => setTimeout(() => { if (popOpen() && project !== pop.project) closePop(); }, 0));
+    // Esc сначала закрывает окно и не доходит до onKey (иначе снялось бы выделение на схеме)
+    window.addEventListener("keydown", (e) => {
+      if (!popOpen()) return;
+      if (!visible()) { closePop(); return; }
+      if (e.key === "Escape" || e.code === "Escape") { e.preventDefault(); e.stopPropagation(); closePop(); }
+    }, true);
+    // клик вне окна закрывает его (по самой кнопке переключает её обработчик click)
+    document.addEventListener("mousedown", (e) => {
+      if (!popOpen()) return;
+      if (!visible()) { closePop(); return; }
+      if (!pop.el.contains(e.target) && !pop.btn.contains(e.target)) closePop();
+    }, true);
+    window.addEventListener("resize", () => { if (popOpen()) placePop(); });
+  }
+
+  // ------------------------------------------------------------
+  // Новый вид: строка документа — переключатель схем и меню «Экспорт».
+  // Сами кнопки (новая / переименовать / …, экспорт, отмена, «Живые данные», «Поделиться») переносит
+  // в #nxEdDoc / #nxEdActions nxEditorShell (NX_ED_MOVES.scheme), здесь — меню и сводка.
+  // Названия схем и сводка выводятся только через DOM-API (имена приходят с сервера MTR)
+  // ------------------------------------------------------------
+  const docMenus = [];
+  const docMenuIsOpen = (m) => m.wrap.classList.contains("open");
+  function closeDocMenus(except) {
+    docMenus.forEach((m) => {
+      if (m === except || !docMenuIsOpen(m)) return;
+      m.wrap.classList.remove("open");
+      m.btn.setAttribute("aria-expanded", "false");
+    });
+  }
+  function openDocMenu(m) {
+    closeDocMenus(m);
+    if (m.onOpen) m.onOpen();
+    m.wrap.classList.add("open");
+    m.btn.setAttribute("aria-expanded", "true");
+    const first = m.menu.querySelector('[aria-checked="true"]') || m.menu.querySelector("button:not(:disabled)");
+    if (first) first.focus();
+  }
+  // Горячие клавиши холста не должны срабатывать в меню: открытое меню забирает все клавиши,
+  // а на кнопке-переключателе — Пробел и Enter (иначе Пробел включает «панорамирование» и гасит клик)
+  function docMenuOwns(e) {
+    return docMenus.some((m) => m.wrap.contains(e.target) && (docMenuIsOpen(m) || e.code === "Space" || e.code === "Enter"));
+  }
+  function updateDocName() {
+    const n = document.getElementById("nxSchemeDocName"), cur = activeScheme();
+    if (n && cur && n.textContent !== cur.name) n.textContent = cur.name;
+  }
+  // «N линий · M станций» — моно-строка под названием
+  function updateDocStats() {
+    const box = el.docStats || (el.docStats = document.getElementById("nxSchemeDocStats"));
+    if (!box || !project) return;
+    const nl = project.lines.length, ns = project.stations.length;
+    const w = (n, kind) => (typeof pluralWord === "function" ? pluralWord(n, kind) : kind);
+    const text = `${nl} ${w(nl, "line")} · ${ns} ${w(ns, "station")}`;
+    if (box.textContent !== text) box.textContent = text;
+  }
+  // Пункты меню схем: название + число станций; щелчок — switchScheme
+  function renderSchemeMenu() {
+    const list = document.getElementById("nxSchemeDocList");
+    if (!list) return;
+    list.replaceChildren(...schemes.map((s) => {
+      const on = s.id === activeId;
+      const p = on ? project : s.project;
+      return h("button", {
+        type: "button", role: "menuitemradio", "aria-checked": on ? "true" : "false",
+        class: "nx-mi" + (on ? " on" : ""), title: s.name,
+        onclick: () => { closeDocMenus(); switchScheme(s.id); },
+      }, [
+        h("span", { class: "nx-mi-ck", text: on ? "✓" : "" }),
+        h("span", { class: "nx-mi-name", text: s.name }),
+        h("span", { class: "nx-mi-n", text: String(p && p.stations ? p.stations.length : 0) }),
+      ]);
+    }));
+    const menu = document.getElementById("nxSchemeDocMenu");
+    if (menu) menu.setAttribute("aria-label", tt("nxSchemeMapsMenu"));
+    updateDocName();
+    updateDocStats();
+    if (el.schemeDelBtn) el.schemeDelBtn.disabled = schemes.length < 2;
+  }
+  function initDocBar() {
+    [["nxSchemeDocWrap", "nxSchemeDocBtn", "nxSchemeDocMenu", renderSchemeMenu], ["nxSchemeExportWrap", "nxSchemeExportBtn", "nxSchemeExportMenu", null]].forEach(([w, b, m, onOpen]) => {
+      const wrap = document.getElementById(w), btn = document.getElementById(b), menu = document.getElementById(m);
+      if (!wrap || !btn || !menu) return;
+      const mm = { wrap, btn, menu, onOpen };
+      docMenus.push(mm);
+      btn.addEventListener("click", () => { if (docMenuIsOpen(mm)) closeDocMenus(); else openDocMenu(mm); });
+      // выбор пункта (кроме списка схем — он закрывает сам) закрывает меню
+      menu.addEventListener("click", (e) => { if (e.target.closest("button:not(.nx-mi)")) closeDocMenus(); });
+      menu.addEventListener("keydown", (e) => {
+        const items = Array.from(menu.querySelectorAll("button:not(:disabled)"));
+        const i = items.indexOf(document.activeElement);
+        let n = -1;
+        if (e.code === "ArrowDown") n = (i + 1) % items.length;
+        else if (e.code === "ArrowUp") n = (i - 1 + items.length) % items.length;
+        else if (e.code === "Home") n = 0;
+        else if (e.code === "End") n = items.length - 1;
+        if (n >= 0 && items.length) { e.preventDefault(); items[n].focus(); }
+      });
+      // фокус ушёл из меню (Tab) — закрыть; relatedTarget = null (щелчок по пустому месту меню) не считается
+      wrap.addEventListener("focusout", (e) => { if (e.relatedTarget && !wrap.contains(e.relatedTarget)) closeDocMenus(); });
+    });
+    if (!docMenus.length) return;
+    // Esc закрывает меню раньше onKey (иначе заодно снялось бы выделение на схеме); фокус — на кнопку
+    window.addEventListener("keydown", (e) => {
+      const open = docMenus.find(docMenuIsOpen);
+      if (!open) return;
+      if (!visible()) { closeDocMenus(); return; }
+      if (e.key === "Escape" || e.code === "Escape") { e.preventDefault(); e.stopPropagation(); closeDocMenus(); open.btn.focus(); }
+    }, true);
+    document.addEventListener("mousedown", (e) => {
+      const open = docMenus.find(docMenuIsOpen);
+      if (!open) return;
+      if (!visible() || !open.wrap.contains(e.target)) closeDocMenus();
+    }, true);
+    // «Живые данные» — переключатель
+    if (el.liveToggle) el.liveToggle.setAttribute("role", "switch");
+    renderSchemeMenu();
   }
 
   function resetScheme() {
@@ -3566,18 +4401,19 @@ const NetworkScheme = (function () {
       if (!r.ok) throw new Error(`${u}: ${r.status}`);
       return r.text();
     };
-    const [page, core, icons] = await Promise.all([get("map.html"), get("schemeCore.js"), get("mapIcons.js")]);
+    const [page, core, icons, watermark] = await Promise.all([get("map.html"), get("schemeCore.js"), get("mapIcons.js"), get("exportWatermark.js")]);
     const ICON_TAG = '<script src="mapIcons.js"></script>';
     const LZ_TAG = '<script src="vendor/lz-string.min.js"></script>';
     const CORE_TAG = '<script src="schemeCore.js"></script>';
     if (!page.includes(LZ_TAG) || !page.includes(CORE_TAG)) throw new Error("map.html");
     // JSON внутри <script>: «<» экранируем, чтобы данные не закрыли тег
     const data = JSON.stringify(C().toPublished(project)).replace(/</g, "\\u003c");
-    const code = (icons + "\n" + core).replace(/<\/script/gi, "<\\/script");
+    const code = (icons + "\n" + watermark + "\n" + core).replace(/<\/script/gi, "<\\/script");
     // функции-замены: в коде и данных могут встретиться «$&» и т.п.
     return page
       .replace(LZ_TAG, () => "")
       .replace(ICON_TAG, () => "")
+      .replace('<script src="exportWatermark.js"></script>', () => "")
       .replace(CORE_TAG, () => `<script type="application/json" id="mapData">${data}</script>\n<script>\n${code}\n</script>`);
   }
   async function saveHtml() {
@@ -3642,6 +4478,9 @@ const NetworkScheme = (function () {
     // вершина без станции — узел "~": в развилке там полосы сохраняют
     // позиции (без ступеньки), как в buildFromMtr
     const stKeys = new Set(project.stations.map(pkey));
+    const stops = new Map(project.stations.map((s) => [pkey(s), new Set(s.lineIds)]));
+    const passes = new Map(project.stations.filter((s) => s.passLineIds.length)
+      .map((s) => [pkey(s), new Set(s.passLineIds)]));
     splitOverlaps(project.lines.filter((l) => l.points.length >= 2 && !l.hidden), insertPoint);
     const tmp = project.lines.filter((l) => l.points.length >= 2 && !l.hidden).map((l) => {
       const ids = [];
@@ -3652,7 +4491,7 @@ const NetworkScheme = (function () {
       });
       return { ref: l, id: l.id, group: l.group, points: l.points, mtrStationIds: ids };
     });
-    assignLanes(tmp, pos);
+    assignLanes(tmp, pos, stops, passes);
     compactLanes(tmp);
     tmp.forEach((t) => { if (isMtr(t.ref.id, P_LINE) || t.ref.group) t.ref.lanes = t.lanes; });
   }
@@ -3750,12 +4589,6 @@ const NetworkScheme = (function () {
     e.project = project;
     e.types = ui.types;
   }
-  function refreshSchemeSelect() {
-    if (!el.schemeSelect) return;
-    el.schemeSelect.replaceChildren(...schemes.map((s) => h("option", { value: s.id, text: s.name })));
-    el.schemeSelect.value = activeId;
-    if (el.schemeDelBtn) el.schemeDelBtn.disabled = schemes.length < 2;
-  }
   function switchScheme(id) {
     if (id === activeId) return;
     const e = schemes.find((s) => s.id === id);
@@ -3763,11 +4596,13 @@ const NetworkScheme = (function () {
     syncActive();
     activeId = id;
     project = e.project;
+    mergePick.clear();
+    routeInspectorQuery = "";
     ui.types = e.types || null;
     undoStack = []; redoStack = [];
     clearSelection();
     liveData = null;
-    refreshSchemeSelect();
+    renderSchemeMenu();
     if (schemeData) renderTypes();
     changed();
     if (ui.live) refreshLive();
@@ -3791,7 +4626,7 @@ const NetworkScheme = (function () {
     const types = new Set(routes.map((r) => r.type));
     const st = data.stations.find((s) => s.id === stationId);
     syncActive();
-    const e = { id: uid(), name: (st && st.name) || tt("schemeDefaultName", { n: schemes.length + 1 }), project: C().emptyProject(), types: [...types] };
+    const e = { id: uid(), name: (st && st.name) || tt("schemeDefaultName", { n: schemes.length + 1 }), project: C().emptyProject(), types: [...types], routeIds: routes.map((r) => r.id) };
     schemes.push(e);
     switchScheme(e.id);
     const res = buildFromMtr({ stations: data.stations, routes }, types, project, { alignTol: ui.alignTol, compress: ui.compress, minGap: ui.minGap });
@@ -3801,15 +4636,14 @@ const NetworkScheme = (function () {
     renderTypes();
     changed();
     scheduleSave();
-    const btn = document.getElementById("boardModeSchemeBtn");
-    if (btn) btn.click(); else setMode("scheme");
+    setMode("scheme");
     setTimeout(() => { fitView(); if (typeof updateNextPageTitle === "function") updateNextPageTitle(); }, 120);
     return true;
   }
   function duplicateScheme() {
     syncActive();
     const cur = activeScheme();
-    const copy = { id: uid(), name: cur.name + " (2)", project: C().normalize(JSON.parse(JSON.stringify(cur.project))), types: cur.types ? [...cur.types] : null };
+    const copy = { id: uid(), name: cur.name + " (2)", project: C().normalize(JSON.parse(JSON.stringify(cur.project))), types: cur.types ? [...cur.types] : null, routeIds: cur.routeIds ? [...cur.routeIds] : null };
     schemes.push(copy);
     switchScheme(copy.id);
     scheduleSave();
@@ -3817,7 +4651,7 @@ const NetworkScheme = (function () {
   function renameScheme() {
     const cur = activeScheme();
     askText(tt("schemeAskRenameScheme"), cur.name, (name) => {
-      if (name.trim()) { cur.name = name.trim(); refreshSchemeSelect(); scheduleSave(); }
+      if (name.trim()) { cur.name = name.trim(); renderSchemeMenu(); scheduleSave(); }
     });
   }
   function deleteScheme() {
@@ -3829,10 +4663,12 @@ const NetworkScheme = (function () {
     activeId = null;
     activeId = next.id;
     project = next.project;
+    mergePick.clear();
+    routeInspectorQuery = "";
     ui.types = next.types || null;
     undoStack = []; redoStack = [];
     clearSelection();
-    refreshSchemeSelect();
+    renderSchemeMenu();
     if (schemeData) renderTypes();
     changed();
     scheduleSave();
@@ -3845,7 +4681,7 @@ const NetworkScheme = (function () {
     if (!window.BoardEditor || typeof window.BoardEditor.insertImageDataUrl !== "function") return;
     if (!project.stations.length && !project.lines.length) { setStatus(tt("schemePublishEmpty")); return; }
     try {
-      const blob = await C().toPngBlob(project, 2);
+      const blob = await C().toPngBlob(project, 2, false);
       const url = await new Promise((resolve, reject) => {
         const r = new FileReader();
         r.onload = () => resolve(r.result);
@@ -3853,6 +4689,7 @@ const NetworkScheme = (function () {
         r.readAsDataURL(blob);
       });
       setMode("timetable");
+      if (typeof updateNextPageTitle === "function") updateNextPageTitle();
       scheduleSave();
       // холст табло живёт в соседнем режиме — даём ему показаться
       setTimeout(() => {
@@ -3869,8 +4706,6 @@ const NetworkScheme = (function () {
     const scheme = ui.mode === "scheme";
     el.timetable.style.display = scheme ? "none" : "";
     el.scheme.style.display = scheme ? "" : "none";
-    el.btnTimetable.classList.toggle("active", !scheme);
-    el.btnScheme.classList.toggle("active", scheme);
     if (scheme) {
       // SVG скрыт до показа режима — размеры известны только после кадра
       requestAnimationFrame(() => { render(); renderProps(); });
@@ -3879,8 +4714,18 @@ const NetworkScheme = (function () {
     }
   }
 
+  function selectMode(mode) {
+    if (!initialized) return;
+    setMode(mode);
+    scheduleSave();
+  }
+
   function onKey(e) {
     if (!visible()) return;
+    // фокус в окне «Построить из MTR» (кнопки, сегменты): горячие клавиши холста не трогаем
+    if (popOpen() && pop.el.contains(e.target)) return;
+    // то же для меню строки документа (схемы, экспорт): открытое меню и Пробел / Enter на его кнопке
+    if (docMenuOwns(e)) return;
     const tag = (e.target && e.target.tagName) || "";
     if (/INPUT|TEXTAREA|SELECT/.test(tag)) {
       // Esc в поле правой панели: снять фокус и дальше — снять выделение
@@ -4174,20 +5019,15 @@ const NetworkScheme = (function () {
     const $ = (id) => document.getElementById(id);
     el.timetable = $("boardModeTimetable");
     el.scheme = $("boardModeScheme");
-    el.btnTimetable = $("boardModeTimetableBtn");
-    el.btnScheme = $("boardModeSchemeBtn");
     el.svg = $("schemeSvg");
     el.props = $("schemeProps");
     el.status = $("schemeStatus");
     el.toolHint = $("schemeToolHint");
-    el.typesBtn = $("schemeTypesBtn");
     el.typesPanel = $("schemeTypesPanel");
-    el.typesCount = $("schemeTypesCount");
     el.liveToggle = $("schemeLiveToggle");
     el.zoomLabel = $("schemeZoomLabel");
     el.publishOverlay = $("schemePublishOverlay");
     el.shareStatus = $("schemeShareStatus");
-    el.schemeSelect = $("schemeSelect");
     el.schemeDelBtn = $("schemeDelBtn");
     if (!el.scheme || !el.svg || !window.SchemeCore) return;
     initialized = true;
@@ -4209,8 +5049,9 @@ const NetworkScheme = (function () {
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
     el.svg.addEventListener("wheel", onWheel, { passive: false });
+    el.svg.addEventListener("mousedown", () => { if (routesInspector) { routesInspector = false; renderProps(); } }, true);
     el.svg.addEventListener("dblclick", onDblClick);
-    el.svg.addEventListener("mouseleave", () => { hoverPt = null; renderOverlay(); });
+    el.svg.addEventListener("mouseleave", () => { hoverPt = null; nodeHover = null; renderOverlay(); });
     document.addEventListener("keydown", onKey);
     document.addEventListener("keyup", onKeyUp);
     el.svg.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -4219,13 +5060,8 @@ const NetworkScheme = (function () {
 
     el.toolBtns = Array.from(document.querySelectorAll("#schemeTools [data-tool]"));
     el.toolBtns.forEach((b) => b.addEventListener("click", () => setTool(b.dataset.tool)));
-    el.btnTimetable.addEventListener("click", () => { setMode("timetable"); scheduleSave(); });
-    el.btnScheme.addEventListener("click", () => { setMode("scheme"); scheduleSave(); });
-    el.typesBtn.addEventListener("click", (e) => { e.stopPropagation(); el.typesPanel.classList.toggle("open"); });
-    document.addEventListener("click", (e) => {
-      if (!el.typesPanel.contains(e.target) && !el.typesBtn.contains(e.target)) el.typesPanel.classList.remove("open");
-    });
-    $("schemeGenerateBtn").addEventListener("click", generate);
+    initBuildPop();
+    initDocBar();
     $("schemeFitBtn").addEventListener("click", fitView);
     $("schemeZoomIn").addEventListener("click", () => zoomBy(1.25));
     $("schemeZoomOut").addEventListener("click", () => zoomBy(0.8));
@@ -4239,8 +5075,7 @@ const NetworkScheme = (function () {
     el.alignTol = $("schemeAlignTol");
     el.alignTol.value = String(ui.alignTol);
     el.alignTol.addEventListener("change", () => { ui.alignTol = Number(el.alignTol.value) || 0; scheduleSave(); });
-    refreshSchemeSelect();
-    el.schemeSelect.addEventListener("change", () => switchScheme(el.schemeSelect.value));
+    renderSchemeMenu();
     $("schemeNewBtn").addEventListener("click", newScheme);
     $("schemeRenameBtn").addEventListener("click", renameScheme);
     $("schemeDupBtn").addEventListener("click", duplicateScheme);
@@ -4265,6 +5100,8 @@ const NetworkScheme = (function () {
   function onLanguageChange() {
     if (!initialized) return;
     if (schemeData) renderTypes();
+    if (popOpen()) { renderPopSegs(); showPopPreview(pop.built); pop.cancel.textContent = tt("schemeAskCancel"); }
+    renderSchemeMenu();
     el.toolHint.textContent = tt("schemeToolHint_" + tool);
     renderProps();
   }
@@ -4274,8 +5111,8 @@ const NetworkScheme = (function () {
     syncActive();
     return {
       project,
-      ui: { mode: ui.mode, types: ui.types, live: ui.live, alignTol: ui.alignTol, compress: ui.compress, minGap: ui.minGap, customIcons: ui.customIcons },
-      schemes: schemes.map((e) => ({ id: e.id, name: e.name, project: e.project, types: e.types })),
+      ui: { mode: ui.mode, types: ui.types, live: ui.live, joinVertices: ui.joinVertices, alignTol: ui.alignTol, compress: ui.compress, minGap: ui.minGap, customIcons: ui.customIcons },
+      schemes: schemes.map((e) => ({ id: e.id, name: e.name, project: e.project, types: e.types, routeIds: e.routeIds })),
       activeId,
     };
   }
@@ -4286,7 +5123,7 @@ const NetworkScheme = (function () {
     if (Array.isArray(s.schemes) && s.schemes.some((e) => e && valid(e.project))) {
       schemes = s.schemes.filter((e) => e && valid(e.project)).map((e) => ({
         id: String(e.id || uid()).slice(0, 40), name: String(e.name || "").slice(0, 80) || tt("schemeDefaultName", { n: 1 }),
-        project: window.SchemeCore.normalize(e.project), types: Array.isArray(e.types) ? e.types : null,
+        project: window.SchemeCore.normalize(e.project), routeIds: Array.isArray(e.routeIds) ? e.routeIds.filter((id) => typeof id === "string") : null, types: Array.isArray(e.types) ? e.types : null,
       }));
       activeId = schemes.some((e) => e.id === s.activeId) ? s.activeId : schemes[0].id;
       project = activeScheme().project;
@@ -4299,6 +5136,7 @@ const NetworkScheme = (function () {
       if (s.ui.mode) ui.mode = s.ui.mode;
       if (Array.isArray(s.ui.types)) ui.types = s.ui.types;
       ui.live = !!s.ui.live;
+      ui.joinVertices = s.ui.joinVertices !== false;
       if ([0, 10, 15, 20].includes(s.ui.alignTol)) ui.alignTol = s.ui.alignTol;
       if ([0, 3, 5, 8].includes(s.ui.compress)) ui.compress = s.ui.compress;
       if (MIN_GAPS.includes(s.ui.minGap)) ui.minGap = s.ui.minGap;
@@ -4318,13 +5156,13 @@ const NetworkScheme = (function () {
     if (el.minGap) el.minGap.value = String(ui.minGap);
     if (initialized) {
       undoStack = []; redoStack = []; clearSelection();
-      refreshSchemeSelect();
+      renderSchemeMenu();
       if (schemeData) renderTypes();
       setMode(ui.mode); setLive(ui.live);
     }
   }
 
-  return { init, getPersistedState, applyPersistedState, onLanguageChange, buildFromMtr, createStationScheme };
+  return { init, selectMode, getPersistedState, applyPersistedState, onLanguageChange, buildFromMtr, createStationScheme };
 })();
 
 window.NetworkScheme = NetworkScheme;

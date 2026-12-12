@@ -20,6 +20,8 @@ app.use(express.static(path.join(__dirname, "public"), { etag: false, lastModifi
 
 // ---- API ----
 
+let serverRevision = 0;
+
 const PKG_VERSION = (() => { try { return require("./package.json").version; } catch { return "?"; } })();
 
 // Чейнджлог после обновления
@@ -57,6 +59,14 @@ app.get("/api/stations/:id/schedule", (req, res) => {
 
 app.get("/api/routes", (req, res) => {
   res.json(listRoutes());
+});
+
+app.get("/api/analytics/departure-profile", (req, res) => {
+  const minutes = Number(req.query.shiftMin);
+  const shift = Number.isFinite(minutes) ? minutes % 1440 * 60000 : 0;
+  const result = schedule.getDepartureProfile(shift);
+  if (!result) return res.sendStatus(503);
+  res.json(result);
 });
 
 // Станции с координатами + маршруты — для генерации схемы сети
@@ -290,6 +300,7 @@ async function fetchArrivalsFromMTR(ids) {
 }
 
 app.get("/api/stations/:id/arrivals", async (req, res) => {
+  const revision = serverRevision;
   try {
     const hexId = req.params.id.toUpperCase();
 
@@ -306,6 +317,7 @@ app.get("/api/stations/:id/arrivals", async (req, res) => {
     const idsToQuery = [hexId, ...platformHexIds];
     const uniqueIds = [...new Set(idsToQuery)];
     const data = await fetchArrivalsFromMTR(uniqueIds);
+    if (revision !== serverRevision) return res.status(409).json({ error: "serverChanged" });
 
     // Накапливаем platformId из ответа
     if (data.arrivals && data.arrivals.length > 0) {
@@ -359,13 +371,41 @@ app.get("/api/server-url", (req, res) => {
   res.json({ url: config.BASE_URL });
 });
 
+app.get("/api/mtr-viewer", async (req, res) => {
+  const revision = serverRevision;
+  try {
+    const url = new URL(config.BASE_URL);
+    url.pathname = url.pathname.replace(/\/+$/, "") + "/";
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return res.sendStatus(400);
+    const response = await fetch(url, { headers: { Accept: "text/html" }, signal: AbortSignal.timeout(6000) });
+    await response.body?.cancel();
+    if (revision !== serverRevision) return res.sendStatus(409);
+    if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return res.sendStatus(502);
+    const frameOptions = response.headers.get("x-frame-options") || "";
+    const policies = response.headers.get("content-security-policy") || "";
+    const parentOrigin = `${req.protocol}://${req.get("host")}`;
+    const allowed = [...policies.matchAll(/(?:^|[;,])\s*frame-ancestors\s+([^;,]+)/gi)].every((match) => {
+      const sources = match[1].trim().split(/\s+/);
+      return sources.includes("*") || sources.includes(parentOrigin);
+    });
+    res.set("Cache-Control", "no-store").json({
+      url: response.url,
+      framed: allowed && !/\b(?:deny|sameorigin)\b/i.test(frameOptions),
+    });
+  } catch {
+    res.sendStatus(502);
+  }
+});
+
 app.post("/api/server-url", async (req, res) => {
   const { url } = req.body;
   if (!url || typeof url !== "string") {
     return res.status(400).json({ error: "url обязателен" });
   }
   const normalized = url.replace(/\/+$/, ""); // убираем trailing slash
+  serverRevision++;
   config.BASE_URL = normalized;
+  _platformIdCache.clear();
   // Сохраняем в prefs.json
   try {
     const prefs = loadPrefs();

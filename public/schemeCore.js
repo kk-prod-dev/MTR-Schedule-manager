@@ -34,6 +34,8 @@ const SchemeCore = (function () {
   // прежний ±8 сваливал крайние линии на одну полосу
   const MAX_LANE = 40;
   const FONT = '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+  // Quote a single installed family in both SVG and canvas font syntax.
+  const fontStack = (name) => name ? JSON.stringify(String(name).slice(0, 100)) + ", " + FONT : FONT;
   const DASHES = ["solid", "dashed", "dotted", "double", "rail", "dashdot"];
   const SHAPE_DASHES = ["solid", "dashed", "dotted"];
   const SHAPE_TYPES = ["rect", "ellipse", "line", "text", "icon"];
@@ -64,7 +66,7 @@ const SchemeCore = (function () {
   const str = (v, max) => (v == null ? "" : String(v)).slice(0, max || 160);
   const color = (v, d) => (typeof v === "string" && /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : d);
   const oneOf = (v, list, d) => (list.includes(v) ? v : d);
-  const idList = (v) => (Array.isArray(v) ? v.map((x) => str(x, 80)).filter(Boolean) : []);
+  const idList = (v, max = 80) => (Array.isArray(v) ? v.map((x) => str(x, max)).filter(Boolean) : []);
   const pt = (p) => (Array.isArray(p) ? { x: num(p[0], 0), y: num(p[1], 0) } : { x: num(p && p.x, 0), y: num(p && p.y, 0) });
   const clamp = (v, lo, hi, d) => Math.max(lo, Math.min(hi, num(v, d)));
   // цвет или "" (= по умолчанию)
@@ -95,6 +97,7 @@ const SchemeCore = (function () {
       rot: clamp(s.rot, -360, 360, 0),
       layer: oneOf(s.layer, ["back", "front"], "back"),
       text: str(s.text, type === "text" ? 3000 : 500),
+      fontFamily: str(s.fontFamily, 100),
       fontSize: clamp(s.fontSize, 6, 200, 16),
       bold: !!s.bold,
       italic: !!s.italic,
@@ -437,6 +440,7 @@ const SchemeCore = (function () {
       view: { x: num(view.x, 300), y: num(view.y, 200), zoom: Math.max(0.03, Math.min(8, num(view.zoom, 1))) },
       style: {
         lineWidth: Math.max(1, Math.min(30, num(style.lineWidth, 6))),
+        fontFamily: str(style.fontFamily, 100),
         labelSize: Math.max(6, Math.min(48, num(style.labelSize, 12))),
         bg: color(style.bg, "#ffffff"),
         labelColor: color(style.labelColor, "#111827"),
@@ -482,6 +486,8 @@ const SchemeCore = (function () {
           id: str(s.id, 80) || "st-" + Math.random().toString(36).slice(2, 9),
           name: str(s.name),
           sub: str(s.sub),
+          fontFamily: str(s.fontFamily, 100),
+          markerRotation: clamp(s.markerRotation, -360, 360, 0),
           x: num(s.x, 0),
           y: num(s.y, 0),
           style: oneOf(s.style, STATION_STYLES, "auto"),
@@ -491,7 +497,17 @@ const SchemeCore = (function () {
             dx: clamp(label.dx, -2000, 2000, 0), dy: clamp(label.dy, -2000, 2000, 0),
           },
           // блок номеров маршрутов на конечной: сдвиг и «не показывать»
-          badge: { dx: clamp(s.badge && s.badge.dx, -2000, 2000, 0), dy: clamp(s.badge && s.badge.dy, -2000, 2000, 0), hide: !!(s.badge && s.badge.hide) },
+          badge: {
+            dx: clamp(s.badge?.dx, -2000, 2000, 0), dy: clamp(s.badge?.dy, -2000, 2000, 0), hide: !!s.badge?.hide,
+            hiddenLineIds: idList(s.badge?.hiddenLineIds).slice(0, 5000),
+            offsets: (Array.isArray(s.badge?.offsets) ? s.badge.offsets : []).slice(0, 5000)
+              .filter((entry) => Array.isArray(entry) && typeof entry[0] === "string")
+              .map(([id, dx, dy]) => [str(id, 80), clamp(dx, -20000, 20000, 0), clamp(dy, -20000, 20000, 0)])
+              .filter(([id, dx, dy]) => id && (dx || dy)),
+          },
+          trackOrder: (Array.isArray(s.trackOrder) ? s.trackOrder : []).slice(0, 8)
+            .filter((entry) => Array.isArray(entry) && Number.isInteger(entry[0]) && entry[0] >= 0 && entry[0] < 8)
+            .map(([direction, ids]) => [direction, idList(ids, 88)]),
           // значки маршрутов у названия: по умолчанию выключены, включает сам пользователь
           ricons: {
             on: !!(s.ricons && s.ricons.on), shape: oneOf(s.ricons && s.ricons.shape, RICON_SHAPES, "circle"),
@@ -523,6 +539,13 @@ const SchemeCore = (function () {
         x: num(legend.x, 0),
         y: num(legend.y, 0),
         title: str(legend.title, 120),
+        size: legend.size == null ? null : clamp(legend.size, 6, 48, 12),
+        bg: color(legend.bg, "#ffffff"),
+        textColor: color(legend.textColor, "#111827"),
+        order: idList(legend.order, 88),
+        rows: (Array.isArray(legend.rows) ? legend.rows : []).slice(0, 2000)
+          .filter((row) => Array.isArray(row) && typeof row[0] === "string")
+          .map(([id, name, hidden]) => [str(id, 88), str(name, 160), Boolean(hidden)]),
       },
     };
     if (src.mtrMeta && typeof src.mtrMeta === "object") {
@@ -548,16 +571,17 @@ const SchemeCore = (function () {
       v: VERSION,
       t: p.title,
       s: [p.style.lineWidth, p.style.labelSize, p.style.bg, p.style.labelColor, p.style.cornerRadius, p.style.laneGap,
-        p.style.stationScale, p.style.stationFill, p.style.stationStroke, p.style.labelAuto ? 1 : 0, p.style.transferScale, p.style.transferStyle,
+        p.style.stationScale, p.style.stationFill, p.style.stationStroke, p.style.labelAuto ? 1 : 0, p.style.transferScale, p.style.transferStyle, p.style.fontFamily,
         p.style.endStyle, p.style.endSize, p.style.endOutline ? 1 : 0],
       l: p.lines.map((l) => [l.id, l.name, l.number, l.color, l.width, l.dash, l.offset, l.points.flatMap((q) => [r(q.x), r(q.y)]), l.lanes || null, l.group || ""]),
       st: p.stations.map((s) => [s.id, s.name, s.sub, r(s.x), r(s.y), s.style, s.label.pos, s.label.angle, s.lineIds,
         s.passLineIds, s.fill, s.stroke, s.strokeW, s.size, s.labelSize, s.labelColor,
-        r(s.label.dx), r(s.label.dy), r(s.badge.dx), r(s.badge.dy), s.badge.hide ? 1 : 0, s.transferStyle || "", s.endStyle || "", s.endSize == null ? null : s.endSize,
-        s.ricons.on ? 1 : 0, s.ricons.shape, s.ricons.size, s.ricons.pos]),
-      sh: p.shapes.map((x) => [x.type, x.x, x.y, x.w, x.h, x.fill, x.stroke, x.strokeW, x.opacity, x.dash, x.rx, x.rot, x.layer, x.text, x.fontSize, x.bold ? 1 : 0, x.align, x.icon || "", x.variant || 0, x.plate || "none", x.plateColor || "", x.img || "", x.italic ? 1 : 0, x.font || "", x.lineH, x.letterSp]),
+        r(s.label.dx), r(s.label.dy), r(s.badge.dx), r(s.badge.dy), s.badge.hide ? 1 : 0, s.transferStyle || "", s.markerRotation, s.fontFamily,
+        s.badge.offsets?.length ? s.badge.offsets : null, s.badge.hiddenLineIds?.length ? s.badge.hiddenLineIds : null, s.trackOrder?.length ? s.trackOrder : null,
+        s.endStyle || "", s.endSize, s.ricons.on ? 1 : 0, s.ricons.shape, s.ricons.size, s.ricons.pos]),
+      sh: p.shapes.map((x) => [x.type, x.x, x.y, x.w, x.h, x.fill, x.stroke, x.strokeW, x.opacity, x.dash, x.rx, x.rot, x.layer, x.text, x.fontSize, x.bold ? 1 : 0, x.align, x.icon || "", x.variant || 0, x.plate || "none", x.plateColor || "", x.img || "", x.fontFamily, x.italic ? 1 : 0, x.font, x.lineH, x.letterSp]),
       tr: p.transfers.map((t) => (t.style ? [t.stationIds, t.style] : t.stationIds)),
-      lg: [p.legend.show ? 1 : 0, r(p.legend.x), r(p.legend.y), p.legend.title],
+      lg: [p.legend.show ? 1 : 0, r(p.legend.x), r(p.legend.y), p.legend.title, p.legend.size, p.legend.bg, p.legend.textColor, p.legend.order, p.legend.rows],
     };
     // рельеф (только видимые слои; нет слоёв — поля нет вовсе):
     // te = [клетка, [[вид, имя, цвет, прозрачность, сглаживание, цвет контура, толщина, штрих, rle]…]]
@@ -573,18 +597,22 @@ const SchemeCore = (function () {
     const arr = (v) => (Array.isArray(v) ? v : []);
     const s = arr(c.s);
     const lg = arr(c.lg);
+    // The release branch and beta both extended v1 arrays before they were merged.
+    const oldEndStyle = s.length === 15 && typeof s[13] === "number";
     return normalize({
       title: c.t,
       style: {
         lineWidth: s[0], labelSize: s[1], bg: s[2], labelColor: s[3], cornerRadius: s[4], laneGap: s[5],
-        stationScale: s[6], stationFill: s[7], stationStroke: s[8], labelAuto: s[9] !== 0, transferScale: s[10], transferStyle: s[11],
-        endStyle: s[12], endSize: s[13], endOutline: s[14] === 1,
+        stationScale: s[6], stationFill: s[7], stationStroke: s[8], labelAuto: s[9] !== 0, transferScale: s[10], transferStyle: s[11], fontFamily: oldEndStyle ? "" : s[12],
+        endStyle: s[oldEndStyle ? 12 : 13], endSize: s[oldEndStyle ? 13 : 14], endOutline: s[oldEndStyle ? 14 : 15] == null ? undefined : s[oldEndStyle ? 14 : 15] === 1,
       },
       shapes: arr(c.sh).map((x, i) => {
         x = arr(x);
+        const oldText = typeof x[22] === "number";
         return {
           id: "sh-" + i, type: x[0], x: x[1], y: x[2], w: x[3], h: x[4], fill: x[5], stroke: x[6], strokeW: x[7], opacity: x[8],
-          dash: x[9], rx: x[10], rot: x[11], layer: x[12], text: x[13], fontSize: x[14], bold: x[15] === 1, align: x[16], icon: x[17], variant: x[18], plate: x[19], plateColor: x[20], img: x[21], italic: x[22] === 1, font: x[23], lineH: x[24], letterSp: x[25],
+          dash: x[9], rx: x[10], rot: x[11], layer: x[12], text: x[13], fontSize: x[14], bold: x[15] === 1, align: x[16], icon: x[17], variant: x[18], plate: x[19], plateColor: x[20], img: x[21], fontFamily: oldText ? "" : x[22],
+          italic: x[oldText ? 22 : 23] === 1, font: x[oldText ? 23 : 24], lineH: x[oldText ? 24 : 25], letterSp: x[oldText ? 25 : 26],
         };
       }),
       lines: arr(c.l).map((l) => {
@@ -596,15 +624,17 @@ const SchemeCore = (function () {
       }),
       stations: arr(c.st).map((x) => {
         x = arr(x);
+        const oldStation = typeof x[22] === "string";
         return {
           id: x[0], name: x[1], sub: x[2], x: x[3], y: x[4], style: x[5], label: { pos: x[6], angle: x[7], dx: x[16], dy: x[17] }, lineIds: x[8],
           passLineIds: x[9], fill: x[10], stroke: x[11], strokeW: x[12], size: x[13], labelSize: x[14], labelColor: x[15],
-          badge: { dx: x[18], dy: x[19], hide: x[20] === 1 }, transferStyle: x[21], endStyle: x[22], endSize: x[23],
-          ricons: { on: x[24] === 1, shape: x[25], size: x[26], pos: x[27] },
+          badge: { dx: x[18], dy: x[19], hide: x[20] === 1, offsets: oldStation ? null : x[24], hiddenLineIds: oldStation ? null : x[25] }, transferStyle: x[21], markerRotation: oldStation ? 0 : x[22], fontFamily: oldStation ? "" : x[23], trackOrder: oldStation ? null : x[26],
+          endStyle: x[oldStation ? 22 : 27], endSize: x[oldStation ? 23 : 28],
+          ricons: { on: x[oldStation ? 24 : 29] === 1, shape: x[oldStation ? 25 : 30], size: x[oldStation ? 26 : 31], pos: x[oldStation ? 27 : 32] },
         };
       }),
       transfers: arr(c.tr).map((x, i) => (Array.isArray(x[0]) ? { id: "tr-" + i, stationIds: x[0], style: x[1] } : { id: "tr-" + i, stationIds: x })),
-      legend: { show: lg[0] !== 0, x: lg[1], y: lg[2], title: lg[3] },
+      legend: { show: lg[0] !== 0, x: lg[1], y: lg[2], title: lg[3], size: lg[4], bg: lg[5], textColor: lg[6], order: lg[7], rows: lg[8] },
       terrain: Array.isArray(c.te) ? {
         cell: c.te[0],
         layers: arr(c.te[1]).map((x, i) => {
@@ -714,9 +744,11 @@ const SchemeCore = (function () {
         if (jn.c && u.i === s.i + 1) {
           const v = pts[u.i];
           const th = Math.acos(Math.max(-1, Math.min(1, s.d.x * u.d.x + s.d.y * u.d.y)));
+          const armKey = (x, y) => Math.round(x * 1e5) + "," + Math.round(y * 1e5);
+          const arms = [armKey(-s.d.x, -s.d.y), armKey(u.d.x, u.d.y)].sort();
           corners.push({
             idx: out.length - 1, th, oo: ((s.o + u.o) / 2) * Math.sign(jn.c),
-            key: `${v.x},${v.y}|${Math.round(s.d.x * 8)},${Math.round(s.d.y * 8)}|${Math.round(u.d.x * 8)},${Math.round(u.d.y * 8)}`,
+            key: `${v.x},${v.y}|${arms.join("|")}`,
           });
         }
       } else {
@@ -1126,7 +1158,88 @@ const SchemeCore = (function () {
     }
     return out;
   }
-  const lineOffsets = (p, l) => l.points.slice(1).map((_, i) => segOffset(p, l, i));
+  const trackKey = (line) => line.group ? "g:" + line.group : "l:" + line.id;
+
+  function segmentEnds(p, line, index) {
+    const manual = p._manualOffsets?.get(line.id)?.get(index);
+    const base = segOffset(p, line, index);
+    return [manual?.[0] ?? manual?.[1] ?? base, manual?.[1] ?? manual?.[0] ?? base];
+  }
+
+  function stationApproaches(p, station, linesById = new Map(p.lines.map((line) => [line.id, line])), includeUnanchored = true) {
+    const approaches = new Map();
+    for (const id of new Set([...station.lineIds, ...station.passLineIds])) {
+      const line = linesById.get(id);
+      if (!line || line.hidden || line.points.length < 2) continue;
+      const addArm = (i, end, other) => {
+        if (!other || (station.x === other.x && station.y === other.y)) return;
+        const { x, y } = sub(other, station);
+        const direction = (Math.round(Math.atan2(y, x) / (Math.PI / 4)) + 8) % 8;
+        if (!approaches.has(direction)) approaches.set(direction, new Map());
+        const bundle = approaches.get(direction);
+        const key = trackKey(line);
+        if (!bundle.has(key)) bundle.set(key, { key, line, segments: [] });
+        bundle.get(key).segments.push({ line, i, end });
+      };
+      const k = vertexAt(line.points, station);
+      if (k >= 0) {
+        addArm(k - 1, 1, line.points[k - 1]);
+        addArm(k, 0, line.points[k + 1]);
+      } else if (includeUnanchored) {
+        const near = nearestOnPolyline(line.points, station);
+        if (near?.dist < 0.01) {
+          addArm(near.seg, 1, line.points[near.seg]);
+          addArm(near.seg, 0, line.points[near.seg + 1]);
+        }
+      }
+    }
+    const offset = (row) => {
+      const { line, i, end } = row.segments[0];
+      return segmentEnds(p, line, i)[end] * (end ? -1 : 1);
+    };
+    return [...approaches].sort(([a], [b]) => a - b).map(([dir, rows]) =>
+      [dir, [...rows.values()].sort((a, b) => offset(b) - offset(a))]);
+  }
+
+  function manualOffsets(p, linesById) {
+    const offsets = new Map();
+    for (const station of p.stations) {
+      if (!station.trackOrder?.length) continue;
+      const orders = new Map(station.trackOrder);
+      for (const [direction, rows] of stationApproaches(p, station, linesById, false)) {
+        const order = orders.get(direction);
+        if (!order || rows.length < 2) continue;
+        const rank = new Map(order.map((key, index) => [key, index]));
+        rows.sort((a, b) => (rank.get(a.key) ?? Infinity) - (rank.get(b.key) ?? Infinity));
+        rows.forEach(({ segments }, position) => {
+          const offset = ((rows.length - 1) / 2 - position) * pitchOf(p);
+          for (const { line, i, end } of segments) {
+            if (!offsets.has(line.id)) offsets.set(line.id, new Map());
+            const bySegment = offsets.get(line.id);
+            if (!bySegment.has(i)) bySegment.set(i, []);
+            bySegment.get(i)[end] = offset * (end ? -1 : 1);
+          }
+        });
+      }
+    }
+    return offsets;
+  }
+
+  function drawLinePoints(p, line, stKeys) {
+    const points = [line.points[0]], offsets = [];
+    for (let i = 0; i + 1 < line.points.length; i++) {
+      const [start, end] = segmentEnds(p, line, i);
+      const next = line.points[i + 1];
+      if (start !== end) {
+        const prev = line.points[i];
+        points.push({ x: (prev.x + next.x) / 2, y: (prev.y + next.y) / 2 });
+        offsets.push(start);
+      }
+      points.push(next);
+      offsets.push(end);
+    }
+    return offsetPolylineVar(points, offsets, p.style.cornerRadius, stKeys, p.style.lineWidth * 0.15);
+  }
 
   // Видимая позиция каждой вершины линии с учётом её полосы (там, где линия
   // реально нарисована в пучке) — для точек редактирования выделенной линии
@@ -1134,17 +1247,20 @@ const SchemeCore = (function () {
     const pts = l.points, n = pts.length - 1;
     if (n < 1) return pts.map((q) => ({ x: q.x, y: q.y }));
     const dirs = [], offs = [];
-    for (let i = 0; i < n; i++) { dirs.push(unit(sub(pts[i + 1], pts[i]))); offs.push(segOffset(p, l, i)); }
-    const at = (v, i) => { const m = leftNormal(dirs[i]); return { x: v.x + m.x * offs[i], y: v.y + m.y * offs[i] }; };
+    for (let i = 0; i < n; i++) { dirs.push(unit(sub(pts[i + 1], pts[i]))); offs.push(segmentEnds(p, l, i)); }
+    const at = (v, i, end = 0) => {
+      const m = leftNormal(dirs[i]), offset = offs[i][end];
+      return { x: v.x + m.x * offset, y: v.y + m.y * offset };
+    };
     return pts.map((v, j) => {
       if (j === 0) return at(v, 0);
-      if (j === n) return at(v, n - 1);
-      const A = at(v, j - 1), B = at(v, j);
+      if (j === n) return at(v, n - 1, 1);
+      const A = at(v, j - 1, 1), B = at(v, j);
       const c = cross(dirs[j - 1], dirs[j]);
       if (Math.abs(c) < 1e-6) return { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
       const s = cross(sub(B, A), dirs[j]) / c;
       const X = { x: A.x + dirs[j - 1].x * s, y: A.y + dirs[j - 1].y * s };
-      return len(sub(X, v)) > 4 * Math.max(Math.abs(offs[j - 1]), Math.abs(offs[j])) + 1 ? { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 } : X;
+      return len(sub(X, v)) > 4 * Math.max(Math.abs(offs[j - 1][1]), Math.abs(offs[j][0])) + 1 ? { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 } : X;
     });
   }
 
@@ -1159,11 +1275,15 @@ const SchemeCore = (function () {
   }
 
   function textColorOn(bg) {
-    const h = bg.replace("#", "");
-    const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h.slice(0, 6);
-    const n = parseInt(full, 16);
-    const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-    return lum > 0.6 ? "#111827" : "#ffffff";
+    const h = bg.slice(1);
+    const rgb = h.length === 3 ? [...h].map((c) => c + c).join("") : h;
+    const channels = [0, 2, 4].map((i) => {
+      const v = parseInt(rgb.slice(i, i + 2), 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    // Choose the higher contrast ratio against the same opaque background.
+    return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05) ? "#000000" : "#ffffff";
   }
 
   function drawLinePath(g, p, line, pts, extraAttrs) {
@@ -1245,6 +1365,32 @@ const SchemeCore = (function () {
     return { x: v.x + arm.u.x * d, y: v.y + arm.u.y * d };
   }
 
+  // Project a single-line stop onto the same circular fillet used by roundedPath.
+  // This also covers older maps with a station between vertices, inside the bend.
+  function onDrawnLane(pts, location, radius) {
+    const near = nearestOnPolyline(pts, location);
+    if (!near) return null;
+    for (const i of [near.seg, near.seg + 1]) {
+      if (i <= 0 || i >= pts.length - 1) continue;
+      const v = pts[i], incoming = sub(v, pts[i - 1]), outgoing = sub(pts[i + 1], v);
+      const a = unit(incoming), b = unit(outgoing);
+      const turn = Math.atan2(cross(a, b), a.x * b.x + a.y * b.y);
+      if (Math.abs(turn) < 0.002 || Math.abs(turn) > Math.PI - 0.001) continue;
+      const tan = Math.tan(Math.abs(turn) / 2);
+      const trim = Math.min((pts.radii?.[i] ?? radius / tan) * tan, len(incoming) / 2, len(outgoing) / 2);
+      if (trim < 0.5 || len(sub(near.point, v)) > trim) continue;
+      const r = trim / tan, sign = Math.sign(turn);
+      const start = { x: v.x - a.x * trim, y: v.y - a.y * trim };
+      const centre = { x: start.x - sign * a.y * r, y: start.y + sign * a.x * r };
+      const n0 = unit(sub(start, centre)), n1 = unit(sub(location, centre));
+      const delta = Math.atan2(cross(n0, n1), n0.x * n1.x + n0.y * n1.y);
+      const angle = Math.atan2(n0.y, n0.x) + sign * Math.max(0, Math.min(Math.abs(turn), sign * delta));
+      const nx = Math.cos(angle), ny = Math.sin(angle);
+      return { point: { x: centre.x + r * nx, y: centre.y + r * ny }, dir: { x: -sign * ny, y: sign * nx } };
+    }
+    return near;
+  }
+
   function stationGeometry(p, st, linesById, drawn) {
     const here = offBend(p, st, linesById, drawn);
     const items = [];
@@ -1267,6 +1413,11 @@ const SchemeCore = (function () {
         if (Math.abs(cross(ua, ub)) > 1e-6) dir = unit({ x: ua.x + ub.x, y: ua.y + ub.y });
       }
     }
+    const single = items.length === 1 && !drawn.transferStations.has(st.id) && st.style === "auto";
+    const line = single && items[0].line;
+    const endpoint = line && [line.points[0], line.points[line.points.length - 1]].some((q) => q.x === st.x && q.y === st.y);
+    const lane = line && !endpoint && onDrawnLane(drawn.offsetPts.get(line.id), here, p.style.cornerRadius);
+    if (lane) { c = lane.point; dir = lane.dir; }
     const nrm = leftNormal(dir);
     let maxW = p.style.lineWidth;
     const lanePts = [];
@@ -1279,10 +1430,10 @@ const SchemeCore = (function () {
       const sh = cornerShift(pts, k, p.style.cornerRadius);
       const base = { x: here.x + sh.x, y: here.y + sh.y };
       // линия меняет полосу прямо в станции — значок должен прикрыть ступеньку
-      it.jog = k > 0 && k < pts.length - 1 && !!it.lanes && (it.lanes[k - 1] || 0) !== (it.lanes[k] || 0);
+      it.jog = k > 0 && k < pts.length - 1 && segmentEnds(p, it.line, k - 1)[1] !== segmentEnds(p, it.line, k)[0];
       it.pts = segs.map((s) => {
         const n = leftNormal(unit(sub(pts[s + 1], pts[s])));
-        const o = segOffset(p, it.line, s);
+        const o = segmentEnds(p, it.line, s)[s === k - 1 ? 1 : 0];
         // arm — куда уходит линия от станции по этому отрезку (null, если
         // станция не вершина линии и сторону не определить)
         const arm = k >= 0 ? unit(sub(s === k - 1 ? pts[k - 1] : pts[s + 1], pts[k])) : null;
@@ -1295,8 +1446,12 @@ const SchemeCore = (function () {
       // иначе цеплялась соседняя ветка той же линии, и значок вытягивался)
       const op = k >= 0 && drawn.offsetPts && drawn.offsetPts.get(it.line.id);
       const dn = op && op.length > 1 ? nearestOnPolyline(op, here) : null;
-      const oMax = Math.max(0, ...segs.map((s) => Math.abs(segOffset(p, it.line, s))));
+      const oMax = Math.max(0, ...segs.map((s) => Math.abs(segmentEnds(p, it.line, s)[s === k - 1 ? 1 : 0])));
       if (dn && dn.dist <= oMax + w) it.pts.push({ x: dn.point.x, y: dn.point.y, w, n: leftNormal(dn.dir) });
+      if (lane) {
+        it.anchor = lane.point;
+        it.pts = [{ ...lane.point, w, n: nrm }];
+      }
       lanePts.push(...it.pts);
       const q0 = it.pts[0] || base;
       it.pos = (q0.x - c.x) * nrm.x + (q0.y - c.y) * nrm.y;
@@ -1352,6 +1507,7 @@ const SchemeCore = (function () {
     if (st.style !== "auto") return st.style;
     if (geo && geo.bare) return "bare";
     if (!geo || geo.inTransfer || geo.ends.length || !geo.items.length) return "pill";
+    if (geo.items.length === 1) return "stump";
     let key = null;
     for (const it of geo.items) {
       // зигзаг / S-образный перегиб рядом: пенёк нужен на ровном участке, а не
@@ -1598,9 +1754,14 @@ const SchemeCore = (function () {
       const ext = Math.max(Math.abs(geo.lo), Math.abs(geo.hi)) + geo.maxW * 0.85 * k;
       box = { cx: c.x, cy: c.y, ca: n.x, sa: n.y, hw: ext, hh: geo.maxW * 0.4 * k };
     }
+    if (st.markerRotation) {
+      const angle = Math.atan2(box.sa, box.ca) + st.markerRotation * Math.PI / 180;
+      box.ca = Math.cos(angle);
+      box.sa = Math.sin(angle);
+    }
     const reach = (u) => (box.cx - c.x) * u.x + (box.cy - c.y) * u.y
       + box.hw * Math.abs(u.x * box.ca + u.y * box.sa) + box.hh * Math.abs(-u.x * box.sa + u.y * box.ca);
-    return { box, reach, maxReach: len({ x: box.cx - c.x, y: box.cy - c.y }) + Math.hypot(box.hw, box.hh) };
+    return { box, reach };
   }
 
   // Узел из кружков, раскладка — ringMetrics. kind:
@@ -1671,12 +1832,13 @@ const SchemeCore = (function () {
   }
   const RING_STYLES = ["ring", "ring2", "ringw", "ringm", "ringq"];
 
-  function drawMarker(gMarks, p, st, geo, style, ld) {
+  function drawMarker(gMarks, p, st, geo, style, ld, box) {
     const c = geo.c;
     const n = geo.nrm;
     const k = stScale(p, st);
     const ang = Math.atan2(n.y, n.x) * 180 / Math.PI;
     const g = el("g", { "data-kind": "station", "data-id": st.id, class: "sc-station" }, gMarks);
+    if (st.markerRotation) g.setAttribute("transform", `rotate(${st.markerRotation} ${box.cx} ${box.cy})`);
     const primary = geo.items[0];
     const lineColor = primary ? primary.line.color : "#64748b";
     const fill = st.fill || p.style.stationFill;
@@ -1741,7 +1903,7 @@ const SchemeCore = (function () {
         const guess = { x: c.x + n.x * it.pos, y: c.y + n.y * it.pos };
         const op = geo.offsetPts && geo.offsetPts.get(it.line.id);
         const near = op && op.length > 1 ? nearestOnPolyline(op, guess) : null;
-        const q = near && near.dist <= th * 2 ? near.point : guess;
+        const q = it.anchor || (near && near.dist <= th * 2 ? near.point : guess);
         return { it, th, q, d0: side * ((q.x - c.x) * n.x + (q.y - c.y) * n.y) };
       });
       // порядок — по реальному положению нарисованных линий (а не по расчётной
@@ -1799,15 +1961,15 @@ const SchemeCore = (function () {
   // полужирным, и подписи, «не пересекающиеся» по расчёту, налезали.
   let measureCtx = null;
   const measureCache = new Map();
-  function textW(s, size, weight) {
+  function textW(s, size, weight, family) {
     if (!s) return 0;
-    const key = weight + "|" + size + "|" + s;
+    const key = (family || "") + "|" + weight + "|" + size + "|" + s;
     let w = measureCache.get(key);
     if (w != null) return w;
     if (measureCtx === null) {
       try { measureCtx = (typeof document !== "undefined" && document.createElement("canvas").getContext("2d")) || false; } catch (e) { measureCtx = false; }
     }
-    if (measureCtx) { measureCtx.font = `${weight} ${size}px ${FONT}`; w = measureCtx.measureText(s).width; }
+    if (measureCtx) { measureCtx.font = `${weight} ${size}px ${fontStack(family)}`; w = measureCtx.measureText(s).width; }
     else w = s.length * size * (weight >= 600 ? 0.62 : 0.55);
     if (measureCache.size > 20000) measureCache.clear();
     measureCache.set(key, w);
@@ -1818,7 +1980,9 @@ const SchemeCore = (function () {
   // прямоугольника. reach(u) — вынос значка в сторону u, far — доп. отступ
   function labelLayout(p, st, geo, reach, ld, angle, far) {
     const size = st.labelSize || p.style.labelSize;
-    const lines = [st.name, st.sub].filter(Boolean);
+    const names = st.name ? st.name.split(/\r?\n/) : [];
+    const lines = names.concat(st.sub ? st.sub.split(/\r?\n/) : []);
+    const family = st.fontFamily || p.style.fontFamily;
     const lh = size * 1.15;
     const dl = Math.hypot(ld[0], ld[1]) || 1;
     const u = { x: ld[0] / dl, y: ld[1] / dl };
@@ -1829,13 +1993,13 @@ const SchemeCore = (function () {
     const blockH = lh * (lines.length - 1);
     const baseY = ld[1] < 0 ? -blockH - size * 0.25 : ld[1] > 0 ? size * 0.8 : size * 0.35 - blockH / 2;
     const halo = Math.max(2, size * 0.25) / 2;
-    const w = Math.max(textW(st.name, size, 600), textW(st.sub, size * 0.85, 400)) + halo * 2;
+    const w = Math.max(0, ...lines.map((line, i) => i < names.length ? textW(line, size, 600, family) : textW(line, size * 0.85, 400, family))) + halo * 2;
     const x0 = anchor === "start" ? -halo : anchor === "end" ? -w + halo : -w / 2;
     const y0 = baseY - size * 0.85, y1 = baseY + blockH + size * 0.25;
     const lcx = x0 + w / 2, lcy = (y0 + y1) / 2;
     const a = angle * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     return {
-      ax, ay, anchor, baseY, angle, lines, size, lh, far: far || 0,
+      ax, ay, anchor, baseY, angle, lines, nameCount: names.length, size, lh, far: far || 0,
       box: { cx: ax + lcx * ca - lcy * sa, cy: ay + lcx * sa + lcy * ca, ca, sa, hw: w / 2, hh: (y1 - y0) / 2 },
     };
   }
@@ -1993,11 +2157,11 @@ const SchemeCore = (function () {
 
   function drawLabel(gLabels, p, st, lay) {
     const tg = el("g", {
-      class: "sc-label", "data-kind": "label", "data-id": st.id,
+      class: "sc-label", "font-family": fontStack(st.fontFamily || p.style.fontFamily), "data-kind": "label", "data-id": st.id,
       transform: `translate(${lay.ax} ${lay.ay})${lay.angle ? ` rotate(${lay.angle})` : ""}`,
     }, gLabels);
     lay.lines.forEach((txt, i) => {
-      const isSub = i === 1;
+      const isSub = i >= lay.nameCount;
       const t = el("text", {
         x: 0, y: lay.baseY + lay.lh * i,
         "text-anchor": lay.anchor,
@@ -2101,7 +2265,7 @@ const SchemeCore = (function () {
    * (наружу от конца линии, поперёк в обе стороны, внутрь) — первая, где
    * номера не ложатся на линии: раньше блок всегда шёл «наружу», и если
    * концы линий смотрели в разные стороны, он ложился поверх пучка и соседних
-   * станций. st.badge: ручной сдвиг (перетаскивание) и «не показывать»
+   * станций. st.badge хранит общий сдвиг и отдельные сдвиги по id линий.
    */
   function layoutEndBadges(p, st, geo, mk, offsetPts, extra) {
     const res = [];
@@ -2109,6 +2273,9 @@ const SchemeCore = (function () {
     const size = p.style.labelSize * 0.85;
     const gap = size * 0.35;
     const seen = new Set();
+    const keyOf = (l) => (l.number || "") + "|" + l.color;
+    const hiddenIds = new Set(st.badge?.hiddenLineIds);
+    const hiddenKeys = new Set(geo.ends.filter((it) => hiddenIds.has(it.line.id)).map((it) => keyOf(it.line)));
     const list = [];
     let ox = 0, oy = 0;
     for (const it of geo.ends) {
@@ -2116,8 +2283,8 @@ const SchemeCore = (function () {
       const atStart = pts[0].x === st.x && pts[0].y === st.y;
       const out = unit(sub(atStart ? pts[0] : pts[pts.length - 1], atStart ? pts[1] : pts[pts.length - 2]));
       ox += out.x; oy += out.y;
-      const key = (it.line.number || "") + "|" + it.line.color;
-      if (!it.line.number || seen.has(key)) continue;
+      const key = keyOf(it.line);
+      if (!it.line.number || seen.has(key) || hiddenKeys.has(key)) continue;
       seen.add(key);
       list.push(it.line);
     }
@@ -2174,8 +2341,13 @@ const SchemeCore = (function () {
       if (!best || n < best.n) best = { n, r };
       if (!n) break;
     }
-    const dx = (st.badge && st.badge.dx) || 0, dy = (st.badge && st.badge.dy) || 0;
-    for (const b of best.r) { b.x += dx; b.y += dy; b.box.cx += dx; b.box.cy += dy; res.push(b); }
+    const offsets = new Map((st.badge?.offsets || []).map(([id, dx, dy]) => [id, [dx, dy]]));
+    for (const b of best.r) {
+      const [x, y] = offsets.get(b.line.id) || [0, 0];
+      const dx = (st.badge?.dx || 0) + x, dy = (st.badge?.dy || 0) + y;
+      b.x += dx; b.y += dy; b.box.cx += dx; b.box.cy += dy;
+      res.push(b);
+    }
     return res;
   }
 
@@ -2184,10 +2356,13 @@ const SchemeCore = (function () {
     if (!label) return;
     const h = size * 1.5;
     const w = badgeWidth(label, size);
-    const bg = el("g", { class: "sc-badge", "data-kind": stId ? "badge" : null, "data-id": stId || null }, g);
-    el("rect", { x: x - w / 2, y: y - h / 2, width: w, height: h, rx: h * 0.3, fill: line.color }, bg);
+    const bg = el("g", {
+      class: "sc-badge", "data-kind": stId ? "badge" : null, "data-id": stId || null, "data-line": stId && line.id ? line.id : null,
+    }, g);
+    const fill = line.color.length <= 5 ? line.color.slice(0, 4) : line.color.slice(0, 7);
+    el("rect", { x: x - w / 2, y: y - h / 2, width: w, height: h, rx: h * 0.3, fill }, bg);
     const t = el("text", {
-      x, y: y + size * 0.36, "text-anchor": "middle", "font-size": size, "font-weight": 700, fill: textColorOn(line.color),
+      x, y: y + size * 0.36, "text-anchor": "middle", "font-size": size, "font-weight": 700, fill: textColorOn(fill),
     }, bg);
     t.textContent = label;
   }
@@ -2355,46 +2530,51 @@ const SchemeCore = (function () {
     }
   }
 
+  function legendRows(p) {
+    const settings = new Map(p.legend.rows.map(([id, name, hidden]) => [id, { name, hidden }]));
+    const rank = new Map(p.legend.order.map((id, i) => [id, i]));
+    const rows = new Map();
+    for (const line of p.lines) {
+      if (line.hidden || line.points.length < 2) continue;
+      const key = trackKey(line);
+      if (!rows.has(key)) rows.set(key, { key, line, numbers: new Set(), ...settings.get(key) });
+      if (line.number) rows.get(key).numbers.add(line.number);
+    }
+    return [...rows.values()].sort((a, b) => (rank.get(a.key) ?? Infinity) - (rank.get(b.key) ?? Infinity));
+  }
+
   function drawLegend(g, p) {
     if (!p.legend.show) return;
-    // объединённые линии — одна строка легенды
-    const seenGroups = new Set();
-    const rows = p.lines.filter((l) => {
-      if (l.points.length < 2) return false;
-      if (!l.group) return true;
-      if (seenGroups.has(l.group)) return false;
-      seenGroups.add(l.group);
-      return true;
-    });
+    const rows = legendRows(p).filter((row) => !row.hidden);
     if (!rows.length) return;
-    const size = p.style.labelSize;
+    const size = p.legend.size ?? p.style.labelSize;
     const rowH = size * 2;
     const pad = size;
     const lg = el("g", { "data-kind": "legend", "data-id": "legend", class: "sc-legend", transform: `translate(${p.legend.x} ${p.legend.y})` }, g);
-    const box = el("rect", { x: 0, y: 0, width: 10, height: 10, rx: 6, fill: "#ffffff", stroke: "#d1d5db", "stroke-width": 1 }, lg);
+    const box = el("rect", { x: 0, y: 0, width: 10, height: 10, rx: 6, fill: p.legend.bg, stroke: "#d1d5db", "stroke-width": 1 }, lg);
     let y = pad;
     let maxW = 120;
     if (p.legend.title) {
-      const t = el("text", { x: pad, y: y + size * 1.1, "font-size": size * 1.25, "font-weight": 700, fill: "#111827" }, lg);
+      const t = el("text", { x: pad, y: y + size * 1.1, "font-size": size * 1.25, "font-weight": 700, fill: p.legend.textColor }, lg);
       t.textContent = p.legend.title;
-      maxW = Math.max(maxW, p.legend.title.length * size * 0.7 + pad * 2);
+      maxW = Math.max(maxW, textW(p.legend.title, size * 1.25, 700, p.style.fontFamily) + pad * 2);
       y += size * 2.2;
     }
-    for (const l of rows) {
+    for (const { line: l, name, numbers } of rows) {
       const cy = y + rowH / 2;
       el("line", { x1: pad, y1: cy, x2: pad + size * 2.6, y2: cy, stroke: l.color, "stroke-width": Math.min(rowH * 0.5, lineWidthOf(p, l)), "stroke-linecap": "round" }, lg);
       let x = pad + size * 3.2;
       // объединённая линия: номера всех маршрутов группы (не больше 4)
-      const nums = [...new Set(p.lines.filter((m) => (l.group ? m.group === l.group : m === l)).map((m) => m.number).filter(Boolean))].slice(0, 4);
+      const nums = [...numbers].slice(0, 4);
       for (const nm of nums) {
         const bw = Math.max(size * 1.5, nm.length * size * 0.62 + size * 0.8);
         drawBadge(lg, x + bw / 2, cy, { number: nm, color: l.color }, size * 0.8);
         x += bw + size * 0.4;
       }
       if (nums.length) x += size * 0.1;
-      const t = el("text", { x, y: cy + size * 0.35, "font-size": size, fill: "#111827" }, lg);
-      t.textContent = l.name || "";
-      maxW = Math.max(maxW, x + (l.name || "").length * size * 0.56 + pad);
+      const t = el("text", { x, y: cy + size * 0.35, "font-size": size, fill: p.legend.textColor }, lg);
+      t.textContent = name || l.name || "";
+      maxW = Math.max(maxW, x + textW(t.textContent, size, 400, p.style.fontFamily) + pad);
       y += rowH;
     }
     box.setAttribute("width", String(maxW));
@@ -2406,12 +2586,12 @@ const SchemeCore = (function () {
   // ------------------------------------------------------------
   // Габарит фигуры в её собственной (не повёрнутой) системе. Для текста —
   // оценка по длине строк.
-  function shapeBox(sh) {
+  function shapeBox(sh, defaultFont) {
     if (sh.type === "text") {
       const lines = (sh.text || " ").split("\n");
-      const cw = sh.font === "mono" || sh.font === "pixel" ? 0.62 : 0.58;
-      const w = Math.max(...lines.map((l) => l.length * (sh.fontSize * cw + (sh.letterSp || 0))), sh.fontSize * cw);
-      const h = (lines.length - 1) * sh.fontSize * (sh.lineH || 1.2) + sh.fontSize * 1.2;
+      const family = sh.fontFamily || TEXT_FONTS[sh.font]?.split(",")[0] || defaultFont;
+      const w = Math.max(1, ...lines.map((l) => textW(l, sh.fontSize, sh.bold ? 700 : 400, family) + Math.max(0, l.length - 1) * sh.letterSp));
+      const h = (lines.length - 1) * sh.fontSize * sh.lineH + sh.fontSize * 1.2;
       const x = sh.align === "middle" ? sh.x - w / 2 : sh.align === "end" ? sh.x - w : sh.x;
       return { x, y: sh.y, w, h };
     }
@@ -2422,7 +2602,7 @@ const SchemeCore = (function () {
   }
 
   function drawShape(g, p, sh) {
-    const b = shapeBox(sh);
+    const b = shapeBox(sh, p.style.fontFamily);
     const rot = sh.rot ? ` rotate(${sh.rot} ${b.x + b.w / 2} ${b.y + b.h / 2})` : "";
     const root = el("g", { "data-kind": "shape", "data-id": sh.id, class: "sc-shape", transform: rot.trim() || null, opacity: sh.opacity < 1 ? sh.opacity : null }, g);
     const dash = sh.dash === "dashed" ? `${sh.strokeW * 3} ${sh.strokeW * 2}` : sh.dash === "dotted" ? `0.1 ${sh.strokeW * 2}` : null;
@@ -2456,7 +2636,7 @@ const SchemeCore = (function () {
       el("rect", { x: b.x, y: b.y, width: b.w, height: b.h, fill: "transparent" }, root);
       const lines = (sh.text || "").split("\n");
       // один <text>, строки — <tspan> (многострочный блок)
-      const ff = TEXT_FONTS[sh.font] || null;
+      const ff = sh.fontFamily ? fontStack(sh.fontFamily) : TEXT_FONTS[sh.font] || fontStack(p.style.fontFamily);
       const t = el("text", {
         x: sh.x, y: sh.y + sh.fontSize * 0.95, "text-anchor": sh.align, "font-size": sh.fontSize,
         "font-weight": sh.bold ? 700 : 400, "font-style": sh.italic ? "italic" : null, "font-family": ff,
@@ -2469,29 +2649,6 @@ const SchemeCore = (function () {
         ts.textContent = ln;
       });
     }
-  }
-
-  // Часть полилинии в радиусе R (вдоль линии) от ближайшей к c точки
-  function slicePolyline(pts, c, R) {
-    const near = nearestOnPolyline(pts, c);
-    if (!near) return [];
-    const out = [near.point];
-    let rem = R;
-    for (let i = near.seg + 1; i < pts.length && rem > 0; i++) {
-      const prev = out[out.length - 1];
-      const d = len(sub(pts[i], prev));
-      if (d >= rem) { out.push({ x: prev.x + ((pts[i].x - prev.x) / d) * rem, y: prev.y + ((pts[i].y - prev.y) / d) * rem }); rem = 0; }
-      else { out.push(pts[i]); rem -= d; }
-    }
-    const back = [];
-    rem = R;
-    let cur = near.point;
-    for (let i = near.seg; i >= 0 && rem > 0; i--) {
-      const d = len(sub(pts[i], cur));
-      if (d >= rem) { back.push({ x: cur.x + ((pts[i].x - cur.x) / d) * rem, y: cur.y + ((pts[i].y - cur.y) / d) * rem }); rem = 0; }
-      else { back.push(pts[i]); rem -= d; cur = pts[i]; }
-    }
-    return back.reverse().concat(out);
   }
 
   /**
@@ -2510,19 +2667,24 @@ const SchemeCore = (function () {
     return Object.assign({}, p, { lines: p.lines.filter((l) => !l.hidden), stations, transfers });
   }
 
-  // номер отрисовки — для уникальных id clipPath (редактор и экспорт живут
-  // в одном документе)
-  let renderSeq = 0;
   function render(root, p, opts) {
     opts = opts || {};
+    const source = p;
     p = visibleProject(p);
     Object.defineProperty(p, "_pitch", { value: computePitch(p), writable: true, configurable: true, enumerable: false });
     Object.defineProperty(p, "_lanes", { value: smoothLanes(p), writable: true, configurable: true, enumerable: false });
     Object.defineProperty(p, "_gs", { value: new Map(), writable: true, configurable: true, enumerable: false });
     for (const l of p.lines) if (l.group) p._gs.set(l.id, groupSignOf(p, l));
     while (root.firstChild) root.removeChild(root.firstChild);
-    root.setAttribute("font-family", FONT);
+    root.setAttribute("font-family", fontStack(p.style.fontFamily));
     const linesById = new Map(p.lines.map((l) => [l.id, l]));
+    Object.defineProperty(p, "_manualOffsets", { value: null, writable: true, configurable: true });
+    p._manualOffsets = manualOffsets(p, linesById);
+    if (source !== p) {
+      for (const key of ["_lanes", "_pitch", "_gs", "_manualOffsets"]) {
+        Object.defineProperty(source, key, { value: p[key], writable: true, configurable: true });
+      }
+    }
     const stById = new Map(p.stations.map((s) => [s.id, s]));
     const transferStations = new Set(p.transfers.flatMap((t) => t.stationIds));
     const bareStations = new Set(p.transfers.filter((t) => OWN_MARKER_TRANSFERS.includes(transferStyleOf(p, t))).flatMap((t) => t.stationIds));
@@ -2538,7 +2700,6 @@ const SchemeCore = (function () {
     const gLines = el("g", { class: "sc-lines" }, root);
     const gTransfers = el("g", { class: "sc-transfers" }, root);
     const gMarks = el("g", { class: "sc-stations" }, root);
-    const gThrough = el("g", { class: "sc-through", "pointer-events": "none" }, root);
     const gBadges = el("g", { class: "sc-badges" }, root);
     const gShapesFront = el("g", { class: "sc-shapes-front" }, root);
     const gLabels = el("g", { class: "sc-labels" }, root);
@@ -2550,7 +2711,7 @@ const SchemeCore = (function () {
     const offsetPts = new Map();
     const stKeys = new Set(p.stations.map((st) => st.x + "," + st.y));
     for (const line of p.lines) {
-      if (line.points.length >= 2) offsetPts.set(line.id, offsetPolylineVar(line.points, lineOffsets(p, line), p.style.cornerRadius, stKeys, p.style.lineWidth * 0.15));
+      if (line.points.length >= 2) offsetPts.set(line.id, drawLinePoints(p, line, stKeys));
     }
     shareCornerRadii([...offsetPts.values()], p.style.cornerRadius, Math.max(p.style.lineWidth, p.style.cornerRadius * 0.35));
     const drawnPaths = new Set();
@@ -2603,33 +2764,13 @@ const SchemeCore = (function () {
       badges.set(e.st.id, layoutEndBadges(p, e.st, e.geo, e.mk, offsetPts, es.reduce((m, x) => Math.max(m, x.ext), 0)));
     }
     const labels = placeLabels(p, entries, offsetPts, [...badges.values(), ...endShapes.values()].flat());
-    const clipBase = "sc-pass-" + (++renderSeq) + "-";
-    entries.forEach(({ st, geo, style, mk }, si) => {
+    entries.forEach(({ st, geo, style, mk }) => {
       const lay = labels.get(st.id);
       // засечка смотрит в сторону выбранной подписи
       const ld = lay ? [lay.ax - geo.c.x, lay.ay - geo.c.y] : labelDir(st, geo);
-      drawMarker(gMarks, p, st, geo, style, ld);
+      drawMarker(gMarks, p, st, geo, style, ld, mk.box);
       if (lay) drawLabel(gLabels, p, st, lay);
       if (lay && lay.icons) drawRouteIcons(gLabels, st, lay.icons);
-      // Линии, проходящие станцию без остановки (экспресс), — поверх значка,
-      // но строго в его контуре (чуть внутри обводки): раньше кусок брался
-      // с запасом и торчал за край, а на большом значке пересадки виднелись
-      // изгибы полос — «линии поверх станций»
-      const pass = style === "stump" || style === "tick" ? [] : (st.passLineIds || []).filter((lid) => offsetPts.has(lid) && linesById.has(lid));
-      if (pass.length) {
-        const b = mk.box, inset = Math.max(1.1, geo.maxW * 0.2);
-        const cg = el("clipPath", { id: clipBase + si }, gThrough);
-        el("rect", {
-          x: -b.hw + inset, y: -b.hh + inset, width: Math.max(0, 2 * (b.hw - inset)), height: Math.max(0, 2 * (b.hh - inset)), rx: Math.max(0, (b.rx || 0) - inset),
-          transform: `translate(${b.cx} ${b.cy}) rotate(${Math.atan2(b.sa, b.ca) * 180 / Math.PI})`,
-        }, cg);
-        const pg = el("g", { "clip-path": `url(#${clipBase + si})` }, gThrough);
-        for (const lid of pass) {
-          const line = linesById.get(lid);
-          const part = slicePolyline(offsetPts.get(lid), geo.c, mk.maxReach + lineWidthOf(p, line) * 2);
-          if (part.length > 1) drawLinePath(pg, p, line, part);
-        }
-      }
       for (const sh of endShapes.get(st.id) || []) drawEndShape(gBadges, p, st, sh);
       for (const b of badges.get(st.id) || []) drawBadge(gBadges, b.x, b.y, b.line, b.size, st.id);
       if (live && live.conflictStations && st.mtrStationId && live.conflictStations.has(st.mtrStationId)) {
@@ -2641,7 +2782,7 @@ const SchemeCore = (function () {
     const anchors = new Map(entries.map((e) => [e.st.id, { x: e.mk.box.cx, y: e.mk.box.cy }]));
     for (const tr of p.transfers) drawTransfer(gTransfers, p, tr, stById, anchors, geos);
     drawLegend(gLegend, p);
-    return { geos, offsetPts, labels, endShapes };
+    return { geos, offsetPts, labels, badges, endShapes };
   }
 
   // Габариты содержимого (для «вписать в экран» и экспорта)
@@ -2650,7 +2791,7 @@ const SchemeCore = (function () {
     const add = (x, y) => { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; };
     p.stations.forEach((s) => add(s.x, s.y));
     p.lines.forEach((l) => l.points.forEach((q) => add(q.x, q.y)));
-    p.shapes.forEach((sh) => { const b = shapeBox(sh); add(b.x, b.y); add(b.x + b.w, b.y + b.h); });
+    p.shapes.forEach((sh) => { const b = shapeBox(sh, p.style.fontFamily); add(b.x, b.y); add(b.x + b.w, b.y + b.h); });
     const tb = terrainBounds({ cell: p.terrain ? p.terrain.cell : 0, layers: p.terrain ? p.terrain.layers.filter((l) => !l.hidden) : [] });
     if (tb) { add(tb.minX, tb.minY); add(tb.maxX, tb.maxY); }
     if (minX === Infinity) return null;
@@ -2658,7 +2799,7 @@ const SchemeCore = (function () {
   }
 
   // Самостоятельный SVG (экспорт / просмотрщик)
-  function toSvgElement(p) {
+  function toSvgElement(p, watermark = true) {
     const svg = el("svg", { xmlns: NS });
     const root = el("g", null, svg);
     render(root, p);
@@ -2673,12 +2814,14 @@ const SchemeCore = (function () {
     svg.style.visibility = "";
     const pad = 40;
     const b = bb && bb.width ? bb : { x: 0, y: 0, width: 100, height: 100 };
-    const x = b.x - pad, y = b.y - pad, w = b.width + pad * 2, h = b.height + pad * 2;
+    const x = b.x - pad, y = b.y - pad, w = Math.max(b.width + pad * 2, watermark ? ExportWatermark.width + 12 : 0);
+    const h = b.height + pad + (watermark ? ExportWatermark.height + 8 : pad);
     svg.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
     svg.setAttribute("width", String(Math.ceil(w)));
     svg.setAttribute("height", String(Math.ceil(h)));
     const bg = el("rect", { x, y, width: w, height: h, fill: p.style.bg });
     svg.insertBefore(bg, root);
+    if (watermark) ExportWatermark.addSvg(svg, x + w - 4, y + h - 4, p.style.bg);
     return svg;
   }
 
@@ -2686,9 +2829,9 @@ const SchemeCore = (function () {
     return new XMLSerializer().serializeToString(toSvgElement(p));
   }
 
-  function toPngBlob(p, scale) {
+  function toPngBlob(p, scale, watermark = true) {
     return new Promise((resolve, reject) => {
-      const svg = toSvgElement(p);
+      const svg = toSvgElement(p, watermark);
       const w = Number(svg.getAttribute("width")), h = Number(svg.getAttribute("height"));
       const s = Math.max(0.25, Math.min(scale || 2, 16000 / Math.max(w, h)));
       const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }));
@@ -2710,7 +2853,7 @@ const SchemeCore = (function () {
   return {
     VERSION, NS, END_STYLES, STATION_STYLES, TRANSFER_STYLES, LABEL_POS, LABEL_ANGLES, RICON_SHAPES, RICON_POS, DASHES, SHAPE_DASHES, SHAPE_TYPES, DIRS,
     TEXT_FONTS, normalize, emptyProject, toPublished, fromPublished,
-    render, bounds, toSvgElement, toSvgString, toPngBlob,
+    stationApproaches, legendRows, textColorOn, render, bounds, toSvgElement, toSvgString, toPngBlob,
     TERRAIN_KINDS, TERRAIN_KIND_LIST, TERRAIN_PALETTE, TERRAIN_DASHES, TERRAIN_MAX_LAYERS, TERRAIN_MAX_CELLS, TERRAIN_RANGE,
     cellKey, cellX, cellY, cellsOf, encodeCells, countCells, terrainPath, terrainBounds, normalizeTerrain,
     nearestOnPolyline, offsetPolylineVar, smoothLanes, shareCornerRadii, roundedPath, computePitch, visibleProject, vertexDisplayPoints, el, normalizeShape, shapeBox,
