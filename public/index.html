@@ -621,13 +621,6 @@
           </span>
           <span class="nx-vsep"></span>
           <span class="nx-slot">
-            <label class="board-sections" data-i18n-title="schemeLiveTitle" title="Конфликты на станциях и опоздания линий прямо на схеме">
-              <input type="checkbox" id="schemeLiveToggle">
-              <span data-i18n="schemeLiveLabel">Живые данные</span>
-            </label>
-          </span>
-          <span class="nx-vsep"></span>
-          <span class="nx-slot">
             <button id="schemeGenerateBtn" type="button" data-i18n="schemeGenerateBtn">Построить из MTR</button>
           </span>
           <div class="nx-menu-wrap" id="nxSchemeExportWrap">
@@ -713,6 +706,10 @@
           </div>
           <div class="scheme-canvas">
             <svg id="schemeSvg" xmlns="http://www.w3.org/2000/svg"></svg>
+            <label class="scheme-live-toggle" data-i18n-title="schemeLiveTitle" title="Конфликты на станциях и опоздания линий прямо на схеме">
+              <input type="checkbox" id="schemeLiveToggle">
+              <span data-i18n="showConflictsLabel">Показывать конфликты</span>
+            </label>
             <div class="board-zoom-controls scheme-zoom">
               <button id="schemeZoomOut" class="board-zoom-btn" type="button">−</button>
               <span id="schemeZoomLabel" class="board-zoom-label">100%</span>

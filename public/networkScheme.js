@@ -4351,8 +4351,6 @@ const NetworkScheme = (function () {
       if (!open) return;
       if (!visible() || !open.wrap.contains(e.target)) closeDocMenus();
     }, true);
-    // «Живые данные» — переключатель
-    if (el.liveToggle) el.liveToggle.setAttribute("role", "switch");
     renderSchemeMenu();
   }
 
