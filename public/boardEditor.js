@@ -35,7 +35,7 @@ const BoardEditor = (function () {
   ];
   // Кастомные поля групп, которые обязаны переживать toJSON/loadFromJSON
   // (иначе undo/redo/пресеты/автосейв потеряют привязку данных к столбцам).
-  const BE_PROPS = ["beRole", "beCol", "beSection", "beStyle", "beLineStyle"];
+  const BE_PROPS = ["beRole", "beCol", "beSection", "beStyle", "beLineStyle", "beCell"];
   const ROW_H = 22, HEADER_H = 30, COL_GAP = 10, SECTION_GAP = 28, PAGE_MARGIN = 40;
 
   // Шрифты, доступные в комбобоксе (плюс системные после запроса).
@@ -59,7 +59,7 @@ const BoardEditor = (function () {
   // Язык СОДЕРЖИМОГО холста (заголовки таблицы, текст по умолчанию) —
   // независим от языка интерфейса: "auto" = как интерфейс, либо код языка.
   let canvasLang = "auto";
-  let lastSchedule = null;   // { stationId, stationName, entries } — кеш последней вставки для перестроений
+  let lastSchedule = null;   // расписание станции (entries) или маршрута (stations, trips)
   let filterStationId = null; // станция, по которой построены опции фильтров
   let filterOptions = { platforms: [], types: [], routes: [], flows: [] };  // [{value,label}]
   let filterChecked = { platforms: null, types: null, routes: null, flows: null }; // null = все разрешены
@@ -177,6 +177,7 @@ const BoardEditor = (function () {
   function loadSerializedCanvas(data, opts) {
     opts = opts || {};
     if (!data) return;
+    ++scheduleRequest;
     restoring = true;
     canvas.loadFromJSON(data, () => {
       const w = data.width || DEFAULT_W;
@@ -203,13 +204,18 @@ const BoardEditor = (function () {
   // этого не требует.
   // ------------------------------------------------------------
   function resetHistory() {
-    undoStack = [JSON.stringify(serializeCanvas())];
+    undoStack = [historySnapshot()];
     redoStack = [];
+  }
+
+  function historySnapshot() {
+    return { json: JSON.stringify(serializeCanvas()), schedule: lastSchedule, edits: JSON.stringify(tableEdits) };
   }
   function pushHistory() {
     if (restoring || !canvas) return;
-    const snap = JSON.stringify(serializeCanvas());
-    if (undoStack.length && undoStack[undoStack.length - 1] === snap) return;
+    const snap = historySnapshot();
+    const previous = undoStack.at(-1);
+    if (previous?.json === snap.json && previous.schedule === snap.schedule && previous.edits === snap.edits) return;
     undoStack.push(snap);
     if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
     redoStack = [];
@@ -223,13 +229,25 @@ const BoardEditor = (function () {
   function undo() {
     if (undoStack.length < 2) return;
     redoStack.push(undoStack.pop());
-    loadSerializedCanvas(JSON.parse(undoStack[undoStack.length - 1]), { resetHist: false });
+    restoreHistory(undoStack.at(-1));
   }
   function redo() {
     if (!redoStack.length) return;
     const snap = redoStack.pop();
     undoStack.push(snap);
-    loadSerializedCanvas(JSON.parse(snap), { resetHist: false });
+    restoreHistory(snap);
+  }
+
+  function restoreHistory(snap) {
+    const previous = lastSchedule;
+    lastSchedule = snap.schedule;
+    tableEdits = JSON.parse(snap.edits);
+    if (previous !== lastSchedule && lastSchedule?.entries) {
+      filterStationId = lastSchedule.stationId ?? null;
+      deriveFilterOptions(lastSchedule.entries);
+      renderFiltersPanel();
+    }
+    loadSerializedCanvas(JSON.parse(snap.json), { resetHist: false, onDone: scheduleAutosave });
   }
 
   function scheduleAutosave() {
@@ -339,16 +357,16 @@ const BoardEditor = (function () {
   // Якорь таблицы — позиция заголовка первой секции (если юзер его двигал,
   // таблица перестраивается от нового места), иначе отступ страницы.
   function findAnchor() {
-    const h = canvas.getObjects().find((o) => o.beRole === "header" && (o.beSection | 0) === 0);
+    const h = canvas.getObjects().find((o) => (o.beRole === "header" || o.beRole === "routeHeader") && (o.beSection | 0) === 0);
     if (h) return { left: h.left, top: h.top, style: h.beStyle || null };
     return { left: PAGE_MARGIN, top: PAGE_MARGIN, style: null };
   }
 
   // Переопределение текста ячейки: применяем сохранённое переименование
   // (station_1_hbf → station), чтобы правки переживали перестройку таблицы.
-  function ovCellText(colKey, text) {
+  function ovCellText(colKey, text, fallback = text) {
     const m = tableEdits.cellText[colKey];
-    return (m && Object.prototype.hasOwnProperty.call(m, text)) ? m[text] : text;
+    return (m && Object.prototype.hasOwnProperty.call(m, text)) ? m[text] : fallback;
   }
 
   function buildHeaderGroup(cols, section, style) {
@@ -437,7 +455,10 @@ const BoardEditor = (function () {
   // переезжают при смене ориентации/размера холста.
   function rebuildTimetable() {
     if (!lastSchedule || !canvas) return;
+    if (lastSchedule.trips) { rebuildRouteTimetable(); return; }
+    const schedule = lastSchedule;
     fetchRoutesCached().then((routes) => {
+      if (lastSchedule !== schedule) return;
       const cols = activeCols();
       if (!cols.length) { setStatus(tt("boardNoColumnsSelected")); return; }
       finishActiveTextEditing();
@@ -445,7 +466,7 @@ const BoardEditor = (function () {
       boardObjects().forEach((o) => canvas.remove(o));
       canvas.discardActiveObject();
 
-      const entries = applyEntryFilters(lastSchedule.entries);
+      const entries = applyEntryFilters(schedule.entries);
       if (!entries.length) {
         setStatus(tt("boardFilteredOutAll"));
         canvas.requestRenderAll();
@@ -566,7 +587,8 @@ const BoardEditor = (function () {
       maxBottom = Math.max(maxBottom, r.top + r.height);
     });
     const newW = Math.max(100, Math.round(maxRight + PAGE_MARGIN));
-    const newH = Math.max(100, Math.round(maxBottom + PAGE_MARGIN));
+    const bottomMargin = objs.some((o) => o.beRole === "routeHeader") ? routeBottomMargin() : PAGE_MARGIN;
+    const newH = Math.max(100, Math.ceil(maxBottom + bottomMargin));
     if (newW !== pageW || newH !== pageH) {
       setPageSize(newW, newH);
       syncPageControlsToDims(newW, newH);
@@ -579,6 +601,7 @@ const BoardEditor = (function () {
   function insertColumnHeaders() {
     const cols = activeCols();
     if (!cols.length) { setStatus(tt("boardNoColumnsSelected")); return; }
+    ++scheduleRequest;
     finishActiveTextEditing();
     const anchor = findAnchor();
     boardObjects().forEach((o) => canvas.remove(o));
@@ -640,27 +663,161 @@ const BoardEditor = (function () {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
       if (call !== scheduleRequest || server !== currentServerKey()) return;
-      const origin = data.stations[0];
-      const destination = data.stations.at(-1)?.stationName;
-      const entries = data.trips.flatMap((trip) => {
-        const depart = trip.times[0]?.departureMs;
-        if (depart == null) return [];
-        const plannedDepartureMs = ((depart - (trip.deviationMs || 0)) % 86400000 + 86400000) % 86400000;
-        return [{
-          plannedDepartureMs, plannedArrivalMs: plannedDepartureMs, isRouteDeparture: true,
-          routeId: route.id, routeName: data.name, routeNumber: data.number, routeType: route.type,
-          color: route.color, platformName: origin.platformName, isOrigin: true, destination,
-        }];
+      if (!data.stations.length || !data.trips.length) {
+        setStatus(tt("modalNoActiveTrips"));
+        return;
+      }
+      const trips = data.trips.map((trip, i) => {
+        const delta = getOverride(route.id, trip.tripOriginMs);
+        const times = data.stations.map((_, stopIndex) => {
+          const stop = trip.times[stopIndex];
+          const time = stop?.departureMs ?? stop?.arrivalMs;
+          return Number.isFinite(time) ? normalizeMs(time + delta) : null;
+        });
+        return { label: `#${i + 1}`, originMs: trip.tripOriginMs, times };
       });
-      if (!entries.length) { setStatus(tt("boardNoDepartures")); return; }
-      filterStationId = null;
-      deriveFilterOptions(entries);
-      renderFiltersPanel();
-      lastSchedule = { routeId: route.id, stationName: `${data.name} · ${origin.stationName}`, entries };
-      rebuildTimetable();
+      trips.sort((a, b) => (a.times[0] ?? Infinity) - (b.times[0] ?? Infinity));
+      lastSchedule = {
+        routeId: route.id,
+        name: [data.number, data.name].filter(Boolean).join(" · "),
+        stations: data.stations.map((station) => station.stationName),
+        trips,
+      };
+      rebuildRouteTimetable(true);
     } catch (err) {
       if (call === scheduleRequest && server === currentServerKey()) setStatus(tt("boardScheduleError") + ": " + err.message);
     }
+  }
+
+  function routeBottomMargin() {
+    return Math.max(PAGE_MARGIN, ExportWatermark.height + 8);
+  }
+
+  function rebuildRouteTimetable(growPage = false) {
+    const { routeId, name, stations, trips } = lastSchedule;
+    finishActiveTextEditing();
+    const anchor = findAnchor();
+    const left = Math.max(0, anchor.left);
+    const top = Math.max(0, anchor.top);
+    const pad = S(8);
+    const stationKey = `route:${routeId}:stations`;
+    const makeText = (text, key, row) => {
+      const cellKey = String(row);
+      const style = row >= 0 ? tableEdits.cellStyle[key] : tableEdits.headerStyle;
+      const item = new fabric.IText(ovCellText(key, cellKey, text), {
+        fontFamily: tableFontFamily, fontSize: tableFontSize,
+        fill: "#111827", fontWeight: row < 0 ? "bold" : "normal", ...style,
+        ...(row === -2 ? { fontSize: S(15) } : {}),
+      });
+      item.beCol = key;
+      item.beCell = cellKey;
+      return item;
+    };
+    const title = makeText(name, stationKey, -2);
+    const titleHeight = title.height + pad;
+    // У каждой ячейки свой ключ: одинаковое время у разных остановок
+    // не связывает их правки. Названия станций повторяются в каждой секции.
+    const stationTexts = stations.map((station, row) => makeText(station, stationKey, row));
+    const stationHeader = makeText(ct("colStation"), stationKey, -1);
+    const columns = trips.map((trip) => {
+      const key = `route:${routeId}:trip:${trip.originMs}:${trip.label}`;
+      return {
+        key,
+        hour: trip.times[0] == null ? null : Math.floor(trip.times[0] / 3600000),
+        texts: trip.times.map((time, row) => makeText(time == null ? "—" : fmtStationTime(time), key, row)),
+        header: makeText(trip.label, key, -1),
+      };
+    });
+    const stationWidth = Math.max(S(120), stationHeader.width + 2 * pad, ...stationTexts.map((item) => item.width + 2 * pad));
+    let tripWidth = S(54);
+    let headerHeight = Math.max(S(ROW_H), stationHeader.height + pad);
+    const rowHeights = stationTexts.map((item) => Math.max(S(ROW_H), item.height + pad));
+    for (const column of columns) {
+      headerHeight = Math.max(headerHeight, column.header.height + pad);
+      tripWidth = Math.max(tripWidth, column.header.width + 2 * pad);
+      column.texts.forEach((item, row) => {
+        rowHeights[row] = Math.max(rowHeights[row], item.height + pad);
+        tripWidth = Math.max(tripWidth, item.width + 2 * pad);
+      });
+    }
+    const hourGap = (prev, next) => hourGapEnabled && prev && prev.hour !== next.hour
+      ? S(ROW_H) * hourGapPct / 100 : 0;
+    const availableWidth = pageW - left - PAGE_MARGIN;
+    const perSection = sectionsMode === "auto" ? Infinity : Math.ceil(columns.length / (Number(sectionsMode) || 1));
+    const sections = [];
+    for (const column of columns) {
+      let section = sections.at(-1);
+      const gap = section ? hourGap(section.columns.at(-1), column) : 0;
+      if (!section || section.columns.length === perSection ||
+          (sectionsMode === "auto" && section.width + gap + tripWidth > availableWidth)) {
+        section = { columns: [], width: stationWidth };
+        sections.push(section);
+      }
+      column.left = section.width + hourGap(section.columns.at(-1), column);
+      section.width = column.left + tripWidth;
+      section.columns.push(column);
+    }
+
+    const cell = (item, x, y, width, height, fill, centered) => {
+      item.set({ left: x + (centered ? (width - item.width) / 2 : pad), top: y + (height - item.height) / 2 });
+      return [new fabric.Rect({ left: x, top: y, width: width - 1, height: height - 1, fill, strokeWidth: 0 }), item];
+    };
+    const addGroup = (items, role, key, section, x, y) => {
+      const group = new fabric.Group(items, { subTargetCheck: true, objectCaching: false });
+      Object.assign(group, { beRole: role, beCol: key, beSection: section });
+      group.set({ left: x, top: y });
+      group.setCoords();
+      canvas.add(group);
+    };
+
+    boardObjects().forEach((object) => canvas.remove(object));
+    canvas.discardActiveObject();
+    const bodyHeight = rowHeights.reduce((sum, h) => sum + h, 0);
+    const bottomMargin = routeBottomMargin();
+    let y = top;
+    let right = left + title.width;
+    let clipped = 0;
+    sections.forEach((section, index) => {
+      const offset = index === 0 ? titleHeight : 0;
+      const stationLabel = index === 0 ? stationHeader : makeText(ct("colStation"), stationKey, -1);
+      const header = cell(stationLabel, 0, offset, stationWidth, headerHeight, "#dbeafe", false);
+      if (index === 0) header.push(title);
+      for (const column of section.columns) {
+        header.push(...cell(column.header, column.left, offset, tripWidth, headerHeight, "#dbeafe", true));
+      }
+      addGroup(header, "routeHeader", stationKey, index, left, y);
+      y += offset + headerHeight;
+      const addColumn = (texts, key, x, width, centered) => {
+        let rowTop = 0;
+        const items = texts.flatMap((item, row) => {
+          const result = cell(item, 0, rowTop, width, rowHeights[row], row % 2 ? "#f1f5f9" : "#f8fafc", centered);
+          rowTop += rowHeights[row];
+          return result;
+        });
+        addGroup(items, "col", key, index, x, y);
+      };
+      addColumn(index === 0 ? stationTexts : stations.map((station, row) => makeText(station, stationKey, row)),
+        stationKey, left, stationWidth, false);
+      for (const column of section.columns) {
+        addColumn(column.texts, column.key, left + column.left, tripWidth, true);
+        if (left + column.left + tripWidth > pageW || y + bodyHeight + bottomMargin > pageH) clipped++;
+      }
+      right = Math.max(right, left + section.width);
+      y += bodyHeight + SECTION_GAP;
+    });
+    if (growPage) {
+      const width = Math.max(pageW, Math.ceil(right + PAGE_MARGIN));
+      const height = Math.max(pageH, Math.ceil(y - SECTION_GAP + bottomMargin));
+      if (width !== pageW || height !== pageH) {
+        setPageSize(width, height);
+        syncPageControlsToDims(width, height);
+      }
+    }
+    canvas.requestRenderAll();
+    requestHistoryPush();
+    setStatus(clipped && !growPage
+      ? tt("boardRouteScheduleOverflow", { count: clipped })
+      : tt("boardRouteScheduleInserted", { name, count: trips.length }));
   }
 
   // ── Схема станции ───────────────────────────────────────────────────────
@@ -688,6 +845,7 @@ const BoardEditor = (function () {
   function onColConfigChanged() {
     scheduleAutosave();
     if (!canvas) return;
+    if (lastSchedule?.trips) return;
     if (lastSchedule) { rebuildTimetable(); return; }
     const objs = boardObjects();
     if (objs.length && objs.every((o) => o.beRole === "header")) insertColumnHeaders();
@@ -1100,7 +1258,17 @@ const BoardEditor = (function () {
       // Восстанавливаем метку колонки на дочернем тексте (для заголовков)
       if (meta.beRole === "header" && sub.beCol == null && meta.beCol == null) { /* уже есть на sub */ }
       if (newText !== originalText) {
-        if (meta.beRole === "header") {
+        if (sub.beCell != null) {
+          tableEdits.cellText[sub.beCol] ||= {};
+          tableEdits.cellText[sub.beCol][sub.beCell] = newText;
+          canvas.getObjects().forEach((group) => {
+            group._objects?.forEach((item) => {
+              if (item === sub || item.beCol !== sub.beCol || item.beCell !== sub.beCell) return;
+              item.set("text", newText);
+              group.dirty = true;
+            });
+          });
+        } else if (meta.beRole === "header") {
           // Заголовок: синхронизируем на тот же столбец во ВСЕХ секциях
           const colKey = sub.beCol;
           if (colKey) {
@@ -1649,6 +1817,7 @@ const BoardEditor = (function () {
     const preset = presets.find((p) => p.id === el.presetSelect.value);
     if (!preset) return;
     if (!confirmReplaceIfNotEmpty()) return;
+    lastSchedule = null;
     loadSerializedCanvas(preset.json);
     scheduleAutosave();
   }
@@ -1724,6 +1893,7 @@ const BoardEditor = (function () {
         Array.isArray(payload.canvas.objects);
       if (!valid) { setStatus(tt("boardShareInvalidCode")); return; }
       if (!confirmReplaceIfNotEmpty()) return;
+      lastSchedule = null;
       loadSerializedCanvas(sanitizeImagesForImport(payload.canvas));
       scheduleAutosave();
       hideShareModal();
@@ -1979,6 +2149,7 @@ const BoardEditor = (function () {
 
     el.clearBtn.addEventListener("click", () => {
       if (!confirmReplaceIfNotEmpty()) return;
+      ++scheduleRequest;
       // Завершаем возможное редактирование текста ДО очистки — иначе его
       // скрытая textarea оставалась в DOM и блокировала ввод в поля.
       finishActiveTextEditing();
@@ -2102,7 +2273,7 @@ const BoardEditor = (function () {
         const inp = e.target.closest("input[data-fkind]");
         if (!inp) return;
         readFilterGroup(inp.dataset.fkind);
-        if (lastSchedule) rebuildTimetable();
+        if (lastSchedule?.entries) rebuildTimetable();
       });
       el.filtersPanel.addEventListener("click", (e) => {
         const link = e.target.closest("a.board-filter-all");
@@ -2110,7 +2281,7 @@ const BoardEditor = (function () {
         e.preventDefault();
         el.filtersPanel.querySelectorAll(`input[data-fkind="${link.dataset.fkind}"]`).forEach((b) => { b.checked = true; });
         filterChecked[link.dataset.fkind] = null;
-        if (lastSchedule) rebuildTimetable();
+        if (lastSchedule?.entries) rebuildTimetable();
       });
     }
 
@@ -2296,8 +2467,9 @@ const BoardEditor = (function () {
     // Восстанавливаем кеш расписания: система должна «помнить», что таблица
     // уже вставлена (иначе смена столбцов/шрифта затирала восстановленную
     // таблицу как будто расписания нет).
-    if (Array.isArray(pendingLastSchedule?.entries)) {
-      lastSchedule = pendingLastSchedule;
+    lastSchedule = pendingLastSchedule;
+    pendingLastSchedule = null;
+    if (lastSchedule?.entries) {
       filterStationId = lastSchedule.stationId ?? null;
       deriveFilterOptions(lastSchedule.entries);
       renderFiltersPanel();
@@ -2335,7 +2507,9 @@ const BoardEditor = (function () {
   function applyPersistedState(data) {
     if (data && Array.isArray(data.presets)) presets = data.presets;
     if (data && data.lastCanvas && typeof data.lastCanvas === "object") pendingLastCanvas = data.lastCanvas;
-    if (Array.isArray(data?.lastSchedule?.entries)) pendingLastSchedule = data.lastSchedule;
+    const schedule = data?.lastSchedule;
+    if (Array.isArray(schedule?.entries) || (Array.isArray(schedule?.stations) && schedule.stations.length &&
+        Array.isArray(schedule?.trips) && schedule.trips.length)) pendingLastSchedule = schedule;
     if (data && data.tableEdits && typeof data.tableEdits === "object") {
       tableEdits = {
         cellText: data.tableEdits.cellText || {},
