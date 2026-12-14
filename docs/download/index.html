@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Download MTR Schedule Manager</title>
+  <style>
+    :root {
+      font: 16px/1.5 system-ui, sans-serif;
+      color: #172826;
+      background: #eaf3f0;
+      --panel: #fff;
+      --muted: #465e59;
+      --accent: #096153;
+      --outline: #acc9c3;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color: #eef6f4;
+        background: #101f1c;
+        --panel: #172a26;
+        --muted: #bbcfca;
+        --accent: #8ee3ce;
+        --outline: #536f68;
+      }
+    }
+
+    body { margin: 0; }
+
+    main {
+      box-sizing: border-box;
+      max-width: 46rem;
+      margin: clamp(2rem, 11vh, 7rem) auto 2rem;
+      padding: clamp(1.25rem, 6vw, 3rem);
+      border: 1px solid var(--outline);
+      border-radius: 1.5rem;
+      background: var(--panel);
+    }
+
+    h1 { margin: 0; font-size: clamp(1.75rem, 6vw, 3rem); line-height: 1.1; }
+    p { margin: 0.75rem 0 1.5rem; color: var(--muted); }
+    a { color: var(--accent); text-underline-offset: 0.2em; }
+    a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+    #recommended {
+      display: inline-block;
+      padding: 0.75rem 1.1rem;
+      border-radius: 0.6rem;
+      color: var(--panel);
+      background: var(--accent);
+      font-weight: 650;
+      text-decoration: none;
+    }
+
+    #recommended:hover { text-decoration: underline; }
+    details { margin-top: 1.75rem; border-top: 1px solid var(--outline); padding-top: 1rem; }
+    summary { width: fit-content; cursor: pointer; font-weight: 650; }
+    ul { margin-block: 0.75rem; padding-inline-start: 1.25rem; }
+    li { margin-block: 0.45rem; }
+
+    @media (max-width: 48rem) {
+      main { margin-inline: 1rem; }
+    }
+  </style>
+  <script src="download.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>MTR Schedule Manager</h1>
+    <p id="status" role="status">Download the latest stable release.</p>
+    <a id="recommended" href="https://github.com/kk-prod-dev/MTR-Schedule-manager/releases">Open GitHub Releases</a>
+    <details id="downloads" hidden>
+      <summary id="all-downloads">All downloads</summary>
+      <ul id="installers"></ul>
+      <a id="releases" href="https://github.com/kk-prod-dev/MTR-Schedule-manager/releases">Release history on GitHub</a>
+    </details>
+  </main>
+</body>
+</html>
