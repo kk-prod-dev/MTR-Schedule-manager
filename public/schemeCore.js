@@ -51,7 +51,7 @@ const SchemeCore = (function () {
   const STATION_STYLES = ["auto", "tick", "circle", "pill", "square", "diamond", "stump"];
   const LABEL_POS = ["auto", "n", "ne", "e", "se", "s", "sw", "w", "nw"];
   const LABEL_ANGLES = [0, -45, 45, -90, 90];
-  // Значки маршрутов у названия станции (по желанию): форма и положение
+  // Значки маршрутов у названия станции (по желанию).
   const RICON_SHAPES = ["circle", "square", "rect"];
   const RICON_POS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
   const DIRS = {
@@ -470,6 +470,7 @@ const SchemeCore = (function () {
           offset: Math.max(-MAX_LANE, Math.min(MAX_LANE, Math.round(num(l.offset, 0)))),
           points: (Array.isArray(l.points) ? l.points : []).slice(0, 5000).map(pt),
         };
+        if (Number.isInteger(l.zOrder)) line.zOrder = clamp(l.zOrder, -2000, 0, 0);
         // полосы по отрезкам (генератор): длина = points − 1, шаг 0.5
         if (Array.isArray(l.lanes) && l.lanes.length === line.points.length - 1) {
           line.lanes = l.lanes.map((v) => Math.max(-MAX_LANE, Math.min(MAX_LANE, Math.round(num(v, 0) * 2) / 2)));
@@ -505,13 +506,25 @@ const SchemeCore = (function () {
               .map(([id, dx, dy]) => [str(id, 80), clamp(dx, -20000, 20000, 0), clamp(dy, -20000, 20000, 0)])
               .filter(([id, dx, dy]) => id && (dx || dy)),
           },
-          trackOrder: (Array.isArray(s.trackOrder) ? s.trackOrder : []).slice(0, 8)
-            .filter((entry) => Array.isArray(entry) && Number.isInteger(entry[0]) && entry[0] >= 0 && entry[0] < 8)
-            .map(([direction, ids]) => [direction, idList(ids, 88)]),
+          // 0–7: прежний порядок по направлению от станции.
+          // 8–15: экранный порядок, перемещённая линия и опорные позиции в шагах пучка.
+          trackOrder: (Array.isArray(s.trackOrder) ? s.trackOrder : []).slice(0, 16)
+            .filter((entry) => Array.isArray(entry) && Number.isInteger(entry[0]) && entry[0] >= 0 && entry[0] < 16)
+            .map(([direction, ids, moved, anchors]) => {
+              const keys = idList(ids, 88);
+              if (direction < 8 || !keys.includes(moved)) return [direction, keys];
+              const entry = [direction, keys, moved];
+              const fixed = (Array.isArray(anchors) ? anchors : []).slice(0, 88)
+                .filter((pair) => Array.isArray(pair) && keys.includes(pair[0]) && Number.isFinite(pair[1]))
+                .map(([key, position]) => [key, clamp(position, -100, 100, 0)]);
+              if (fixed.length) entry.push(fixed);
+              return entry;
+            }),
           // значки маршрутов у названия: по умолчанию выключены, включает сам пользователь
           ricons: {
             on: !!(s.ricons && s.ricons.on), shape: oneOf(s.ricons && s.ricons.shape, RICON_SHAPES, "circle"),
             size: clamp(s.ricons && s.ricons.size, 0.5, 3, 1), pos: oneOf(s.ricons && s.ricons.pos, RICON_POS, "e"),
+            angle: oneOf(s.ricons?.angle, LABEL_ANGLES, 0),
           },
           lineIds: idList(s.lineIds),
           passLineIds: idList(s.passLineIds),
@@ -573,12 +586,16 @@ const SchemeCore = (function () {
       s: [p.style.lineWidth, p.style.labelSize, p.style.bg, p.style.labelColor, p.style.cornerRadius, p.style.laneGap,
         p.style.stationScale, p.style.stationFill, p.style.stationStroke, p.style.labelAuto ? 1 : 0, p.style.transferScale, p.style.transferStyle, p.style.fontFamily,
         p.style.endStyle, p.style.endSize, p.style.endOutline ? 1 : 0],
-      l: p.lines.map((l) => [l.id, l.name, l.number, l.color, l.width, l.dash, l.offset, l.points.flatMap((q) => [r(q.x), r(q.y)]), l.lanes || null, l.group || ""]),
+      l: p.lines.map((l) => {
+        const row = [l.id, l.name, l.number, l.color, l.width, l.dash, l.offset, l.points.flatMap((q) => [r(q.x), r(q.y)]), l.lanes || null, l.group || ""];
+        if (l.zOrder) row.push(l.zOrder);
+        return row;
+      }),
       st: p.stations.map((s) => [s.id, s.name, s.sub, r(s.x), r(s.y), s.style, s.label.pos, s.label.angle, s.lineIds,
         s.passLineIds, s.fill, s.stroke, s.strokeW, s.size, s.labelSize, s.labelColor,
         r(s.label.dx), r(s.label.dy), r(s.badge.dx), r(s.badge.dy), s.badge.hide ? 1 : 0, s.transferStyle || "", s.markerRotation, s.fontFamily,
         s.badge.offsets?.length ? s.badge.offsets : null, s.badge.hiddenLineIds?.length ? s.badge.hiddenLineIds : null, s.trackOrder?.length ? s.trackOrder : null,
-        s.endStyle || "", s.endSize, s.ricons.on ? 1 : 0, s.ricons.shape, s.ricons.size, s.ricons.pos]),
+        s.endStyle || "", s.endSize, s.ricons.on ? 1 : 0, s.ricons.shape, s.ricons.size, s.ricons.pos, s.ricons.angle]),
       sh: p.shapes.map((x) => [x.type, x.x, x.y, x.w, x.h, x.fill, x.stroke, x.strokeW, x.opacity, x.dash, x.rx, x.rot, x.layer, x.text, x.fontSize, x.bold ? 1 : 0, x.align, x.icon || "", x.variant || 0, x.plate || "none", x.plateColor || "", x.img || "", x.fontFamily, x.italic ? 1 : 0, x.font, x.lineH, x.letterSp]),
       tr: p.transfers.map((t) => (t.style ? [t.stationIds, t.style] : t.stationIds)),
       lg: [p.legend.show ? 1 : 0, r(p.legend.x), r(p.legend.y), p.legend.title, p.legend.size, p.legend.bg, p.legend.textColor, p.legend.order, p.legend.rows],
@@ -620,7 +637,7 @@ const SchemeCore = (function () {
         const flat = arr(l[7]);
         const points = [];
         for (let i = 0; i + 1 < flat.length; i += 2) points.push({ x: flat[i], y: flat[i + 1] });
-        return { id: l[0], name: l[1], number: l[2], color: l[3], width: l[4], dash: l[5], offset: l[6], points, lanes: l[8], group: l[9] };
+        return { id: l[0], name: l[1], number: l[2], color: l[3], width: l[4], dash: l[5], offset: l[6], points, lanes: l[8], group: l[9], zOrder: l[10] };
       }),
       stations: arr(c.st).map((x) => {
         x = arr(x);
@@ -630,7 +647,7 @@ const SchemeCore = (function () {
           passLineIds: x[9], fill: x[10], stroke: x[11], strokeW: x[12], size: x[13], labelSize: x[14], labelColor: x[15],
           badge: { dx: x[18], dy: x[19], hide: x[20] === 1, offsets: oldStation ? null : x[24], hiddenLineIds: oldStation ? null : x[25] }, transferStyle: x[21], markerRotation: oldStation ? 0 : x[22], fontFamily: oldStation ? "" : x[23], trackOrder: oldStation ? null : x[26],
           endStyle: x[oldStation ? 22 : 27], endSize: x[oldStation ? 23 : 28],
-          ricons: { on: x[oldStation ? 24 : 29] === 1, shape: x[oldStation ? 25 : 30], size: x[oldStation ? 26 : 31], pos: x[oldStation ? 27 : 32] },
+          ricons: { on: x[oldStation ? 24 : 29] === 1, shape: x[oldStation ? 25 : 30], size: x[oldStation ? 26 : 31], pos: x[oldStation ? 27 : 32], angle: oldStation ? 0 : x[33] },
         };
       }),
       transfers: arr(c.tr).map((x, i) => (Array.isArray(x[0]) ? { id: "tr-" + i, stationIds: x[0], style: x[1] } : { id: "tr-" + i, stationIds: x })),
@@ -654,6 +671,9 @@ const SchemeCore = (function () {
   const leftNormal = (d) => ({ x: d.y, y: -d.x }); // «влево» в экранных координатах (y вниз)
 
   const cross = (a, b) => a.x * b.y - a.y * b.x;
+  const dot = (a, b) => a.x * b.x + a.y * b.y;
+  const directionIndex = ({ x, y }) => (Math.round(Math.atan2(y, x) / (Math.PI / 4)) + 8) % 8;
+  const sectionTime = (q, v, d, axis) => dot(sub(v, q), axis) / dot(d, axis);
 
   /**
    * Смещённая полилиния с РАЗНЫМ смещением на каждом отрезке (offs[i] —
@@ -669,13 +689,16 @@ const SchemeCore = (function () {
   // steep — Set ключей «x,y» вершин, где смена полосы на прямой должна быть
   // крутой (станции: значок-«пилюля» прикрывает её целиком, а пологая
   // ступенька торчала из-под него «микро-зигзагом»); steepLen — её длина
-  function offsetPolylineVar(ptsIn, offsIn, R, steep, steepLen) {
+  function offsetPolylineVar(ptsIn, offsIn, R, steep, steepLen, sectionsIn = []) {
     if (R == null) R = CORNER_R;
     // нулевые отрезки выкидываем вместе с их смещениями
-    const pts = [], offs = [];
+    const pts = [], offs = [], sections = [];
     ptsIn.forEach((p, i) => {
       if (pts.length && pts[pts.length - 1].x === p.x && pts[pts.length - 1].y === p.y) return;
-      if (pts.length) offs.push(offsIn[i - 1] || 0);
+      if (pts.length) {
+        offs.push(offsIn[i - 1] || 0);
+        sections.push(sectionsIn[i - 1]);
+      }
       pts.push(p);
     });
     if (pts.length < 2) return pts.map((p) => ({ x: p.x, y: p.y }));
@@ -688,10 +711,19 @@ const SchemeCore = (function () {
     const P = (s, t) => ({ x: s.q.x + s.d.x * t, y: s.q.y + s.d.y * t });
     // Стык отрезков s → u: t1 — где кончается s, t0 — где начинается u;
     // one = одна общая точка (пересечение), иначе две точки
+    function atSection(s, end) {
+      const axis = sections[s.i]?.[end];
+      return axis ? sectionTime(s.q, end ? s.b : s.a, s.d, axis) : end ? s.L : 0;
+    }
     function join(s, u) {
-      const c = cross(s.d, u.d), dot = s.d.x * u.d.x + s.d.y * u.d.y;
+      // На развилке ручной порядок задаёт выходы по обе стороны маркера.
+      // Стыкуем их в станции, чтобы пересечение смещённых прямых не сдвинуло поворот за маркер.
+      if (u.i === s.i + 1 && (sections[s.i]?.[1] || sections[u.i]?.[0])) {
+        return { one: false, t1: atSection(s, 1), t0: atSection(u, 0), section: true };
+      }
+      const c = cross(s.d, u.d), forward = dot(s.d, u.d);
       if (Math.abs(c) < 1e-6) {
-        if (dot > 0) {
+        if (forward > 0) {
           const gap = Math.abs(cross(sub(u.q, s.q), s.d));
           if (gap < 0.01) return { one: true, t1: (u.q.x - s.q.x) * s.d.x + (u.q.y - s.q.y) * s.d.y, t0: 0, c: 0 };
           // смена полосы на прямой — косой переход (в станции — крутой, под значком)
@@ -710,7 +742,7 @@ const SchemeCore = (function () {
       return { one: true, t1, t0, c };
     }
     let keep = segs.slice(), joins = [];
-    let startT = 0, endT = null;
+    let startT = atSection(keep[0], 0), endT = atSection(keep[keep.length - 1], 1);
     for (let guard = 0; guard <= segs.length; guard++) {
       joins = [];
       for (let k = 0; k + 1 < keep.length; k++) joins.push(join(keep[k], keep[k + 1]));
@@ -718,7 +750,7 @@ const SchemeCore = (function () {
       let bad = -1;
       for (let k = 0; k < keep.length && bad < 0; k++) {
         const t0 = k ? joins[k - 1].t0 : startT;
-        const t1 = k < keep.length - 1 ? joins[k].t1 : endT == null ? keep[k].L : endT;
+        const t1 = k < keep.length - 1 ? joins[k].t1 : endT;
         if (t1 < t0 - 0.01) bad = k;
       }
       if (bad < 0) break;
@@ -753,10 +785,10 @@ const SchemeCore = (function () {
         }
       } else {
         out.push(P(s, jn.t1), P(u, jn.t0));
-        radii.push(null, null);
+        radii.push(jn.section ? 0 : null, jn.section ? 0 : null);
       }
     });
-    out.push(P(last, endT == null ? last.L : endT));
+    out.push(P(last, endT));
     radii.push(0);
     out.radii = radii;
     out.corners = corners;
@@ -1050,6 +1082,15 @@ const SchemeCore = (function () {
     // величину ступеньки; итог проверяем и откатываем, если появились
     // наложения или дыры
     const ptKey = (q) => q.x + "," + q.y;
+    // Ручной порядок выставляет отдельные полосы после сглаживания.
+    // Здесь нельзя предварительно сдвигать противоположный подход целиком.
+    const orderedAxes = new Set();
+    for (const st of p.stations) {
+      for (const [direction, keys] of st.trackOrder || []) {
+        if (keys.length > 1) orderedAxes.add(ptKey(st) + "|" + direction % 4);
+      }
+    }
+    const hasManualOrder = (point, axis) => orderedAxes.has(ptKey(point) + "|" + axis);
     const jogsAt = new Map();
     for (const l of lines) {
       const ln = lanesMap.get(l.id);
@@ -1082,6 +1123,8 @@ const SchemeCore = (function () {
       // все ступеньки в точке — на одной прямой и одной величины (в общем кадре)
       const r0 = recsOf.get(list[0].l.id)[list[0].v];
       if (!r0) continue;
+      const axis = directionIndex(r0.u) % 4;
+      if (hasManualOrder(P, axis)) continue;
       const tP = P.x * r0.u.x + P.y * r0.u.y;
       const afterSign = Math.sign((r0.t0 + r0.t1) / 2 - tP);
       // ступенька = полоса «после» − «до», где «после» — сторона r0 (линии
@@ -1116,13 +1159,13 @@ const SchemeCore = (function () {
               // в итоге стало меньше)
               if (step > 0) {
                 let f = k + 1;
-                while (f < ln.length && !bendAt(l, f) && !compAt(l, f, r0.key)) f++;
-                if (f >= ln.length) { bad = true; break; }
+                while (f < ln.length && !bendAt(l, f) && !hasManualOrder(l.points[f], axis) && !compAt(l, f, r0.key)) f++;
+                if (f >= ln.length || hasManualOrder(l.points[f], axis)) { bad = true; break; }
                 b = f - 1;
               } else {
                 let g = k;
-                while (g >= 1 && !bendAt(l, g) && !compAt(l, g, r0.key)) g--;
-                if (g < 1) { bad = true; break; }
+                while (g >= 1 && !bendAt(l, g) && !hasManualOrder(l.points[g], axis) && !compAt(l, g, r0.key)) g--;
+                if (g < 1 || hasManualOrder(l.points[g], axis)) { bad = true; break; }
                 a = g;
               }
               plan.push({ l, ln, a, b, vals: ln.slice(a, b + 1) });
@@ -1161,25 +1204,21 @@ const SchemeCore = (function () {
   const trackKey = (line) => line.group ? "g:" + line.group : "l:" + line.id;
 
   function segmentEnds(p, line, index) {
-    const manual = p._manualOffsets?.get(line.id)?.get(index);
+    const manual = p._manualOffsets?.get(line.id)?.get(index)?.offsets;
     const base = segOffset(p, line, index);
     return [manual?.[0] ?? manual?.[1] ?? base, manual?.[1] ?? manual?.[0] ?? base];
   }
 
-  function stationApproaches(p, station, linesById = new Map(p.lines.map((line) => [line.id, line])), includeUnanchored = true) {
-    const approaches = new Map();
+  function stationArms(station, linesById, includeUnanchored) {
+    const arms = [];
     for (const id of new Set([...station.lineIds, ...station.passLineIds])) {
       const line = linesById.get(id);
       if (!line || line.hidden || line.points.length < 2) continue;
       const addArm = (i, end, other) => {
         if (!other || (station.x === other.x && station.y === other.y)) return;
-        const { x, y } = sub(other, station);
-        const direction = (Math.round(Math.atan2(y, x) / (Math.PI / 4)) + 8) % 8;
-        if (!approaches.has(direction)) approaches.set(direction, new Map());
-        const bundle = approaches.get(direction);
-        const key = trackKey(line);
-        if (!bundle.has(key)) bundle.set(key, { key, line, segments: [] });
-        bundle.get(key).segments.push({ line, i, end });
+        const vector = unit(sub(other, station));
+        const direction = directionIndex(vector);
+        arms.push({ line, i, end, vector, direction });
       };
       const k = vertexAt(line.points, station);
       if (k >= 0) {
@@ -1193,52 +1232,201 @@ const SchemeCore = (function () {
         }
       }
     }
-    const offset = (row) => {
-      const { line, i, end } = row.segments[0];
-      return segmentEnds(p, line, i)[end] * (end ? -1 : 1);
+    return arms;
+  }
+
+  function groupStationArms(arms, directionOf) {
+    const approaches = new Map();
+    for (const arm of arms) {
+      const { line } = arm;
+      const direction = directionOf(arm);
+      if (!approaches.has(direction)) approaches.set(direction, new Map());
+      const bundle = approaches.get(direction);
+      const key = trackKey(line);
+      if (!bundle.has(key)) bundle.set(key, { key, line, segments: [] });
+      bundle.get(key).segments.push(arm);
+    }
+    return [...approaches].sort(([a], [b]) => a - b).map(([dir, rows]) => [dir, [...rows.values()]]);
+  }
+
+  function stationSides(arms, combineDiagonalBundles = false) {
+    const directions = new Map(groupStationArms(arms, (arm) => arm.direction));
+    return groupStationArms(arms, ({ direction }) => {
+      if (direction % 2 === 0 || (!combineDiagonalBundles && directions.get(direction).length > 1)) return direction;
+      const neighbors = [direction - 1, (direction + 1) % 8];
+      // Диагональная ветка выходит через ту же сторону, что и прямой подход.
+      // На углу сначала учитываем боковую сторону, если к ней подходит линия.
+      const horizontal = neighbors.find((d) => d % 4 === 0);
+      const vertical = neighbors.find((d) => d % 4 === 2);
+      return directions.has(horizontal) ? horizontal : directions.has(vertical) ? vertical : direction;
+    });
+  }
+
+  function sideSection(direction, vector, distance) {
+    const angle = direction * Math.PI / 4;
+    const axis = { x: Math.cos(angle), y: Math.sin(angle) };
+    const normal = leftNormal(axis);
+    const screenSign = (direction % 4 === 2 ? normal.x : normal.y) < 0 ? -1 : 1;
+    const forward = dot(vector, axis);
+    // Координата на поперечнике стороны: сверху вниз, для вертикали слева направо.
+    return {
+      axis,
+      origin: distance * dot(vector, normal) * screenSign / forward,
+      scale: screenSign / forward,
     };
-    return [...approaches].sort(([a], [b]) => a - b).map(([dir, rows]) =>
-      [dir, [...rows.values()].sort((a, b) => offset(b) - offset(a))]);
+  }
+
+  function armOffset(p, { line, i, end }) {
+    return segmentEnds(p, line, i)[end] * (end ? -1 : 1);
+  }
+
+  function sidePosition(p, direction, arm) {
+    const { origin, scale } = sideSection(direction, arm.vector, pitchOf(p));
+    return origin + scale * armOffset(p, arm);
+  }
+
+  function stationApproaches(p, station) {
+    const linesById = new Map(p.lines.map((line) => [line.id, line]));
+    return stationSides(stationArms(station, linesById, true)).map(([direction, rows]) => {
+      const position = ({ segments: [arm] }) => sidePosition(p, direction, arm);
+      return [direction, rows.sort((a, b) => position(a) - position(b))];
+    });
+  }
+
+  function setStationApproachOrder(station, direction, keys, moved, project) {
+    const previous = station.trackOrder.some(([dir]) => dir === direction || dir === direction + 8);
+    const entry = moved ? [direction + 8, keys, moved] : [direction + 8, keys];
+    if (previous && moved && project) {
+      // Следующая перестановка опирается на уже видимые полосы, включая
+      // ветви, которые предыдущая перестановка вывела за край пучка.
+      const pitch = pitchOf(project);
+      const rows = stationApproaches(project, station).find(([dir]) => dir === direction)?.[1] || [];
+      entry.push(rows.filter(({ key }) => key !== moved).map(({ key, segments: [arm] }) =>
+        [key, sidePosition(project, direction, arm) / pitch]));
+    }
+    station.trackOrder = station.trackOrder.filter(([dir]) => dir !== direction && dir !== direction + 8);
+    station.trackOrder.push(entry);
+  }
+
+  function orderedSidePositions(p, direction, rows, opposite, order) {
+    const pitch = pitchOf(p), reverse = (direction + 4) % 8;
+    const oppositeByKey = new Map((opposite || []).map((row) => [row.key, row.segments]));
+    const fixed = new Map(order.anchors);
+    const preferred = rows.map(({ key, segments: [arm] }) => {
+      const straight = oppositeByKey.get(key)?.find((other) => dot(arm.vector, other.vector) < -0.999);
+      return {
+        position: fixed.has(key) ? fixed.get(key) * pitch
+          : straight ? sidePosition(p, reverse, straight) : sidePosition(p, direction, arm),
+        straight: Boolean(straight),
+      };
+    });
+
+    // Сохраняем максимум исходных полос, а при равном выборе — сквозные.
+    // Перемещённая строка не становится опорой для остальных. Между
+    // сохранёнными полосами должно хватать места для всех промежуточных.
+    const anchors = [];
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].key === order.moved) continue;
+      const position = preferred[i].position;
+      let prev = null;
+      for (const candidate of anchors) {
+        if (position - candidate.position + 1e-8 >= (i - candidate.index) * pitch &&
+          (!prev || candidate.score > prev.score)) prev = candidate;
+      }
+      anchors.push({ index: i, position, prev, score: (prev?.score || 0) + rows.length + 1 + Number(preferred[i].straight) });
+    }
+    let best = anchors.reduce((a, b) => (!a || b.score > a.score ? b : a), null);
+    const keep = [];
+    for (; best; best = best.prev) keep.unshift(best);
+
+    let next = 0;
+    const positions = [];
+    for (let i = 0; i < rows.length; i++) {
+      const anchor = keep[next];
+      if (anchor?.index === i) {
+        positions.push(anchor.position);
+        next++;
+      } else {
+        const low = i > 0 ? positions[i - 1] + pitch : -Infinity;
+        const high = anchor ? anchor.position - (anchor.index - i) * pitch : Infinity;
+        positions.push(Math.min(high, Math.max(low, preferred[i].position)));
+      }
+    }
+    return positions;
   }
 
   function manualOffsets(p, linesById) {
     const offsets = new Map();
+    const pitch = pitchOf(p);
     for (const station of p.stations) {
       if (!station.trackOrder?.length) continue;
-      const orders = new Map(station.trackOrder);
-      for (const [direction, rows] of stationApproaches(p, station, linesById, false)) {
-        const order = orders.get(direction);
-        if (!order || rows.length < 2) continue;
-        const rank = new Map(order.map((key, index) => [key, index]));
-        rows.sort((a, b) => (rank.get(a.key) ?? Infinity) - (rank.get(b.key) ?? Infinity));
+      const orders = new Map(station.trackOrder.map(([direction, keys, moved, anchors]) => [direction, { keys, moved, anchors }]));
+      const arms = stationArms(station, linesById, false);
+      const applyOrder = (direction, rows, screenOrder, opposite) => {
+        const order = orders.get(direction + (screenOrder ? 8 : 0));
+        if (!order || rows.length < 2) return;
+        const mixed = screenOrder && rows.some(({ segments }) => segments.some((arm) => arm.direction !== direction));
+        const positionOf = screenOrder
+          ? ({ segments: [arm] }) => sidePosition(p, direction, arm)
+          : ({ segments: [arm] }) => -armOffset(p, arm);
+        const rank = new Map(order.keys.map((key, index) => [key, index]));
+        rows.sort((a, b) => (rank.get(a.key) ?? rank.size) - (rank.get(b.key) ?? rank.size)
+          || positionOf(a) - positionOf(b));
+        const positions = screenOrder ? orderedSidePositions(p, direction, rows, opposite, order) : null;
         rows.forEach(({ segments }, position) => {
-          const offset = ((rows.length - 1) / 2 - position) * pitchOf(p);
-          for (const { line, i, end } of segments) {
+          const across = positions?.[position] ?? (position - (rows.length - 1) / 2) * pitch;
+          for (const { line, i, end, vector } of segments) {
+            const section = screenOrder && sideSection(direction, vector, pitch);
+            const offset = section ? (across - section.origin) / section.scale : -across;
             if (!offsets.has(line.id)) offsets.set(line.id, new Map());
             const bySegment = offsets.get(line.id);
-            if (!bySegment.has(i)) bySegment.set(i, []);
-            bySegment.get(i)[end] = offset * (end ? -1 : 1);
+            if (!bySegment.has(i)) bySegment.set(i, { offsets: [], sections: [] });
+            const segment = bySegment.get(i);
+            segment.offsets[end] = offset * (end ? -1 : 1);
+            segment.sections[end] = mixed ? section.axis : null;
           }
         });
+      };
+      for (const [direction, rows] of groupStationArms(arms, (arm) => arm.direction)) applyOrder(direction, rows, false);
+      const sides = new Map(stationSides(arms));
+      const combined = new Map(stationSides(arms, true));
+      const mixedSides = new Set();
+      for (const [direction, rows] of sides) {
+        const order = orders.get(direction + 8);
+        const oldRows = combined.get(direction);
+        // Keep saved mixed orders until the user edits that side with the new grouping.
+        const keepsMixedOrder = order && oldRows && oldRows.some(({ key }) =>
+          order.keys.includes(key) && !rows.some((row) => row.key === key));
+        if (keepsMixedOrder) {
+          mixedSides.add(direction);
+          applyOrder(direction, oldRows, true, combined.get((direction + 4) % 8));
+        }
+      }
+      for (const [direction, rows] of sides) {
+        if (!mixedSides.has(direction)) applyOrder(direction, rows, true, sides.get((direction + 4) % 8));
       }
     }
     return offsets;
   }
 
   function drawLinePoints(p, line, stKeys) {
-    const points = [line.points[0]], offsets = [];
+    const points = [line.points[0]], offsets = [], sections = [];
     for (let i = 0; i + 1 < line.points.length; i++) {
       const [start, end] = segmentEnds(p, line, i);
+      const [startSection, endSection] = p._manualOffsets?.get(line.id)?.get(i)?.sections || [];
       const next = line.points[i + 1];
-      if (start !== end) {
+      const changesLane = Math.abs(start - end) > 1e-8;
+      if (changesLane) {
         const prev = line.points[i];
         points.push({ x: (prev.x + next.x) / 2, y: (prev.y + next.y) / 2 });
         offsets.push(start);
+        sections.push([startSection, null]);
       }
       points.push(next);
       offsets.push(end);
+      sections.push([changesLane ? null : startSection, endSection]);
     }
-    return offsetPolylineVar(points, offsets, p.style.cornerRadius, stKeys, p.style.lineWidth * 0.15);
+    return offsetPolylineVar(points, offsets, p.style.cornerRadius, stKeys, p.style.lineWidth * 0.15, sections);
   }
 
   // Видимая позиция каждой вершины линии с учётом её полосы (там, где линия
@@ -1286,24 +1474,25 @@ const SchemeCore = (function () {
     return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05) ? "#000000" : "#ffffff";
   }
 
-  function drawLinePath(g, p, line, pts, extraAttrs) {
-    const w = lineWidthOf(p, line);
-    const d = roundedPath(pts, p.style.cornerRadius);
+  const paintedLineWidth = (line, width) => width * (line.dash === "rail" ? 1.4 : line.dash === "double" ? 1.3 : 1);
+
+  function drawLinePath(g, line, d, w, bg) {
     const base = { d, fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" };
     if (line.dash === "double") {
-      el("path", Object.assign({}, base, { stroke: line.color, "stroke-width": w * 1.3 }, extraAttrs), g);
-      el("path", Object.assign({}, base, { stroke: p.style.bg, "stroke-width": Math.max(1, w * 0.35) }), g);
+      el("path", { ...base, stroke: line.color, "stroke-width": paintedLineWidth(line, w) }, g);
+      el("path", { ...base, stroke: bg, "stroke-width": Math.max(1, w * 0.35) }, g);
       return;
     }
     if (line.dash === "rail") {
       // железнодорожная: сплошные кромки по краям, пунктир посередине
-      el("path", Object.assign({}, base, { stroke: line.color, "stroke-width": w * 1.4, "stroke-linecap": "butt", "stroke-linejoin": "round" }, extraAttrs), g);
-      el("path", Object.assign({}, base, { stroke: p.style.bg, "stroke-width": w * 0.85, "stroke-linecap": "butt", "stroke-linejoin": "round" }), g);
-      el("path", Object.assign({}, base, { stroke: line.color, "stroke-width": w * 0.85, "stroke-linecap": "butt", "stroke-linejoin": "round", "stroke-dasharray": `${w * 1.1} ${w * 0.9}` }), g);
+      const rail = { ...base, "stroke-linecap": "butt" };
+      el("path", { ...rail, stroke: line.color, "stroke-width": paintedLineWidth(line, w) }, g);
+      el("path", { ...rail, stroke: bg, "stroke-width": w * 0.85 }, g);
+      el("path", { ...rail, stroke: line.color, "stroke-width": w * 0.85, "stroke-dasharray": `${w * 1.1} ${w * 0.9}` }, g);
       return;
     }
     const dash = line.dash === "dashdot" ? `${w * 2.2} ${w * 0.9} ${w * 0.5} ${w * 0.9}` : line.dash === "dashed" ? `${w * 1.8} ${w * 1.2}` : line.dash === "dotted" ? `0.1 ${w * 1.6}` : null;
-    el("path", Object.assign({}, base, { stroke: line.color, "stroke-width": w, "stroke-dasharray": dash }, extraAttrs), g);
+    el("path", { ...base, stroke: line.color, "stroke-width": w, "stroke-dasharray": dash }, g);
   }
 
   const vertexAt = (pts, q) => pts.findIndex((v) => v.x === q.x && v.y === q.y);
@@ -1432,12 +1621,19 @@ const SchemeCore = (function () {
       // линия меняет полосу прямо в станции — значок должен прикрыть ступеньку
       it.jog = k > 0 && k < pts.length - 1 && segmentEnds(p, it.line, k - 1)[1] !== segmentEnds(p, it.line, k)[0];
       it.pts = segs.map((s) => {
-        const n = leftNormal(unit(sub(pts[s + 1], pts[s])));
-        const o = segmentEnds(p, it.line, s)[s === k - 1 ? 1 : 0];
+        const d = unit(sub(pts[s + 1], pts[s])), n = leftNormal(d);
+        const end = s === k - 1 ? 1 : 0;
+        const o = segmentEnds(p, it.line, s)[end];
         // arm — куда уходит линия от станции по этому отрезку (null, если
         // станция не вершина линии и сторону не определить)
         const arm = k >= 0 ? unit(sub(s === k - 1 ? pts[k - 1] : pts[s + 1], pts[k])) : null;
-        return { x: base.x + n.x * o, y: base.y + n.y * o, w, n, arm };
+        const axis = k >= 0 && p._manualOffsets?.get(it.line.id)?.get(s)?.sections[end];
+        const q = { x: base.x + n.x * o, y: base.y + n.y * o };
+        if (axis) {
+          const t = sectionTime(q, here, d, axis);
+          return { x: q.x + d.x * t, y: q.y + d.y * t, w, n: leftNormal(axis), arm };
+        }
+        return { ...q, w, n, arm };
       });
       // плюс точка там, где линия реально нарисована (смещённая полилиния):
       // конец конечной линии стоит на своей полосе, а не в центре станции,
@@ -1889,7 +2085,6 @@ const SchemeCore = (function () {
       // пенёк у каждой линии: от её полосы наружу, в сторону подписи; все пеньки
       // кончаются на одном краю и накладываются, дальняя от подписи линия — сверху
       const side = ld[0] * n.x + ld[1] * n.y >= 0 ? 1 : -1;
-      const edge = side > 0 ? geo.hi : -geo.lo;
       const tick = geo.maxW * 0.92 * k; // вылет за край линии ≈ её толщина
       const items = geo.items.slice().sort((a, b) => side * (b.pos - a.pos));
       // Сначала места всех пеньков, потом длины: пенёк кончается на середине
@@ -1897,7 +2092,7 @@ const SchemeCore = (function () {
       // получаются одной толщины, и средняя линия не кажется тоньше крайних;
       // у самой ближней к подписи пенёк вылетает за край на ≈ толщину линии
       const placed = items.map((it) => {
-        const th = lineWidthOf(p, it.line);
+        const th = paintedLineWidth(it.line, lineWidthOf(p, it.line));
         // пенёк стоит там, где линия реально нарисована (на её смещённой полилинии),
         // а не на «идеальной» полосе: у границ изломов и ступенек они расходятся
         const guess = { x: c.x + n.x * it.pos, y: c.y + n.y * it.pos };
@@ -1910,6 +2105,7 @@ const SchemeCore = (function () {
       // полосе pos): на ступеньках и изломах они расходятся, и тогда пенёк
       // «не находил соседа» и вылезал на всю длину поверх средней линии
       placed.sort((u, v) => v.d0 - u.d0);
+      const edge = Math.max(side > 0 ? geo.hi : -geo.lo, ...placed.map(({ d0, th }) => d0 + th / 2));
       const lens = [];
       placed.forEach((pl, i) => {
         const cap = pl.th / 2 + pl.th * 0.92 * k;
@@ -1925,8 +2121,10 @@ const SchemeCore = (function () {
           else len = pl.th / 2 + Math.min(pl.th * 0.5, gap / 2);
         }
         lens.push(len);
+        // Закрываем просвет между рельсами по всей ширине, независимо от фазы штриха.
+        const base = pl.it.line.dash === "rail" ? pl.th / 2 : 0;
         el("rect", {
-          x: 0, y: -pl.th / 2, width: Math.max(pl.th / 2 + 0.5, len), height: pl.th,
+          x: -base, y: -pl.th / 2, width: base + Math.max(pl.th / 2 + 0.5, len), height: pl.th,
           fill: st.fill || pl.it.line.color,
           transform: `translate(${pl.q.x} ${pl.q.y}) rotate(${side > 0 ? ang : ang + 180})`,
         }, g);
@@ -2098,8 +2296,8 @@ const SchemeCore = (function () {
     const dirs = (e) => (fixed(e) ? DIRS[e.st.label.pos] : labelDir(e.st, e.geo));
     // значки маршрутов — часть блока подписи: те же препятствия, что у текста
     const withIcons = (e, lay) => {
-      const list = routeIconList(p, e.st, lineById);
-      if (list.length) lay.icons = layoutRouteIcons(p, e.st, list, lay);
+      const list = routeIconList(e.st, lineById);
+      if (list.length) lay.icons = layoutRouteIcons(e.st, list, lay);
       return lay;
     };
     const put = (e, lay) => {
@@ -2177,7 +2375,7 @@ const SchemeCore = (function () {
 
   // ---- Значки маршрутов у названия станции (включаются вручную) ----
   // Номерные линии станции; одинаковые номер+цвет — один раз
-  function routeIconList(p, st, lineById) {
+  function routeIconList(st, lineById) {
     const rc = st.ricons;
     if (!rc || !rc.on) return [];
     const seen = new Set(), list = [];
@@ -2191,14 +2389,14 @@ const SchemeCore = (function () {
     }
     return list;
   }
-  /**
-   * Раскладка значков относительно габарита подписи (в системе подписи, с её
-   * наклоном): N/S и углы — ряд, E/W — столбец. Сами значки не вращаются
-   * (текст читаем), габарит блока — прямоугольник по осям.
-   */
-  function layoutRouteIcons(p, st, list, lay) {
+  function layoutRouteIcons(st, list, lay) {
     const rc = st.ricons, b = lay.box;
     const h = lay.size * 1.1 * rc.size, gap = h * 0.2, m = lay.size * 0.25;
+    const [sx, sy] = DIRS[rc.pos];
+    // Явный угол задан по осям карты, а сторона — в системе наклонённой подписи.
+    const angle = rc.angle * Math.PI / 180;
+    const ux = Math.cos(angle), uy = Math.sin(angle);
+    const absX = Math.abs(ux), absY = Math.abs(uy);
     const items = list.map((l) => {
       const n = String(l.number), nl = Math.max(1, n.length);
       let w = h, fs = h * 0.6;
@@ -2206,23 +2404,33 @@ const SchemeCore = (function () {
       else fs = Math.min(h * 0.6, (w * (rc.shape === "circle" ? 0.68 : 0.84)) / (nl * 0.62));
       return { line: l, w, h, fs };
     });
-    const col = rc.pos === "e" || rc.pos === "w";
-    const W = col ? Math.max(...items.map((i) => i.w)) : items.reduce((s2, i) => s2 + i.w, 0) + gap * (items.length - 1);
-    const H = col ? items.reduce((s2, i) => s2 + i.h, 0) + gap * (items.length - 1) : h;
-    const sx = rc.pos.includes("e") ? 1 : rc.pos.includes("w") ? -1 : 0;
-    const sy = rc.pos.includes("n") ? -1 : rc.pos.includes("s") ? 1 : 0;
-    const ox = sx * (b.hw + m + W / 2), oy = sy * (b.hh + m + H / 2);
-    let x0 = ox - W / 2, y0 = oy - H / 2;
+    let distance = 0, prev = null;
     let ax0 = Infinity, ay0 = Infinity, ax1 = -Infinity, ay1 = -Infinity;
+    let lx0 = Infinity, ly0 = Infinity, lx1 = -Infinity, ly1 = -Infinity;
     for (const it of items) {
-      const lx = col ? ox : x0 + it.w / 2, ly = col ? y0 + it.h / 2 : oy;
-      it.x = b.cx + lx * b.ca - ly * b.sa;
-      it.y = b.cy + lx * b.sa + ly * b.ca;
-      if (col) y0 += it.h + gap; else x0 += it.w + gap;
+      if (prev) {
+        // Значки остаются вертикальными. Соседним прямоугольникам достаточно
+        // разойтись с зазором хотя бы по одной оси карты.
+        const dx = absX > 1e-8 ? ((prev.w + it.w) / 2 + gap) / absX : Infinity;
+        const dy = absY > 1e-8 ? (h + gap) / absY : Infinity;
+        distance += Math.min(dx, dy);
+      }
+      it.x = ux * distance;
+      it.y = uy * distance;
+      prev = it;
       ax0 = Math.min(ax0, it.x - it.w / 2); ax1 = Math.max(ax1, it.x + it.w / 2);
       ay0 = Math.min(ay0, it.y - it.h / 2); ay1 = Math.max(ay1, it.y + it.h / 2);
+      const lx = it.x * b.ca + it.y * b.sa, ly = -it.x * b.sa + it.y * b.ca;
+      const hw = (it.w * Math.abs(b.ca) + it.h * Math.abs(b.sa)) / 2;
+      const hh = (it.w * Math.abs(b.sa) + it.h * Math.abs(b.ca)) / 2;
+      lx0 = Math.min(lx0, lx - hw); lx1 = Math.max(lx1, lx + hw);
+      ly0 = Math.min(ly0, ly - hh); ly1 = Math.max(ly1, ly + hh);
     }
-    return { items, shape: rc.shape, box: { cx: (ax0 + ax1) / 2, cy: (ay0 + ay1) / 2, ca: 1, sa: 0, hw: (ax1 - ax0) / 2, hh: (ay1 - ay0) / 2 } };
+    const lx = sx > 0 ? b.hw + m - lx0 : sx < 0 ? -b.hw - m - lx1 : -(lx0 + lx1) / 2;
+    const ly = sy > 0 ? b.hh + m - ly0 : sy < 0 ? -b.hh - m - ly1 : -(ly0 + ly1) / 2;
+    const x = b.cx + lx * b.ca - ly * b.sa, y = b.cy + lx * b.sa + ly * b.ca;
+    for (const it of items) { it.x += x; it.y += y; }
+    return { items, shape: rc.shape, box: { cx: x + (ax0 + ax1) / 2, cy: y + (ay0 + ay1) / 2, ca: 1, sa: 0, hw: (ax1 - ax0) / 2, hh: (ay1 - ay0) / 2 } };
   }
   function drawRouteIcons(g, st, ic) {
     const gr = el("g", { class: "sc-ricons", "data-kind": "label", "data-id": st.id }, g);
@@ -2562,8 +2770,9 @@ const SchemeCore = (function () {
     }
     for (const { line: l, name, numbers } of rows) {
       const cy = y + rowH / 2;
-      el("line", { x1: pad, y1: cy, x2: pad + size * 2.6, y2: cy, stroke: l.color, "stroke-width": Math.min(rowH * 0.5, lineWidthOf(p, l)), "stroke-linecap": "round" }, lg);
-      let x = pad + size * 3.2;
+      const sample = `M${pad} ${cy} H${pad + size * 2.6}`;
+      drawLinePath(lg, l, sample, Math.min(size, lineWidthOf(p, l)), p.legend.bg);
+      let x = pad + size * 3.4;
       // объединённая линия: номера всех маршрутов группы (не больше 4)
       const nums = [...numbers].slice(0, 4);
       for (const nm of nums) {
@@ -2667,6 +2876,10 @@ const SchemeCore = (function () {
     return Object.assign({}, p, { lines: p.lines.filter((l) => !l.hidden), stations, transfers });
   }
 
+  function linesByPaintOrder(p) {
+    return p.lines.filter((l) => l.points.length >= 2).sort((a, b) => (a.zOrder || 0) - (b.zOrder || 0));
+  }
+
   function render(root, p, opts) {
     opts = opts || {};
     const source = p;
@@ -2714,12 +2927,19 @@ const SchemeCore = (function () {
       if (line.points.length >= 2) offsetPts.set(line.id, drawLinePoints(p, line, stKeys));
     }
     shareCornerRadii([...offsetPts.values()], p.style.cornerRadius, Math.max(p.style.lineWidth, p.style.cornerRadius * 0.35));
-    const drawnPaths = new Set();
-    for (const line of p.lines) {
-      const pts = offsetPts.get(line.id);
-      if (!pts) continue;
+    const paintLines = linesByPaintOrder(p);
+    const customOrder = paintLines.some((line) => line.zOrder);
+    const paths = paintLines.map((line) => {
+      const d = roundedPath(offsetPts.get(line.id), p.style.cornerRadius);
+      const dup = line.group ? line.group + "|" + line.color + "|" + line.width + "|" + line.dash + "|" + d : "";
+      return { line, d, dup };
+    });
+    const sharedPaths = new Map();
+    for (const { line, dup } of paths) {
+      if (dup && (customOrder || !sharedPaths.has(dup))) sharedPaths.set(dup, line);
+    }
+    for (const { line, d, dup } of paths) {
       const g = el("g", { "data-kind": "line", "data-id": line.id, class: "sc-line" }, gLines);
-      const d = roundedPath(pts, p.style.cornerRadius);
       // слабая подсветка выделенной линии по краям (как у выделенных поездов
       // на табло): два полупрозрачных слоя разной ширины под самой линией
       if (opts.highlight && opts.highlight.has(line.id)) {
@@ -2732,13 +2952,12 @@ const SchemeCore = (function () {
       el("path", { d, fill: "none", stroke: "transparent", "stroke-width": lineWidthOf(p, line) + 10, "stroke-linecap": "round" }, g);
       // объединённые линии с одной трассой рисуются один раз, без слоёв друг на друге
       const dup = line.group ? line.group + "|" + line.color + "|" + line.width + "|" + line.dash + "|" + d : "";
-      if (!dup || !drawnPaths.has(dup)) drawLinePath(g, p, line, pts);
-      if (dup) drawnPaths.add(dup);
+      if (!dup || sharedPaths.get(dup) === line) drawLinePath(g, line, d, lineWidthOf(p, line), p.style.bg);
       if (live && live.delayedRoutes && (line.mtrRouteIds || []).some((r) => live.delayedRoutes.has(r))) {
         const ms = Math.max(...line.mtrRouteIds.map((r) => live.delayedRoutes.get(r) || 0));
         const lg = el("g", { "data-kind": "line", "data-id": line.id }, gLive);
         el("path", {
-          d: roundedPath(pts, p.style.cornerRadius), fill: "none", stroke: "#ef4444", "stroke-opacity": 0.35,
+          d, fill: "none", stroke: "#ef4444", "stroke-opacity": 0.35,
           "stroke-width": lineWidthOf(p, line) + 10, "stroke-linecap": "round", "stroke-linejoin": "round",
           class: "sc-live-delay",
         }, lg);
@@ -2853,7 +3072,7 @@ const SchemeCore = (function () {
   return {
     VERSION, NS, END_STYLES, STATION_STYLES, TRANSFER_STYLES, LABEL_POS, LABEL_ANGLES, RICON_SHAPES, RICON_POS, DASHES, SHAPE_DASHES, SHAPE_TYPES, DIRS,
     TEXT_FONTS, normalize, emptyProject, toPublished, fromPublished,
-    stationApproaches, legendRows, textColorOn, render, bounds, toSvgElement, toSvgString, toPngBlob,
+    stationApproaches, setStationApproachOrder, legendRows, textColorOn, linesByPaintOrder, render, bounds, toSvgElement, toSvgString, toPngBlob,
     TERRAIN_KINDS, TERRAIN_KIND_LIST, TERRAIN_PALETTE, TERRAIN_DASHES, TERRAIN_MAX_LAYERS, TERRAIN_MAX_CELLS, TERRAIN_RANGE,
     cellKey, cellX, cellY, cellsOf, encodeCells, countCells, terrainPath, terrainBounds, normalizeTerrain,
     nearestOnPolyline, offsetPolylineVar, smoothLanes, shareCornerRadii, roundedPath, computePitch, visibleProject, vertexDisplayPoints, el, normalizeShape, shapeBox,

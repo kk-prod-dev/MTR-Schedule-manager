@@ -69,6 +69,7 @@ const NetworkScheme = (function () {
   let activeId = null;
   let group = null;          // { stations:Set, nodes:Set<ключ позиции>, shapes:Set } — выделение рамкой
   let styleClip = null;      // скопированный стиль { kind, props }
+  let shapeClip = null;
   let marquee = null;        // { x0, y0, x1, y1, add }
   let guides = [];           // направляющие привязки при перетаскивании [{ x1, y1, x2, y2 }]
   let lastDrawn = null;      // результат последнего C().render (позиции подписей)
@@ -1891,6 +1892,11 @@ const NetworkScheme = (function () {
   function clearSelection() { sel = null; group = null; }
 
   function onMouseDown(e) {
+    if (tool === "terrain" && e.button === 2) {
+      e.preventDefault();
+      startTerrainPaint(e, toWorld(e));
+      return;
+    }
     // сдвиг: средняя/правая кнопка или пробел
     if (e.button === 1 || e.button === 2 || (e.button === 0 && spaceDown)) {
       e.preventDefault();
@@ -1993,6 +1999,26 @@ const NetworkScheme = (function () {
     if (!l && t.layers.length) { l = t.layers[t.layers.length - 1]; terrainPick.layerId = l.id; }
     return l || null;
   }
+
+  function defaultTerrainName(kind) {
+    const base = tt("schemeTerrainKind_" + kind);
+    const used = new Set(project.terrain.layers.map((l) => l.name));
+    let name = base;
+    for (let n = 2; used.has(name); n++) name = base + " " + n;
+    return name;
+  }
+
+  function setTerrainKind(layer, kind) {
+    const oldKey = "schemeTerrainKind_" + layer.kind;
+    const oldBase = layer.name.replace(/ \d+$/, "");
+    const autoName = oldBase === tt(oldKey) || (typeof I18N !== "undefined"
+      && Object.values(I18N).some((strings) => strings[oldKey] === oldBase));
+    if (autoName) layer.name = defaultTerrainName(kind);
+    layer.kind = kind;
+    layer.color = C().TERRAIN_KINDS[kind].color;
+    renderProps();
+  }
+
   // новый слой (без записи в историю — это делает вызывающий)
   function createTerrainLayer(kind) {
     const t = project.terrain;
@@ -2000,14 +2026,13 @@ const NetworkScheme = (function () {
     // первый слой — клетка по текущей сетке
     if (!t.layers.length) t.cell = project.grid;
     const def = C().TERRAIN_KINDS[kind] || C().TERRAIN_KINDS.custom;
-    const same = t.layers.filter((l) => l.kind === kind).length;
     let color = def.color;
     if (kind === "custom") {
       const used = new Set(t.layers.map((l) => l.color));
       color = C().TERRAIN_PALETTE.find((c) => !used.has(c)) || C().TERRAIN_PALETTE[t.layers.length % C().TERRAIN_PALETTE.length];
     }
     const l = {
-      id: "te-" + uid(), name: tt("schemeTerrainKind_" + kind) + (same ? " " + (same + 1) : ""), kind, color,
+      id: "te-" + uid(), name: defaultTerrainName(kind), kind, color,
       opacity: 1, hidden: false, smooth: def.smooth, border: Object.assign({}, def.border), rle: "",
     };
     t.layers.push(l);
@@ -2052,7 +2077,7 @@ const NetworkScheme = (function () {
     return out;
   }
   function startTerrainPaint(e, w) {
-    const erase = terrainPick.erase || e.shiftKey;
+    const erase = e.button === 2 || terrainPick.erase || e.shiftKey;
     const snap = JSON.stringify(project);
     let l = terrainLayer();
     if (!l) {
@@ -2140,7 +2165,7 @@ const NetworkScheme = (function () {
       out.push(
         h("div", { class: "scheme-props-title", text: tt("schemeTerrainLayer") }),
         field("schemeFieldName", textInput(l.name, (v) => { l.name = v.slice(0, 80); })),
-        field("schemeTerrainKind", selectInput(l.kind, C_.TERRAIN_KIND_LIST.map((k) => [k, tt("schemeTerrainKind_" + k)]), (v) => { l.kind = v; })),
+        field("schemeTerrainKind", selectInput(l.kind, C_.TERRAIN_KIND_LIST.map((k) => [k, tt("schemeTerrainKind_" + k)]), (v) => setTerrainKind(l, v))),
         field("schemeFieldColor", colorInput(l.color, (v) => { l.color = v; })),
         field("schemeFieldOpacity", slider(l.opacity, 0.05, 1, 0.05, (v) => { l.opacity = v; })),
         field("schemeTerrainSmooth", slider(l.smooth, 0, 1, 0.1, (v) => { l.smooth = v; })),
@@ -2155,7 +2180,7 @@ const NetworkScheme = (function () {
   }
 
   function startPan(e) {
-    drag = { type: "pan", sx: e.clientX, sy: e.clientY, vx: project.view.x, vy: project.view.y };
+    drag = { type: "pan", lastX: e.clientX, lastY: e.clientY };
     el.svg.classList.add("panning");
   }
 
@@ -2551,8 +2576,11 @@ const NetworkScheme = (function () {
 
   function onMouseMove(e) {
     if (drag && drag.type === "pan") {
-      project.view.x = drag.vx + (e.clientX - drag.sx);
-      project.view.y = drag.vy + (e.clientY - drag.sy);
+      // Wheel zoom can shift the view between mouse moves.
+      project.view.x += e.clientX - drag.lastX;
+      project.view.y += e.clientY - drag.lastY;
+      drag.lastX = e.clientX;
+      drag.lastY = e.clientY;
       applyView();
       return;
     }
@@ -3011,12 +3039,35 @@ const NetworkScheme = (function () {
     if (toFront) project.shapes.push(sh); else project.shapes.unshift(sh);
     changed();
   }
-  function duplicateShape(sh) {
+  function insertShapeCopies(shapes, offset) {
     pushHistory();
-    const copy = C().normalizeShape(Object.assign({}, sh, { id: "sh-" + Date.now().toString(36), x: sh.x + 20, y: sh.y + 20 }));
-    project.shapes.push(copy);
-    sel = { kind: "shape", id: copy.id };
+    const copies = shapes.map((sh) => C().normalizeShape({
+      ...sh, id: "sh-" + uid(), x: sh.x + offset, y: sh.y + offset,
+    }));
+    project.shapes.push(...copies);
+    clearSelection();
+    if (copies.length === 1) sel = { kind: "shape", id: copies[0].id };
+    else {
+      group = { stations: new Set(), nodes: new Set(), shapes: new Set(copies.map((sh) => sh.id)) };
+      sel = { kind: "group" };
+    }
     changed();
+  }
+
+  function duplicateShape(sh) { insertShapeCopies([sh], 20); }
+
+  function copySelectedShapes() {
+    const shapes = project.shapes.filter((sh) => sel?.kind === "shape" ? sh.id === sel.id : group?.shapes.has(sh.id));
+    if (!shapes.length) return false;
+    shapeClip = { shapes: shapes.map((sh) => ({ ...sh })), offset: 0 };
+    return true;
+  }
+
+  function pasteShapeClipboard() {
+    if (!shapeClip) return false;
+    shapeClip.offset += 20;
+    insertShapeCopies(shapeClip.shapes, shapeClip.offset);
+    return true;
   }
 
   function setTool(name) {
@@ -3027,6 +3078,7 @@ const NetworkScheme = (function () {
     nodeHover = null;
     // кисть рельефа ничего не выделяет — панель справа показывает слои
     if (name === "terrain") clearSelection();
+    if (name === "terrain" || name === "icon") inspectorTab = "object";
     el.toolBtns.forEach((b) => b.classList.toggle("active", b.dataset.tool === name));
     el.svg.dataset.tool = name;
     el.toolHint.textContent = tt("schemeToolHint_" + name);
@@ -3095,7 +3147,69 @@ const NetworkScheme = (function () {
     return e;
   }
   function field(labelKey, input) {
-    return h("label", { class: "scheme-field" }, [h("span", { text: tt(labelKey) }), input]);
+    const inline = input.matches('input[type="checkbox"]') ? " scheme-field-check" : "";
+    return h("label", { class: "scheme-field" + inline }, [h("span", { text: tt(labelKey) }), input]);
+  }
+  function inspectorGroup(...fields) {
+    return h("div", { class: "scheme-inspector-group" }, fields);
+  }
+  function inspectorPair(...fields) {
+    return h("div", { class: "scheme-inspector-pair" }, fields);
+  }
+  function inspectorSection(key, ...groups) {
+    return h("section", { class: "scheme-inspector-section", "data-section": key }, [
+      h("h3", { text: tt(key) }),
+      ...groups,
+    ]);
+  }
+  function choiceField(key, value, options, apply, layout = "") {
+    return h("fieldset", { class: "scheme-field scheme-choice-field" }, [
+      h("legend", { text: tt(key) }),
+      h("div", { class: "scheme-choice " + layout }, options.map(([option, label, face]) => {
+        const radio = h("input", { type: "radio", name: key, value: option ?? "", checked: option === value });
+        radio.addEventListener("change", () => {
+          pushHistory();
+          apply(option);
+          render();
+          scheduleSave();
+        });
+        return h("label", { title: label }, [
+          radio,
+          h("span", { "aria-hidden": "true", text: typeof face === "string" ? face : null },
+            typeof face === "string" ? [] : [face]),
+          h("span", { class: "scheme-choice-label", text: label }),
+        ]);
+      })),
+    ]);
+  }
+  const compassPositions = [["nw", 5], ["n", 6], ["ne", 7], ["w", 4], ["auto", null], ["e", 0], ["sw", 3], ["s", 2], ["se", 1]];
+  function labelPositionField(key, value, apply) {
+    const options = compassPositions.map(([pos, direction]) => {
+      const label = tt("schemeLabelPos_" + pos);
+      return [pos, label, direction == null ? label : orderArrow(direction)];
+    });
+    return choiceField(key, value, options, apply, "scheme-choice-grid");
+  }
+  function angleChoices() {
+    return C().LABEL_ANGLES.slice().sort((a, b) => a - b).map((angle) => {
+      const label = (angle < 0 ? "−" + -angle : angle) + "°";
+      return [angle, label, label];
+    });
+  }
+  function formatToggle(key, face, value, apply, style) {
+    const label = tt(key);
+    return h("button", {
+      type: "button", class: "secondary-btn scheme-format-toggle " + style, text: face,
+      title: label, "aria-label": label, "aria-pressed": String(value),
+      onclick: (event) => {
+        pushHistory();
+        value = !value;
+        apply(value);
+        event.currentTarget.setAttribute("aria-pressed", String(value));
+        render();
+        scheduleSave();
+      },
+    });
   }
   // Поле, правка которого кладёт ОДИН снимок в историю на серию нажатий
   function bindEdit(input, apply, evt) {
@@ -3141,8 +3255,8 @@ const NetworkScheme = (function () {
     return field("schemeFontFamily", bindEdit(input, (value) => { target.fontFamily = value.trim(); }, "change"));
   }
 
-  function numInput(value, min, max, apply, placeholder) {
-    return bindEdit(h("input", { type: "number", min, max, value: value == null ? "" : value, placeholder }), apply);
+  function numInput(value, min, max, apply, placeholder, step) {
+    return bindEdit(h("input", { type: "number", min, max, value: value == null ? "" : value, placeholder, step }), apply);
   }
   function colorInput(value, apply) { return bindEdit(h("input", { type: "color", value }), apply); }
   function selectInput(value, options, apply) {
@@ -3159,7 +3273,7 @@ const NetworkScheme = (function () {
   function optColor(value, fallback, apply) {
     const inp = bindEdit(h("input", { type: "color", value: value || fallback }), apply);
     const reset = h("button", {
-      type: "button", class: "icon-btn", text: "×", title: tt("schemeReset"),
+      type: "button", class: "icon-btn", text: "×", title: tt("schemeReset"), "aria-label": tt("schemeReset"),
       onclick: () => { pushHistory(); apply(""); render(); renderProps(); scheduleSave(); },
     });
     return h("span", { class: "scheme-optcolor" + (value ? "" : " is-default") }, [inp, reset]);
@@ -3168,7 +3282,7 @@ const NetworkScheme = (function () {
   function noneColor(value, apply) {
     const inp = bindEdit(h("input", { type: "color", value: value && value !== "none" ? value : "#ffffff" }), apply);
     const none = h("button", {
-      type: "button", class: "icon-btn" + (value === "none" ? " active" : ""), text: "∅", title: tt("schemeNone"),
+      type: "button", class: "icon-btn" + (value === "none" ? " active" : ""), text: "∅", title: tt("schemeNone"), "aria-label": tt("schemeNone"),
       onclick: () => { pushHistory(); apply("none"); render(); renderProps(); scheduleSave(); },
     });
     return h("span", { class: "scheme-optcolor" + (value === "none" ? " is-default" : "") }, [inp, none]);
@@ -3201,79 +3315,123 @@ const NetworkScheme = (function () {
   }
 
   function stationFields(st) {
+    const order = trackOrderFields(st);
     return [
-      field("schemeFieldRotation", numInput(st.markerRotation || 0, -360, 360, (v) => { st.markerRotation = Math.max(-360, Math.min(360, Number(v) || 0)); })),
-      field("schemeFieldStationStyle", selectInput(st.style, C().STATION_STYLES.map((s) => [s, tt("schemeStStyle_" + s)]), (v) => { st.style = v; })),
-      field("schemeFieldTransferStyle", selectInput(st.transferStyle || "", [["", tt("schemeTrStyle_default")], ...C().TRANSFER_STYLES.map((x) => [x, tt("schemeTrStyle_" + x)])], (v) => { st.transferStyle = v; })),
-      field("schemeFieldFill", optColor(st.fill, project.style.stationFill, (v) => { st.fill = v; })),
-      field("schemeFieldStroke", optColor(st.stroke, project.style.stationStroke, (v) => { st.stroke = v; })),
-      field("schemeFieldStrokeW", optNum(st.strokeW, 0, 20, 0.5, (v) => { st.strokeW = v; }, "auto")),
-      field("schemeFieldSize", slider(st.size, 0.3, 4, 0.1, (v) => { st.size = v; })),
-      field("schemeFieldLabelPos", selectInput(st.label.pos, C().LABEL_POS.map((s) => [s, tt("schemeLabelPos_" + s)]), (v) => { st.label.pos = v; })),
-      field("schemeFieldLabelAngle", selectInput(st.label.angle, C().LABEL_ANGLES.map((a) => [a, a + "°"]), (v) => { st.label.angle = Number(v); })),
-      fontField(st),
-      field("schemeFieldLabelSize", optNum(st.labelSize, 6, 48, 1, (v) => { st.labelSize = v; }, String(project.style.labelSize))),
-      field("schemeFieldLabelColor", optColor(st.labelColor, project.style.labelColor, (v) => { st.labelColor = v; })),
-      ...stationExtraFields(st),
+      inspectorSection("schemeSectionMarker",
+        inspectorGroup(
+          field("schemeFieldStationStyle", selectInput(st.style, C().STATION_STYLES.map((s) => [s, tt("schemeStStyle_" + s)]), (v) => { st.style = v; })),
+          field("schemeFieldSize", slider(st.size, 0.3, 4, 0.1, (v) => { st.size = v; })),
+          field("schemeFieldRotation", numInput(st.markerRotation || 0, -360, 360, (v) => { st.markerRotation = Math.max(-360, Math.min(360, Number(v) || 0)); })),
+        ),
+        inspectorGroup(
+          inspectorPair(
+            field("schemeFieldFill", optColor(st.fill, project.style.stationFill, (v) => { st.fill = v; })),
+            field("schemeFieldStroke", optColor(st.stroke, project.style.stationStroke, (v) => { st.stroke = v; })),
+          ),
+          field("schemeFieldStrokeW", optNum(st.strokeW, 0, 20, 0.5, (v) => { st.strokeW = v; }, "auto")),
+        ),
+        inspectorGroup(field("schemeFieldTransferStyle", selectInput(st.transferStyle || "", [["", tt("schemeTrStyle_default")], ...C().TRANSFER_STYLES.map((x) => [x, tt("schemeTrStyle_" + x)])], (v) => { st.transferStyle = v; }))),
+      ),
+      inspectorSection("schemeSectionLabels",
+        inspectorGroup(
+          labelPositionField("schemeFieldLabelPos", st.label.pos, (v) => { st.label.pos = v; }),
+          choiceField("schemeFieldLabelAngle", st.label.angle, angleChoices(), (v) => { st.label.angle = v; }, "scheme-choice-angles"),
+          (st.label.dx || st.label.dy) && button("schemeLabelReset", () => {
+            pushHistory();
+            st.label.dx = 0;
+            st.label.dy = 0;
+            changed();
+          }),
+        ),
+        inspectorGroup(
+          fontField(st),
+          inspectorPair(
+            field("schemeFieldLabelSize", optNum(st.labelSize, 6, 48, 1, (v) => { st.labelSize = v; }, String(project.style.labelSize))),
+            field("schemeFieldLabelColor", optColor(st.labelColor, project.style.labelColor, (v) => { st.labelColor = v; })),
+          ),
+        ),
+      ),
+      order && inspectorSection("schemeTrackOrder", inspectorGroup(order)),
+      inspectorSection("schemePropRicons", ...riconStationFields(st)),
+      ...stationBadgeSections(st),
     ];
   }
 
   // Подпись и блок номеров маршрутов двигаются мышью; здесь — сброс сдвига
   // и «показывать номера» (блок есть только у станций, где кончаются линии)
   // Значки маршрутов у названия: только по явному действию пользователя
-  const riconDefaults = { shape: "circle", size: 1, pos: "e" };
+  const riconDefaults = { shape: "circle", size: 1, pos: "e", angle: 0 };
   const riconShapeOpts = () => C().RICON_SHAPES.map((x) => [x, tt("schemeRiconShape_" + x)]);
-  const riconPosOpts = () => C().RICON_POS.map((x) => [x, tt("schemeLabelPos_" + x)]);
   function setAllRicons(on) {
     pushHistory();
     for (const s of project.stations) {
       s.ricons.on = on;
-      if (on) { s.ricons.shape = riconDefaults.shape; s.ricons.size = riconDefaults.size; s.ricons.pos = riconDefaults.pos; }
+      if (on) Object.assign(s.ricons, riconDefaults);
     }
     changed();
   }
+  function riconStyleGroups(settings) {
+    const options = compassPositions.filter(([pos]) => pos !== "auto").map(([pos]) => [
+      pos, tt("schemeLabelPos_" + pos),
+      h("span", { class: "scheme-ricon-sample" }, [h("i"), h("i"), h("i")]),
+    ]);
+    const position = choiceField("schemeFieldRiconPos", settings.pos, options, (v) => { settings.pos = v; },
+      "scheme-choice-grid scheme-ricon-grid");
+    position.querySelector(".scheme-ricon-grid").append(h("span", {
+      class: "scheme-ricon-name", text: tt("schemeFieldName"), "aria-hidden": "true",
+    }));
+    const updatePreview = () => position.style.setProperty("--scheme-ricon-angle", settings.angle + "deg");
+    updatePreview();
+    const angle = choiceField("schemeFieldRiconAngle", settings.angle, angleChoices(), (v) => {
+      settings.angle = v;
+      updatePreview();
+    }, "scheme-choice-angles");
+    return [
+      inspectorGroup(
+        field("schemeFieldRiconShape", selectInput(settings.shape, riconShapeOpts(), (v) => { settings.shape = v; })),
+        field("schemeFieldRiconSize", slider(settings.size, 0.5, 3, 0.1, (v) => { settings.size = v; })),
+      ),
+      inspectorGroup(position, angle),
+    ];
+  }
   function riconAllFields() {
     return [
-      h("div", { class: "scheme-props-title", text: tt("schemePropRicons") }),
-      h("p", { class: "hint small", text: tt("schemeRiconAllHint") }),
-      field("schemeFieldRiconShape", selectInput(riconDefaults.shape, riconShapeOpts(), (v) => { riconDefaults.shape = v; })),
-      field("schemeFieldRiconSize", slider(riconDefaults.size, 0.5, 3, 0.1, (v) => { riconDefaults.size = v; })),
-      field("schemeFieldRiconPos", selectInput(riconDefaults.pos, riconPosOpts(), (v) => { riconDefaults.pos = v; })),
-      h("div", { class: "scheme-btn-row" }, [
-        button("schemeRiconShowAll", () => setAllRicons(true)),
-        button("schemeRiconHideAll", () => setAllRicons(false)),
-      ]),
+      ...riconStyleGroups(riconDefaults),
+      inspectorGroup(
+        h("p", { class: "hint small", text: tt("schemeRiconAllHint") }),
+        h("div", { class: "scheme-btn-row" }, [
+          button("schemeRiconShowAll", () => setAllRicons(true)),
+          button("schemeRiconHideAll", () => setAllRicons(false)),
+        ]),
+      ),
     ];
   }
   function riconStationFields(st) {
     const rc = st.ricons;
-    if (!rc.on) return [h("div", { class: "scheme-btn-row" }, [button("schemeRiconShow", () => { pushHistory(); rc.on = true; changed(); })])];
+    if (!rc.on) return [inspectorGroup(button("schemeRiconShow", () => { pushHistory(); rc.on = true; changed(); }))];
     return [
-      field("schemeFieldRiconShape", selectInput(rc.shape, riconShapeOpts(), (v) => { rc.shape = v; })),
-      field("schemeFieldRiconSize", slider(rc.size, 0.5, 3, 0.1, (v) => { rc.size = v; })),
-      field("schemeFieldRiconPos", selectInput(rc.pos, riconPosOpts(), (v) => { rc.pos = v; })),
-      h("div", { class: "scheme-btn-row" }, [button("schemeRiconHide", () => { pushHistory(); rc.on = false; changed(); })]),
+      ...riconStyleGroups(rc),
+      inspectorGroup(button("schemeRiconHide", () => { pushHistory(); rc.on = false; changed(); })),
     ];
   }
 
-  function stationExtraFields(st) {
-    const rows = [...riconStationFields(st)];
-    const reset = (key, fn) => button(key, () => { pushHistory(); fn(); changed(); });
-    if (st.label.dx || st.label.dy) rows.push(h("div", { class: "scheme-btn-row" }, [reset("schemeLabelReset", () => { st.label.dx = 0; st.label.dy = 0; })]));
+  function stationBadgeSections(st) {
     const isEnd = project.lines.some((l) => st.lineIds.includes(l.id) && l.points.length > 1
       && [l.points[0], l.points[l.points.length - 1]].some((q) => q.x === st.x && q.y === st.y));
-    if (isEnd) {
-      rows.push(field("schemeFieldBadgeShow", checkInput(!st.badge.hide, (v) => { st.badge.hide = !v; })));
-      rows.push(field("schemeFieldEndStyle", selectInput(st.endStyle || "", [["", tt("schemeEndStyle_default")], ...C().END_STYLES.map((x) => [x, tt("schemeEndStyle_" + x)])], (v) => { st.endStyle = v; })));
-      rows.push(field("schemeFieldEndSize", optNum(st.endSize, 0.5, 4, 0.1, (v) => { st.endSize = v; }, "auto")));
-      if (st.badge.dx || st.badge.dy || st.badge.offsets.length) {
-        rows.push(h("div", { class: "scheme-btn-row" }, [reset("schemeBadgeReset", () => {
+    if (!isEnd) return [];
+    return [inspectorSection("schemePropBadge",
+      inspectorGroup(field("schemeFieldBadgeShow", checkInput(!st.badge.hide, (v) => { st.badge.hide = !v; }))),
+      inspectorGroup(
+        field("schemeFieldEndStyle", selectInput(st.endStyle || "", [["", tt("schemeEndStyle_default")], ...C().END_STYLES.map((x) => [x, tt("schemeEndStyle_" + x)])], (v) => { st.endStyle = v; })),
+        field("schemeFieldEndSize", optNum(st.endSize, 0.5, 4, 0.1, (v) => { st.endSize = v; }, "auto")),
+        (st.badge.dx || st.badge.dy || st.badge.offsets.length) && button("schemeBadgeReset", () => {
+          pushHistory();
           setBadgeOffset(st.badge, null, { x: 0, y: 0 });
           st.badge.offsets = [];
-        })]));
-      }
-    }
-    return rows;
+          changed();
+        }),
+      ),
+    )];
   }
 
   // ---- Палитра значков: всё сразу, рядом с кнопкой инструмента ----
@@ -3468,34 +3626,70 @@ const NetworkScheme = (function () {
     }
   }
 
+  function textShapeFields(sh) {
+    const text = bindEdit(h("textarea", { rows: 3 }), (v) => { sh.text = v; });
+    text.value = sh.text;
+    const alignment = [["start", 3], ["middle", 7], ["end", 11]].map(([key, x]) => {
+      const svg = C().el("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round" });
+      C().el("path", { d: `M3 5h18 M${x} 10h10 M3 15h18 M${x} 20h10` }, svg);
+      return [key, tt("schemeAlign_" + key), svg];
+    });
+    return [
+      inspectorGroup(
+        field("schemeFieldText", text),
+        h("div", { class: "scheme-text-toolbar" }, [
+          formatToggle("schemeFieldBold", "B", sh.bold, (v) => { sh.bold = v; }, "is-bold"),
+          formatToggle("schemeFieldItalic", "I", sh.italic, (v) => { sh.italic = v; }, "is-italic"),
+          choiceField("schemeFieldAlign", sh.align, alignment, (v) => { sh.align = v; }),
+        ]),
+      ),
+      inspectorSection("schemeSectionTypography",
+        inspectorGroup(
+          fontField(sh),
+          inspectorPair(
+            field("schemeFieldFont", selectInput(sh.font || "", Object.keys(C().TEXT_FONTS).map((k) => [k, tt("schemeFont_" + (k || "default"))]), (v) => { sh.font = v; })),
+            field("schemeFieldFontSize", numInput(sh.fontSize, 6, 200, (v) => { sh.fontSize = Math.max(6, Math.min(200, Number(v) || 16)); })),
+          ),
+        ),
+        inspectorGroup(inspectorPair(
+          field("schemeFieldLineH", numInput(sh.lineH, 0.8, 4, (v) => { sh.lineH = Math.max(0.8, Math.min(4, Number(v) || 1.2)); }, "1.2", 0.1)),
+          field("schemeFieldLetterSp", numInput(sh.letterSp, -5, 60, (v) => { sh.letterSp = Math.max(-5, Math.min(60, Number(v) || 0)); }, null, 0.1)),
+        )),
+      ),
+    ];
+  }
+
   function shapeFields(sh) {
-    const rows = [];
+    const isText = sh.type === "text";
+    const isLine = sh.type === "line";
+    const rows = isText ? textShapeFields(sh) : [];
     if (sh.type === "icon") {
-      rows.push(...iconFields(sh, false));
-    } else if (sh.type === "text") {
-      const ta = bindEdit(h("textarea", { rows: "3" }), (v) => { sh.text = v; });
-      ta.value = sh.text;
-      rows.push(field("schemeFieldText", ta), fontField(sh));
-      rows.push(field("schemeFieldFontSize", numInput(sh.fontSize, 6, 200, (v) => { sh.fontSize = Math.max(6, Math.min(200, Number(v) || 16)); })));
-      rows.push(field("schemeFieldFont", selectInput(sh.font || "", Object.keys(C().TEXT_FONTS).map((k) => [k, tt("schemeFont_" + (k || "default"))]), (v) => { sh.font = v; })));
-      rows.push(field("schemeFieldLineH", numInput(sh.lineH, 0.8, 4, (v) => { sh.lineH = Math.max(0.8, Math.min(4, Number(v) || 1.2)); }, "1.2")));
-      rows.push(field("schemeFieldLetterSp", numInput(sh.letterSp, -5, 60, (v) => { sh.letterSp = Math.max(-5, Math.min(60, Number(v) || 0)); })));
-      rows.push(field("schemeFieldColor", noneColor(sh.fill, (v) => { sh.fill = v; })));
-      rows.push(field("schemeFieldOutline", noneColor(sh.stroke, (v) => { sh.stroke = v; })));
-      rows.push(field("schemeFieldOutlineW", numInput(sh.strokeW, 0, 60, (v) => { sh.strokeW = Math.max(0, Math.min(60, Number(v) || 0)); })));
-      rows.push(field("schemeFieldBold", checkInput(sh.bold, (v) => { sh.bold = v; })));
-      rows.push(field("schemeFieldItalic", checkInput(sh.italic, (v) => { sh.italic = v; })));
-      rows.push(field("schemeFieldAlign", selectInput(sh.align, [["start", tt("schemeAlign_start")], ["middle", tt("schemeAlign_middle")], ["end", tt("schemeAlign_end")]], (v) => { sh.align = v; })));
+      rows.push(inspectorSection("schemePropShape_icon", inspectorGroup(...iconFields(sh, false))));
     } else {
-      if (sh.type !== "line") rows.push(field("schemeFieldFill", noneColor(sh.fill, (v) => { sh.fill = v; })));
-      rows.push(field(sh.type === "line" ? "schemeFieldColor" : "schemeFieldStroke", noneColor(sh.stroke, (v) => { sh.stroke = v; })));
-      rows.push(field("schemeFieldStrokeW", numInput(sh.strokeW, 0, 60, (v) => { sh.strokeW = Math.max(0, Math.min(60, Number(v) || 0)); })));
-      rows.push(field("schemeFieldDash", selectInput(sh.dash, C().SHAPE_DASHES.map((d) => [d, tt("schemeDash_" + d)]), (v) => { sh.dash = v; })));
-      if (sh.type === "rect") rows.push(field("schemeFieldRadius", numInput(sh.rx, 0, 500, (v) => { sh.rx = Math.max(0, Number(v) || 0); })));
+      const color = isLine ? null : field(isText ? "schemeFieldColor" : "schemeFieldFill", noneColor(sh.fill, (v) => { sh.fill = v; }));
+      const outline = field(isText ? "schemeFieldOutline" : isLine ? "schemeFieldColor" : "schemeFieldStroke", noneColor(sh.stroke, (v) => { sh.stroke = v; }));
+      rows.push(inspectorSection("schemePropLook",
+        inspectorGroup(
+          color ? inspectorPair(color, outline) : outline,
+          field(isText ? "schemeFieldOutlineW" : "schemeFieldStrokeW", numInput(sh.strokeW, 0, 60, (v) => { sh.strokeW = Math.max(0, Math.min(60, Number(v) || 0)); })),
+        ),
+        inspectorGroup(
+          !isText && field("schemeFieldDash", selectInput(sh.dash, C().SHAPE_DASHES.map((d) => [d, tt("schemeDash_" + d)]), (v) => { sh.dash = v; })),
+          sh.type === "rect" && field("schemeFieldRadius", numInput(sh.rx, 0, 500, (v) => { sh.rx = Math.max(0, Number(v) || 0); })),
+          field("schemeFieldOpacity", slider(sh.opacity, 0.1, 1, 0.05, (v) => { sh.opacity = v; })),
+        ),
+      ));
     }
-    rows.push(field("schemeFieldOpacity", slider(sh.opacity, 0.1, 1, 0.05, (v) => { sh.opacity = v; })));
-    if (sh.type !== "line") rows.push(field("schemeFieldRotation", numInput(sh.rot, -180, 180, (v) => { sh.rot = Math.max(-180, Math.min(180, Number(v) || 0)); })));
-    rows.push(field("schemeFieldLayer", selectInput(sh.layer, [["back", tt("schemeLayer_back")], ["front", tt("schemeLayer_front")]], (v) => { sh.layer = v; })));
+    rows.push(inspectorSection("schemeSectionPlacement",
+      inspectorGroup(
+        sh.type === "icon" && field("schemeFieldOpacity", slider(sh.opacity, 0.1, 1, 0.05, (v) => { sh.opacity = v; })),
+        !isLine && field("schemeFieldRotation", numInput(sh.rot, -180, 180, (v) => { sh.rot = Math.max(-180, Math.min(180, Number(v) || 0)); })),
+        choiceField("schemeFieldLayer", sh.layer, ["back", "front"].map((position) => {
+          const label = tt("schemeLayer_" + position);
+          return [position, label, label];
+        }), (v) => { sh.layer = v; }),
+      ),
+    ));
     return rows;
   }
 
@@ -3562,7 +3756,7 @@ const NetworkScheme = (function () {
           h("label", { class: "scheme-pick-route" }, [pick, h("strong", { text: [l.number, l.name].filter(Boolean).join(" · ") || l.id })]),
           h("div", { class: "scheme-route-actions" }, [
             eye, h("span", { text: tt(l.hidden ? "schemeHidden" : "schemeShown") }), colorInp,
-            button("schemeSelectLine", () => { clearSelection(); sel = { kind: "line", id: l.id }; routesInspector = false; renderOverlay(); renderProps(); }),
+            button("schemeSelectLine", () => { clearSelection(); sel = { kind: "line", id: l.id }; renderOverlay(); renderProps(); }),
           ]),
         ]);
         if (l.group) row.append(h("small", { text: tt("schemeMergedInfo", { n: lines.filter((member) => member.group === l.group).length }) }));
@@ -3572,8 +3766,7 @@ const NetworkScheme = (function () {
       filterRows();
     }
     if (routesOnly) return wrap;
-    wrap.append(h("div", { class: "scheme-props-title", text: tt("schemeListStations") }));
-    const search = h("input", { type: "text", placeholder: tt("schemeSearchStations") });
+    const search = h("input", { type: "search", placeholder: tt("schemeSearchStations"), "aria-label": tt("schemeSearchStations") });
     const box = h("div", { class: "scheme-station-list" });
     const fill = () => {
       const q = search.value.trim().toLowerCase();
@@ -3605,14 +3798,24 @@ const NetworkScheme = (function () {
     scheduleSave();
   }
 
+  function orderArrow(direction, name) {
+    const svg = C().el("svg", {
+      class: "scheme-order-arrow", width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+      "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round",
+      role: name ? "img" : null, "aria-label": name, "aria-hidden": name ? null : "true",
+    });
+    C().el("path", { d: "M5 12h14M13 6l6 6-6 6", transform: `rotate(${direction * 45} 12 12)` }, svg);
+    return svg;
+  }
+
   function reorderButtons(index, count, update) {
     return h("span", { class: "scheme-btn-row" }, [-1, 1].map((step) => {
       const label = tt(step < 0 ? "schemeMoveUp" : "schemeMoveDown");
       return h("button", {
-        type: "button", class: "icon-btn", text: step < 0 ? "↑" : "↓",
+        type: "button", class: "icon-btn",
         title: label, "aria-label": label, disabled: index + step < 0 || index + step >= count,
         onclick: () => { pushHistory(); update(step); changed(); },
-      });
+      }, [orderArrow(step < 0 ? 6 : 2)]);
     }));
   }
 
@@ -3621,31 +3824,54 @@ const NetworkScheme = (function () {
     return keys;
   }
 
-  function schemeLineLabel(line) {
+  function lineOrderActions(line) {
+    const stack = C().linesByPaintOrder(project);
+    const visible = stack.filter((l) => !l.hidden);
+    const index = visible.indexOf(line);
+    return [1, -1].map((step) => {
+      const neighbor = index < 0 ? null : visible[index + step];
+      return {
+        label: tt(step > 0 ? "schemeMoveUp" : "schemeMoveDown"),
+        disabled: !neighbor,
+        run: () => {
+          if (!neighbor) return;
+          pushHistory();
+          const from = stack.indexOf(line), to = stack.indexOf(neighbor);
+          [stack[from], stack[to]] = [stack[to], stack[from]];
+          // A new line (no zOrder) still starts above the existing stack.
+          stack.forEach((l, i) => { l.zOrder = i - stack.length; });
+          changed();
+        },
+      };
+    });
+  }
+
+  function schemeLineLabel(line, directions = []) {
     const swatch = h("i", { class: "scheme-order-swatch", "aria-hidden": "true" });
     swatch.style.backgroundColor = line.color;
     return h("span", { class: "scheme-order-label" }, [
-      swatch, h("span", { text: [line.number, line.name].filter(Boolean).join(" · ") || line.id }),
+      swatch, h("span", { text: [line.number, line.name].filter(Boolean).join(" · ") || line.id }), ...directions,
     ]);
   }
 
   function trackOrderFields(st) {
-    const arms = C().stationApproaches(project, st).filter(([, rows]) => rows.length > 1);
-    if (!arms.length && !st.trackOrder.length) return document.createDocumentFragment();
+    const arms = C().stationApproaches(project, st).filter(([dir, rows]) => dir % 2 !== 0 || rows.length > 1);
+    if (!arms.length && !st.trackOrder.length) return null;
     const arrows = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"];
     return h("section", { class: "scheme-order" }, [
-      h("div", { class: "scheme-props-title", text: tt("schemeTrackOrder") }),
       h("p", { class: "hint small", text: tt("schemeTrackOrderHint") }),
       ...arms.map(([dir, rows]) => h("fieldset", null, [
-        h("legend", { text: arrows[dir] }),
-        ...rows.map(({ line }, index) => h("div", { class: "scheme-order-row" }, [
-          schemeLineLabel(line),
-          reorderButtons(index, rows.length, (step) => {
-            anchorStation(st, true);
-            st.trackOrder = st.trackOrder.filter(([d]) => d !== dir);
-            st.trackOrder.push([dir, reordered(rows.map(({ key }) => key), index, step)]);
-          }),
-        ])),
+        h("legend", null, [orderArrow(dir, arrows[dir])]),
+        ...rows.map(({ key, line, segments }, index) => {
+          const diagonal = [...new Set(segments.map((arm) => arm.direction))].filter((d) => d !== dir);
+          return h("div", { class: "scheme-order-row" }, [
+            schemeLineLabel(line, diagonal.map((d) => orderArrow(d, arrows[d]))),
+            rows.length > 1 && reorderButtons(index, rows.length, (step) => {
+              C().setStationApproachOrder(st, dir, reordered(rows.map((row) => row.key), index, step), key, project);
+              anchorStation(st, true);
+            }),
+          ]);
+        }),
       ])),
       st.trackOrder.length && button("schemeOrderAutomatic", () => {
         pushHistory();
@@ -3655,23 +3881,32 @@ const NetworkScheme = (function () {
     ]);
   }
 
-  function legendFields() {
+  function legendSections() {
     const legend = project.legend;
     const rows = C().legendRows(project);
-    return [
-      field("schemeFieldShowLegend", checkInput(legend.show, (v) => { legend.show = v; })),
-      field("schemeFieldLegendTitle", textInput(legend.title, (v) => { legend.title = v; })),
-      field("schemeFieldLabelSize", numInput(legend.size, 6, 48, (v) => {
-        legend.size = v === "" ? null : Math.max(6, Math.min(48, Number(v) || 12));
-      }, String(project.style.labelSize))),
-      field("schemeFieldLabelColor", colorInput(legend.textColor, (v) => { legend.textColor = v; })),
-      field("schemeFieldBg", colorInput(legend.bg, (v) => { legend.bg = v; })),
+    const appearance = inspectorSection("schemePropLegend",
+      inspectorGroup(
+        field("schemeFieldShowLegend", checkInput(legend.show, (v) => { legend.show = v; })),
+        field("schemeFieldLegendTitle", textInput(legend.title, (v) => { legend.title = v; })),
+      ),
+      inspectorGroup(
+        inspectorPair(
+          field("schemeFieldLabelColor", colorInput(legend.textColor, (v) => { legend.textColor = v; })),
+          field("schemeFieldBg", colorInput(legend.bg, (v) => { legend.bg = v; })),
+        ),
+        field("schemeFieldLabelSize", numInput(legend.size, 6, 48, (v) => {
+          legend.size = v === "" ? null : Math.max(6, Math.min(48, Number(v) || 12));
+        }, String(project.style.labelSize))),
+      ),
+    );
+    if (!rows.length) return [appearance];
+    return [appearance, inspectorSection("schemeSectionLegendRows",
       ...rows.map(({ line, key, name, hidden }, index) => {
         const update = (newName, newHidden) => {
           legend.rows = legend.rows.filter(([id]) => id !== key);
           if (newName || newHidden) legend.rows.push([key, newName, newHidden]);
         };
-        return h("div", { class: "scheme-order legend-row" }, [
+        return inspectorGroup(
           h("div", { class: "scheme-order-row" }, [
             schemeLineLabel(line),
             reorderButtons(index, rows.length, (step) => {
@@ -3680,34 +3915,60 @@ const NetworkScheme = (function () {
           ]),
           field("schemeLegendRowName", textInput(name, (v) => { name = v; update(name, hidden); })),
           field("schemeLegendRowVisible", checkInput(!hidden, (v) => { hidden = !v; update(name, hidden); })),
-        ]);
+        );
       }),
-      (legend.order.length || legend.rows.length) && button("schemeLegendResetRows", () => {
+      (legend.order.length || legend.rows.length) && inspectorGroup(button("schemeLegendResetRows", () => {
         pushHistory();
         legend.order = [];
         legend.rows = [];
         changed();
-      }),
-    ];
+      })),
+    )];
   }
 
-  let routesInspector = false, routeInspectorQuery = "";
-  function renderProps() {
-    const box = el.props;
-    if (!box) return;
-    box.replaceChildren();
-    const title = (key) => h("div", { class: "scheme-props-title", text: tt(key) });
+  let inspectorTab = "map", inspectorSelection = null, routeInspectorQuery = "";
+  const inspectorScroll = new Map();
+  const inspectorTabs = [["object", "schemeInspectorObject"], ["map", "schemePropScheme"], ["routes", "tabRoutes"]];
 
-    if (project.lines.length) {
-      const switcher = h("div", { class: "scheme-inspector-switch", role: "group" });
-      for (const [routes, key] of [[false, "schemeProperties"], [true, "tabRoutes"]]) {
-        const tab = button(key, () => { routesInspector = routes; renderProps(); });
-        tab.setAttribute("aria-pressed", String(routesInspector === routes));
-        switcher.append(tab);
+  function renderProps() {
+    const panel = el.props;
+    if (!panel) return;
+    const previous = panel.querySelector(".scheme-inspector-body");
+    const focusedTab = panel.firstElementChild?.contains(document.activeElement) ? document.activeElement.dataset.tab : null;
+    if (previous) inspectorScroll.set(previous.dataset.tab, previous.scrollTop);
+    if (sel !== inspectorSelection) {
+      if (sel) {
+        inspectorTab = "object";
+        inspectorScroll.delete("object");
       }
-      box.append(switcher);
-      if (routesInspector) { box.append(renameLists(true)); return; }
+      inspectorSelection = sel;
     }
+    const switcher = h("div", { class: "scheme-inspector-switch", role: "group", "aria-label": tt("schemeProperties") });
+    for (const [tab, key] of inspectorTabs) {
+      const control = button(key, () => {
+        if (inspectorTab === tab) return;
+        inspectorTab = tab;
+        renderProps();
+      });
+      control.dataset.tab = tab;
+      control.setAttribute("aria-controls", "schemeInspectorBody");
+      control.setAttribute("aria-pressed", String(inspectorTab === tab));
+      switcher.append(control);
+    }
+    const box = h("div", { id: "schemeInspectorBody", class: "scheme-inspector-body", "data-tab": inspectorTab });
+    const footer = h("div", { class: "scheme-inspector-footer" });
+    if (inspectorTab === "object") renderObjectProps(box, footer);
+    else if (inspectorTab === "map") renderMapProps(box);
+    else if (project.lines.some((line) => line.points.length >= 2)) box.append(renameLists(true));
+    else box.append(h("p", { class: "scheme-inspector-empty", text: tt("schemeInspectorNoRoutes") }));
+    panel.replaceChildren(switcher, box);
+    if (footer.childElementCount) panel.append(footer);
+    box.scrollTop = inspectorScroll.get(inspectorTab) || 0;
+    if (focusedTab) switcher.querySelector(`[data-tab="${focusedTab}"]`)?.focus({ preventScroll: true });
+  }
+
+  function renderObjectProps(box, footer) {
+    const title = (key) => h("div", { class: "scheme-props-title", text: tt(key) });
     if (group) {
       const n = group.stations.size, m = group.shapes.size, k = group.nodes.size;
       box.append(title("schemePropGroup"), h("p", { class: "hint small", text: tt("schemeGroupInfo", { s: n, f: m, n: k }) }));
@@ -3717,13 +3978,21 @@ const NetworkScheme = (function () {
         const first = project.stations.find((s) => s.id === firstId);
         const proxy = Object.assign({}, first, { label: Object.assign({}, first && first.label) });
         const applyAll = (fn) => (v) => { project.stations.forEach((s) => { if (group.stations.has(s.id)) fn(s, v); }); };
+        const commonPosition = project.stations.filter((s) => group.stations.has(s.id)).every((s) => s.label.pos === proxy.label.pos);
         box.append(
-          field("schemeFieldStationStyle", selectInput(proxy.style, C().STATION_STYLES.map((s) => [s, tt("schemeStStyle_" + s)]), applyAll((s, v) => { s.style = v; }))),
-          field("schemeFieldFill", optColor(proxy.fill, project.style.stationFill, applyAll((s, v) => { s.fill = v; }))),
-          field("schemeFieldStroke", optColor(proxy.stroke, project.style.stationStroke, applyAll((s, v) => { s.stroke = v; }))),
-          field("schemeFieldTransferStyle", selectInput(proxy.transferStyle || "", [["", tt("schemeTrStyle_default")], ...C().TRANSFER_STYLES.map((x) => [x, tt("schemeTrStyle_" + x)])], applyAll((s, v) => { s.transferStyle = v; }))),
-          field("schemeFieldSize", slider(proxy.size, 0.3, 4, 0.1, applyAll((s, v) => { s.size = v; }))),
-          field("schemeFieldLabelPos", selectInput(proxy.label.pos, C().LABEL_POS.map((s) => [s, tt("schemeLabelPos_" + s)]), applyAll((s, v) => { s.label.pos = v; }))),
+          inspectorSection("schemeSectionMarker",
+            inspectorGroup(
+              field("schemeFieldStationStyle", selectInput(proxy.style, C().STATION_STYLES.map((s) => [s, tt("schemeStStyle_" + s)]), applyAll((s, v) => { s.style = v; }))),
+              field("schemeFieldSize", slider(proxy.size, 0.3, 4, 0.1, applyAll((s, v) => { s.size = v; }))),
+            ),
+            inspectorGroup(inspectorPair(
+              field("schemeFieldFill", optColor(proxy.fill, project.style.stationFill, applyAll((s, v) => { s.fill = v; }))),
+              field("schemeFieldStroke", optColor(proxy.stroke, project.style.stationStroke, applyAll((s, v) => { s.stroke = v; }))),
+            )),
+            inspectorGroup(field("schemeFieldTransferStyle", selectInput(proxy.transferStyle || "", [["", tt("schemeTrStyle_default")], ...C().TRANSFER_STYLES.map((x) => [x, tt("schemeTrStyle_" + x)])], applyAll((s, v) => { s.transferStyle = v; })))),
+          ),
+          inspectorSection("schemeSectionLabels", inspectorGroup(labelPositionField("schemeFieldLabelPos",
+            commonPosition ? proxy.label.pos : null, applyAll((s, v) => { s.label.pos = v; })))),
         );
       }
       if (n >= 2) box.append(button("schemeAlignLine", alignGroupInLine), h("p", { class: "hint small", text: tt("schemeAlignHint") }));
@@ -3732,25 +4001,26 @@ const NetworkScheme = (function () {
     }
     if (sel && sel.kind === "station") {
       const st = project.stations.find((s) => s.id === sel.id);
-      if (!st) { sel = null; return renderProps(); }
+      if (!st) { sel = null; return; }
       box.append(
         title("schemePropStation"),
-        field("schemeFieldName", stationNameInput(st)),
-        field("schemeFieldSub", textInput(st.sub, (v) => { st.sub = v; })),
-        trackOrderFields(st),
+        inspectorGroup(
+          field("schemeFieldName", stationNameInput(st)),
+          field("schemeFieldSub", textInput(st.sub, (v) => { st.sub = v; })),
+        ),
         ...stationFields(st),
         styleButtons(),
       );
       if (st.passLineIds && st.passLineIds.length) {
         box.append(h("p", { class: "hint small", text: tt("schemePassInfo", { n: st.passLineIds.length }) }));
       }
-      if (st.mtrStationId) box.append(button("schemeOpenSchedule", () => openStation(st.mtrStationId)));
+      if (st.mtrStationId) footer.append(button("schemeOpenSchedule", () => openStation(st.mtrStationId)));
       box.append(button("schemeDelete", deleteSelection, "secondary-btn danger"));
       return;
     }
     if (sel && sel.kind === "badge") {
       const targets = badgeTargets();
-      if (!targets.length) { sel = null; return renderProps(); }
+      if (!targets.length) { sel = null; return; }
       box.append(title("schemePropBadge"));
       for (const line of new Set(targets.map((target) => target.line))) {
         // правка номера — line.number (+ объединённые): меняются все бейджи линии на карте и в легенде
@@ -3806,7 +4076,7 @@ const NetworkScheme = (function () {
     }
     if (sel && sel.kind === "shape") {
       const sh = project.shapes.find((s) => s.id === sel.id);
-      if (!sh) { sel = null; return renderProps(); }
+      if (!sh) { sel = null; return; }
       box.append(
         title("schemePropShape_" + sh.type),
         ...shapeFields(sh),
@@ -3831,22 +4101,44 @@ const NetworkScheme = (function () {
     }
     if (sel && sel.kind === "line") {
       const line = project.lines.find((l) => l.id === sel.id);
-      if (!line) { sel = null; return renderProps(); }
+      if (!line) { sel = null; return; }
       const offsetVal = h("span", { class: "scheme-offset-val", text: String(line.offset) });
       const bump = (d) => () => { pushHistory(); line.offset = Math.max(-8, Math.min(8, line.offset + d)); shareGroupProps(line); offsetVal.textContent = String(line.offset); render(); scheduleSave(); };
       box.append(
         title("schemePropLine"),
-        sharedVertexField(),
-        field("schemeFieldName", textInput(line.name, (v) => { line.name = v; })),
-        field("schemeFieldNumber", textInput(line.number, (v) => { line.number = v; })),
-        field("schemeFieldColor", colorInput(line.color, (v) => { line.color = v; shareGroupProps(line); })),
-        field("schemeFieldWidth", numInput(line.width, 1, 30, (v) => { line.width = v === "" ? null : Math.max(1, Math.min(30, Number(v) || 1)); shareGroupProps(line); }, String(project.style.lineWidth))),
-        field("schemeFieldDash", selectInput(line.dash, C().DASHES.map((d) => [d, tt("schemeDash_" + d)]), (v) => { line.dash = v; shareGroupProps(line); })),
-        field("schemeFieldOffset", h("span", { class: "scheme-offset" }, [
-          h("button", { type: "button", class: "icon-btn", text: "−", onclick: bump(-1) }), offsetVal,
-          h("button", { type: "button", class: "icon-btn", text: "+", onclick: bump(1) }),
-        ])),
-        h("p", { class: "hint small", text: tt("schemeLineEditHint") }),
+        inspectorGroup(
+          field("schemeFieldName", textInput(line.name, (v) => { line.name = v; })),
+          field("schemeFieldNumber", textInput(line.number, (v) => { line.number = v; })),
+        ),
+        inspectorSection("schemePropLook",
+          inspectorGroup(
+            inspectorPair(
+              field("schemeFieldColor", colorInput(line.color, (v) => { line.color = v; shareGroupProps(line); })),
+              field("schemeFieldDash", selectInput(line.dash, C().DASHES.map((d) => [d, tt("schemeDash_" + d)]), (v) => { line.dash = v; shareGroupProps(line); })),
+            ),
+            field("schemeFieldWidth", numInput(line.width, 1, 30, (v) => { line.width = v === "" ? null : Math.max(1, Math.min(30, Number(v) || 1)); shareGroupProps(line); }, String(project.style.lineWidth))),
+          ),
+        ),
+        inspectorSection("schemeSectionGeometry",
+          inspectorGroup(
+            sharedVertexField(),
+            h("p", { class: "hint small", text: tt("schemeLineEditHint") }),
+          ),
+          inspectorGroup(
+            h("div", { class: "scheme-field" }, [
+              h("span", { text: tt("schemeFieldLayer") }),
+              h("div", { class: "scheme-btn-row" }, lineOrderActions(line).map(({ label, disabled, run }) =>
+                h("button", { type: "button", class: "secondary-btn", text: label, disabled, onclick: run }))),
+            ]),
+            h("div", { class: "scheme-field" }, [
+              h("span", { text: tt("schemeFieldOffset") }),
+              h("span", { class: "scheme-offset", role: "group", "aria-label": tt("schemeFieldOffset") }, [
+                h("button", { type: "button", class: "icon-btn", text: "−", "aria-label": "−", onclick: bump(-1) }), offsetVal,
+                h("button", { type: "button", class: "icon-btn", text: "+", "aria-label": "+", onclick: bump(1) }),
+              ]),
+            ]),
+          ),
+        ),
         styleButtons(),
       );
       if (line.group) {
@@ -3863,7 +4155,7 @@ const NetworkScheme = (function () {
     }
     if (sel && sel.kind === "transfer") {
       const tr = project.transfers.find((x) => x.id === sel.id);
-      if (!tr) { sel = null; return renderProps(); }
+      if (!tr) { sel = null; return; }
       box.append(title("schemePropTransfer"));
       box.append(field("schemeFieldTransferStyle", selectInput(tr.style || "", [["", tt("schemeTrStyle_default")], ...C().TRANSFER_STYLES.map((x) => [x, tt("schemeTrStyle_" + x)])], (v) => { tr.style = v; })));
       tr.stationIds.forEach((id) => {
@@ -3874,46 +4166,70 @@ const NetworkScheme = (function () {
       return;
     }
     if (sel?.kind === "legend") {
-      box.append(title("schemePropLegend"), ...legendFields().filter(Boolean));
+      box.append(...legendSections());
       return;
     }
-    // Ничего не выбрано — общие настройки схемы
+    box.append(h("p", { class: "scheme-inspector-empty", text: tt("schemeInspectorSelectObject") }));
+  }
+
+  function renderMapProps(box) {
     const st = project.style;
     box.append(
-      title("schemePropScheme"),
-      field("schemeFieldTitle", textInput(project.title, (v) => { project.title = v; })),
-      field("schemeFieldMapScale", h("span", { class: "scheme-btn-row" }, [
-        h("button", { type: "button", class: "secondary-btn", text: "−", title: tt("schemeMapScaleDown"), onclick: () => scaleMap(0.5) }),
-        h("button", { type: "button", class: "secondary-btn", text: "+", title: tt("schemeMapScaleUp"), onclick: () => scaleMap(2) }),
-      ])),
-      sharedVertexField(),
-      title("schemePropLook"),
-      field("schemeFieldLineWidth", slider(st.lineWidth, 1, 24, 1, (v) => { st.lineWidth = v; })),
-      field("schemeFieldLaneGap", slider(st.laneGap, 0, 8, 0.5, (v) => { st.laneGap = v; })),
-      field("schemeFieldCorner", slider(st.cornerRadius, 0, 60, 1, (v) => { st.cornerRadius = v; })),
-      field("schemeFieldStationScale", slider(st.stationScale, 0.3, 3, 0.1, (v) => { st.stationScale = v; })),
-      field("schemeFieldTransferStyle", selectInput(st.transferStyle, C().TRANSFER_STYLES.map((x) => [x, tt("schemeTrStyle_" + x)]), (v) => { st.transferStyle = v; })),
-      field("schemeFieldTransferScale", slider(st.transferScale, 0.2, 3, 0.1, (v) => { st.transferScale = v; })),
-      field("schemeFieldEndStyle", selectInput(st.endStyle, C().END_STYLES.map((x) => [x, tt("schemeEndStyle_" + x)]), (v) => { st.endStyle = v; })),
-      field("schemeFieldEndSize", slider(st.endSize, 0.5, 3, 0.1, (v) => { st.endSize = v; })),
-      field("schemeFieldEndOutline", checkInput(st.endOutline, (v) => { st.endOutline = v; })),
-      field("schemeFieldStationFill", colorInput(st.stationFill, (v) => { st.stationFill = v; })),
-      field("schemeFieldStationStroke", colorInput(st.stationStroke, (v) => { st.stationStroke = v; })),
-      fontField(st),
-      field("schemeFieldLabelSize", numInput(st.labelSize, 6, 48, (v) => { st.labelSize = Math.max(6, Math.min(48, Number(v) || 12)); })),
-      field("schemeFieldLabelColor", colorInput(st.labelColor, (v) => { st.labelColor = v; })),
-      field("schemeFieldLabelAuto", checkInput(st.labelAuto, (v) => { st.labelAuto = v; })),
-      field("schemeFieldBg", colorInput(st.bg, (v) => { st.bg = v; })),
-      ...riconAllFields(),
-      title("schemePropLegend"),
-      field("schemeFieldShowLegend", checkInput(project.legend.show, (v) => { project.legend.show = v; })),
-      button("schemeLegendEdit", () => {
-        sel = { kind: "legend", id: "legend" };
-        renderOverlay();
-        renderProps();
-      }),
-      h("p", { class: "hint small", text: tt("schemeStats", { lines: project.lines.length, stations: project.stations.length, transfers: project.transfers.length }) }),
-      renameLists(),
+      inspectorGroup(
+        field("schemeFieldTitle", textInput(project.title, (v) => { project.title = v; })),
+        h("p", { class: "hint small", text: tt("schemeStats", { lines: project.lines.length, stations: project.stations.length, transfers: project.transfers.length }) }),
+      ),
+      inspectorSection("schemeSectionGeometry",
+        inspectorGroup(
+          h("div", { class: "scheme-field" }, [
+            h("span", { text: tt("schemeFieldMapScale") }),
+            h("div", { class: "scheme-btn-row" }, [
+              h("button", { type: "button", class: "secondary-btn", text: "−", title: tt("schemeMapScaleDown"), "aria-label": tt("schemeMapScaleDown"), onclick: () => scaleMap(0.5) }),
+              h("button", { type: "button", class: "secondary-btn", text: "+", title: tt("schemeMapScaleUp"), "aria-label": tt("schemeMapScaleUp"), onclick: () => scaleMap(2) }),
+            ]),
+          ]),
+          sharedVertexField(),
+        ),
+        inspectorGroup(
+          field("schemeFieldLineWidth", slider(st.lineWidth, 1, 24, 1, (v) => { st.lineWidth = v; })),
+          field("schemeFieldLaneGap", slider(st.laneGap, 0, 8, 0.5, (v) => { st.laneGap = v; })),
+          field("schemeFieldCorner", slider(st.cornerRadius, 0, 60, 1, (v) => { st.cornerRadius = v; })),
+        ),
+      ),
+      inspectorSection("schemeSectionStations",
+        inspectorGroup(
+          field("schemeFieldStationScale", slider(st.stationScale, 0.3, 3, 0.1, (v) => { st.stationScale = v; })),
+          inspectorPair(
+            field("schemeFieldStationFill", colorInput(st.stationFill, (v) => { st.stationFill = v; })),
+            field("schemeFieldStationStroke", colorInput(st.stationStroke, (v) => { st.stationStroke = v; })),
+          ),
+        ),
+        inspectorGroup(
+          field("schemeFieldTransferStyle", selectInput(st.transferStyle, C().TRANSFER_STYLES.map((x) => [x, tt("schemeTrStyle_" + x)]), (v) => { st.transferStyle = v; })),
+          field("schemeFieldTransferScale", slider(st.transferScale, 0.2, 3, 0.1, (v) => { st.transferScale = v; })),
+        ),
+      ),
+      inspectorSection("schemeSectionLabels",
+        inspectorGroup(field("schemeFieldLabelAuto", checkInput(st.labelAuto, (v) => { st.labelAuto = v; }))),
+        inspectorGroup(
+          fontField(st),
+          inspectorPair(
+            field("schemeFieldLabelSize", numInput(st.labelSize, 6, 48, (v) => { st.labelSize = Math.max(6, Math.min(48, Number(v) || 12)); })),
+            field("schemeFieldLabelColor", colorInput(st.labelColor, (v) => { st.labelColor = v; })),
+          ),
+        ),
+      ),
+      inspectorSection("schemePropBadge",
+        inspectorGroup(
+          field("schemeFieldEndStyle", selectInput(st.endStyle, C().END_STYLES.map((x) => [x, tt("schemeEndStyle_" + x)]), (v) => { st.endStyle = v; })),
+          field("schemeFieldEndSize", slider(st.endSize, 0.5, 3, 0.1, (v) => { st.endSize = v; })),
+          field("schemeFieldEndOutline", checkInput(st.endOutline, (v) => { st.endOutline = v; })),
+        ),
+      ),
+      inspectorSection("schemePropRicons", ...riconAllFields()),
+      inspectorSection("schemeFieldBg", inspectorGroup(field("schemeFieldBg", colorInput(st.bg, (v) => { st.bg = v; })))),
+      ...legendSections(),
+      inspectorSection("schemeListStations", inspectorGroup(renameLists())),
     );
   }
 
@@ -3938,9 +4254,8 @@ const NetworkScheme = (function () {
       const delayedRoutes = new Map((Array.isArray(delays) ? delays : []).map((d) => [d.routeId, d.maxDeviationMs]));
       liveData = { conflictStations, delayedRoutes };
       if (ui.live) render();
-      setStatus(tt("schemeLiveStatus", { c: conflictStations.size, d: delayedRoutes.size }));
     } catch (e) {
-      setStatus(tt("schemeLiveError") + ": " + e.message);
+      console.warn(tt("schemeLiveError"), e);
     }
   }
   function setLive(on) {
@@ -4725,11 +5040,14 @@ const NetworkScheme = (function () {
     // то же для меню строки документа (схемы, экспорт): открытое меню и Пробел / Enter на его кнопке
     if (docMenuOwns(e)) return;
     const tag = (e.target && e.target.tagName) || "";
+    const inspectorHistory = e.target?.type === "radio" && el.props?.contains(e.target) &&
+      (e.ctrlKey || e.metaKey) && (e.code === "KeyZ" || e.code === "KeyY");
     if (/INPUT|TEXTAREA|SELECT/.test(tag)) {
       // Esc в поле правой панели: снять фокус и дальше — снять выделение
       if (e.key === "Escape" && el.props && el.props.contains(e.target)) e.target.blur();
-      else return;
+      else if (!inspectorHistory) return;
     }
+    if ((e.key === " " || e.key === "Enter") && el.props?.contains(e.target) && e.target.closest("button")) return;
     // Горячие клавиши по физической клавише (e.code): с русской раскладкой e.key = «я», «н»…
     const code = e.code || "";
     let k = e.key.toLowerCase();
@@ -4740,6 +5058,12 @@ const NetworkScheme = (function () {
     if ((e.ctrlKey || e.metaKey) && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); redo(); return; }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyC") { e.preventDefault(); copyStyle(); return; }
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyV") { e.preventDefault(); pasteStyle(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !e.target?.isContentEditable) {
+      if ((k === "c" && copySelectedShapes()) || (k === "v" && pasteShapeClipboard())) {
+        e.preventDefault();
+        return;
+      }
+    }
     if ((e.ctrlKey || e.metaKey) && e.code === "KeyA") {
       e.preventDefault();
       group = { stations: new Set(project.stations.map((s) => s.id)), nodes: new Set(), shapes: new Set(project.shapes.map((s) => s.id)) };
@@ -4826,8 +5150,16 @@ const NetworkScheme = (function () {
       const l = project.lines.find((x) => x.id === hit.id);
       if (!l) return items;
       items.push(it("schemeCtxRename", renameSelection, { hint: "F2" }));
-      items.push(it("schemeCtxColor", () => { const inp = el.props && el.props.querySelector('input[type="color"]'); if (inp) inp.click(); }));
+      items.push(it("schemeCtxColor", () => {
+        inspectorTab = "object";
+        renderProps();
+        const input = el.props?.querySelector('input[type="color"]');
+        if (!input) return;
+        input.scrollIntoView({ block: "nearest" });
+        input.click();
+      }));
       items.push(it("schemeCtxAddVertex", () => insertVertex(l.id, w)));
+      items.push(...lineOrderActions(l));
       items.push(SEP);
       items.push(it(l.hidden ? "schemeCtxShowLine" : "schemeCtxHideLine", () => { pushHistory(); l.hidden = !l.hidden; relayoutLanes(); changed(); }));
       items.push(it(mergePick.has(l.id) ? "schemeCtxMergeUnmark" : "schemeCtxMergeMark", () => {
@@ -4992,7 +5324,7 @@ const NetworkScheme = (function () {
   function ctxMenuInit() {
     // правая кнопка двигает схему (см. onMouseDown); если не сдвинули — меню
     el.svg.addEventListener("mousedown", (e) => {
-      if (e.button !== 2) return;
+      if (e.button !== 2 || tool === "terrain") return;
       ctxDown = { x: e.clientX, y: e.clientY, hit: hitOf(e), w: toWorld(e) };
     });
     window.addEventListener("mouseup", (e) => {
@@ -5047,7 +5379,6 @@ const NetworkScheme = (function () {
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
     el.svg.addEventListener("wheel", onWheel, { passive: false });
-    el.svg.addEventListener("mousedown", () => { if (routesInspector) { routesInspector = false; renderProps(); } }, true);
     el.svg.addEventListener("dblclick", onDblClick);
     el.svg.addEventListener("mouseleave", () => { hoverPt = null; nodeHover = null; renderOverlay(); });
     document.addEventListener("keydown", onKey);

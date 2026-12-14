@@ -1,13 +1,13 @@
 {
   "version": "1.3.1",
-  "date": "2026-12-13",
+  "date": "2026-12-14",
   "translations": {
-    "ru": "В правом верхнем углу схемы сети снова доступна галочка «Показывать конфликты». Она включает отметки конфликтов на станциях и опозданий линий.",
-    "en": "The Show conflicts checkbox is back in the top-right corner of the network map. It displays station conflicts and delayed lines.",
-    "de": "Das Kontrollkästchen „Konflikte anzeigen“ ist oben rechts im Netzplan wieder verfügbar. Es zeigt Konflikte an Stationen und verspätete Linien an.",
-    "fr": "La case « Afficher les conflits » est de retour en haut à droite du plan du réseau. Elle affiche les conflits en gare et les lignes en retard.",
-    "pl": "Pole „Pokaż konflikty” wróciło do prawego górnego rogu schematu sieci. Pokazuje konflikty na stacjach i opóźnione linie.",
-    "pt": "A caixa «Mostrar conflitos» voltou ao canto superior direito do mapa da rede. Mostra conflitos nas estações e linhas com atrasos.",
-    "cs": "Zaškrtávací políčko „Zobrazit konflikty“ je opět v pravém horním rohu schématu sítě. Zobrazuje konflikty ve stanicích a zpožděné linky."
+    "ru": "В редактор табло можно вставить полное расписание маршрута по всем станциям. В редакторе схемы обновлена правая панель, улучшен порядок линий у станций и добавлено копирование фигур. Тумблер «Живые данные» показывает конфликты на станциях и опоздания линий.",
+    "en": "Insert a full route timetable covering every stop in the board editor. The network map editor has a redesigned inspector, better line ordering at stations, and copy and paste for shapes. Use Live data to see station conflicts and delayed lines.",
+    "de": "Im Tafeleditor lässt sich der Fahrplan einer Linie für alle Haltestellen einfügen. Der Netzplan-Editor hat eine neue Seitenleiste, eine verbesserte Linienreihenfolge an Stationen und eine Kopierfunktion für Formen. Live-Daten zeigen Konflikte und verspätete Linien.",
+    "fr": "Insérez les horaires complets d’une ligne dans l’éditeur de tableaux. Le plan du réseau dispose d’un panneau latéral repensé, d’un meilleur ordre des lignes aux stations et du copier-coller des formes. Les données en direct signalent les conflits et les retards.",
+    "pl": "W edytorze tablic można wstawić pełny rozkład linii dla wszystkich przystanków. Edytor schematu ma nowy panel boczny, ulepszoną kolejność linii przy stacjach oraz kopiowanie i wklejanie kształtów. Dane na żywo pokazują konflikty i opóźnione linie.",
+    "pt": "Insira no editor de quadros o horário completo de uma linha, com todas as paragens. O editor do mapa tem um painel lateral renovado, melhor ordenação das linhas nas estações e permite copiar e colar formas. Os dados em tempo real mostram conflitos e linhas com atrasos.",
+    "cs": "Do editoru tabulí lze vložit celý jízdní řád linky pro všechny zastávky. Editor schématu má přepracovaný postranní panel, lepší řazení linek u stanic a kopírování tvarů. Živá data ukazují konflikty ve stanicích a zpožděné linky."
   }
 }
