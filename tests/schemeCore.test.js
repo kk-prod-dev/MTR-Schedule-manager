@@ -296,10 +296,30 @@ test("moving a branch above shared through lines keeps the through lanes straigh
       assert.ok(Math.abs(yAt(secondEdit.get(id), -12) - yAt(firstEdit.get(id), -12)) < 1e-8);
     }
     assert.ok(yAt(secondEdit.get("green"), -12) > yAt(secondEdit.get("blue"), -12));
+
+    // Older maps could accumulate offsets every time the outer line changed.
+    const station = saved.stations[1];
+    station.trackOrder = [[12, ["l:blue", "l:green", "l:branch"], "l:blue",
+      [["l:green", -9], ["l:branch", 17]]]];
+    const pitch = SchemeCore.computePitch(saved);
+    for (let i = 0; i < 48; i++) {
+      render(saved);
+      const rows = new Map(SchemeCore.stationApproaches(saved, station)).get(4);
+      const keys = rows.map(({ key }) => key);
+      assert.deepEqual(keys, station.trackOrder[0][1]);
+      for (const { segments: [arm] } of rows) {
+        const offset = saved._manualOffsets.get(arm.line.id).get(arm.i).offsets[arm.end];
+        assert.ok(Math.abs(offset) <= 2 * pitch + 1e-8, "lane escaped the station bundle");
+      }
+      const index = [0, 1, 1, 0][i % 4];
+      const moved = keys[i % 4 < 2 ? index + 1 : index];
+      [keys[index], keys[index + 1]] = [keys[index + 1], keys[index]];
+      SchemeCore.setStationApproachOrder(station, 4, keys, moved, saved);
+    }
   } finally { globalThis.document = previousDocument; }
 });
 
-test("a railway stump matches the width of the painted outer stroke", () => {
+test("a railway stump keeps the nominal width while covering both rails", () => {
   const node = (ns, tag) => ({
     tag, attrs: {}, children: [],
     setAttribute(key, value) { this.attrs[key] = value; },
@@ -318,8 +338,9 @@ test("a railway stump matches the width of the painted outer stroke", () => {
     const layer = (name) => root.children.find((n) => n.attrs.class === name);
     const stroke = layer("sc-lines").children[0].children.find((n) => n.attrs.stroke === "#11aa22");
     const stump = layer("sc-stations").children[0].children.find((n) => n.attrs.fill === "#11aa22");
-    assert.equal(Number(stump.attrs.height), Number(stroke.attrs["stroke-width"]));
-    assert.equal(Number(stump.attrs.height), 14);
+    assert.equal(Number(stroke.attrs["stroke-width"]), 14);
+    assert.equal(Number(stump.attrs.height), 10);
+    assert.equal(Number(stump.attrs.y), -5);
     assert.equal(Number(stump.attrs.x), -7);
   } finally { globalThis.document = previousDocument; }
 });

@@ -1315,10 +1315,23 @@ const SchemeCore = (function () {
     const preferred = rows.map(({ key, segments: [arm] }) => {
       const straight = oppositeByKey.get(key)?.find((other) => dot(arm.vector, other.vector) < -0.999);
       return {
-        position: fixed.has(key) ? fixed.get(key) * pitch
-          : straight ? sidePosition(p, reverse, straight) : sidePosition(p, direction, arm),
+        position: straight ? sidePosition(p, reverse, straight) : sidePosition(p, direction, arm),
         straight: Boolean(straight),
       };
+    });
+
+    // Опоры от предыдущей перестановки не должны расширять пучок при
+    // каждом клике. От исходных полос оставляем по одному месту для
+    // обхода сквозных линий. Старые опоры вне этих границ игнорируем.
+    const half = (rows.length - 1) * pitch / 2;
+    const natural = preferred.map(({ position }) => position);
+    const left = Math.min(-half, ...natural) - pitch;
+    const right = Math.max(half, ...natural) + pitch;
+    preferred.forEach((lane, i) => {
+      const saved = fixed.get(rows[i].key) * pitch;
+      const low = left + i * pitch, high = right - (rows.length - 1 - i) * pitch;
+      if (saved >= low - 1e-8 && saved <= high + 1e-8) lane.position = saved;
+      lane.position = Math.max(low, Math.min(high, lane.position));
     });
 
     // Сохраняем максимум исходных полос, а при равном выборе — сквозные.
@@ -2122,9 +2135,12 @@ const SchemeCore = (function () {
         }
         lens.push(len);
         // Закрываем просвет между рельсами по всей ширине, независимо от фазы штриха.
-        const base = pl.it.line.dash === "rail" ? pl.th / 2 : 0;
+        const rail = pl.it.line.dash === "rail";
+        const base = rail ? pl.th / 2 : 0;
+        // Поперёк пенька берём заданную толщину без расширения рельсов.
+        const stumpWidth = rail ? lineWidthOf(p, pl.it.line) : pl.th;
         el("rect", {
-          x: -base, y: -pl.th / 2, width: base + Math.max(pl.th / 2 + 0.5, len), height: pl.th,
+          x: -base, y: -stumpWidth / 2, width: base + Math.max(pl.th / 2 + 0.5, len), height: stumpWidth,
           fill: st.fill || pl.it.line.color,
           transform: `translate(${pl.q.x} ${pl.q.y}) rotate(${side > 0 ? ang : ang + 180})`,
         }, g);
