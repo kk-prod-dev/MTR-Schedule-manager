@@ -8,25 +8,31 @@ const schedule = require("./src/schedule");
 const analytics = require("./src/analytics");
 const drafts = require("./src/drafts");
 const { createMagicAuthRouter } = require("./src/magicAuth");
+const { openPrefs } = require("./src/prefs");
+const LocalSchedule = require("./public/localSchedule");
 const { listStations, listRoutes, getRouteDetail, buildStationSchedule, getTurnaroundChain } = schedule;
 
 const app = express();
-// Дефолтный лимит express.json() — 100kb. Пресеты/автосохранение конструктора
-// расписаний (вкладка "Редактор") сериализуют canvas.toJSON() со всеми объектами
-// (например ~490 текстовых блоков у вставленного расписания загруженной станции)
-// и легко превышают этот лимит — POST /api/prefs молча падал с 413, из-за чего
-// правки пользователя не сохранялись на диск. Поднимаем лимит с запасом.
-app.use(express.json({ limit: "25mb" }));
 app.use(express.static(path.join(__dirname, "public"), { etag: false, lastModified: false, cacheControl: false, setHeaders: (res) => { res.setHeader("Cache-Control", "no-store"); } }));
 
 // ---- API ----
 
 let serverRevision = 0;
+let magicAddresses = {};
+const prefsStore = openPrefs(path.join(config.DATA_DIR, "prefs.json"));
 app.use("/api/magic", createMagicAuthRouter(() => config.BASE_URL, {
   getProfile: () => ({ revision: serverRevision, dimension: config.DIMENSION }),
   getTopology: store.getTopology,
   lookupPlatform: lookupMagicPlatform,
+  getStationTimetable: stationId => ({
+    ...buildStationSchedule(stationId),
+    referenceTime: store.getDepartures()?.currentTime,
+  }),
+  dataDir: config.DATA_DIR,
+  getRecordingAddress: server => Object.hasOwn(magicAddresses, server) ? magicAddresses[server] : "",
 }));
+// MAGIC parses its own request bodies. Canvas presets can exceed the default JSON limit.
+app.use(express.json({ limit: "25mb" }));
 
 const PKG_VERSION = (() => { try { return require("./package.json").version; } catch { return "?"; } })();
 
@@ -126,8 +132,12 @@ app.get("/api/analytics/all-conflicts", (req, res) => {
 
 // Чанковое сканирование конфликтов по всей сети: фронтенд опрашивает
 // срезами (offset/limit) и показывает прогресс «просмотрено X/Y станций».
-app.get("/api/analytics/conflict-scan", (req, res) => {
-  const minMs = (Number(req.query.minIntervalMin) || 3) * 60000;
+app.route("/api/analytics/conflict-scan").get(conflictScan).post(conflictScan);
+function conflictScan(req, res) {
+  const local = req.method === "POST";
+  if (local && req.body?.revision !== serverRevision) return res.status(409).json({ error: "serverChanged" });
+  const minutes = Number(req.query.minIntervalMin ?? 3);
+  const minMs = Math.max(0, Math.min(60, Number.isFinite(minutes) ? minutes : 3)) * 60000;
   const offset = Math.max(0, Number(req.query.offset) || 0);
   const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 50));
   try {
@@ -136,12 +146,14 @@ app.get("/api/analytics/conflict-scan", (req, res) => {
       ? String(req.query.ids).split(",").filter((id) => /^[A-Za-z0-9_-]{1,64}$/.test(id)).slice(0, 200)
       : schedule.conflictCandidateIds();
     const slice = ids.slice(offset, offset + limit);
-    const conflicts = schedule.scanStationsForConflicts(slice, minMs);
+    const options = local ? { edits: LocalSchedule.readEdits(req.body.edits), includeDrafts: true,
+      serverOffsetMin: Math.max(-1440, Math.min(1440, Number(req.body.serverOffset) || 0)) } : {};
+    const conflicts = schedule.scanStationsForConflicts(slice, minMs, options);
     res.json({ total: ids.length, offset, limit, scanned: slice.length, conflicts });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
-});
+}
 
 // Маршруты, опаздывающие прямо сейчас больше порога (для уведомлений).
 app.get("/api/analytics/live-delays", (req, res) => {
@@ -194,32 +206,36 @@ app.get("/api/route-graph", (req, res) => {
 });
 
 app.get("/api/analytics/route/:id", async (req, res) => {
+  const revision = serverRevision;
   const fromTs = req.query.fromTs ? Number(req.query.fromTs) : undefined;
   const toTs = req.query.toTs ? Number(req.query.toTs) : undefined;
   const result = await analytics.getRouteDelayStats(req.params.id, { fromTs, toTs });
+  if (revision !== serverRevision) return res.status(409).json({ error: "serverChanged" });
   res.json(result);
 });
 
 app.get("/api/analytics/overview", async (req, res) => {
+  const revision = serverRevision;
   const fromTs = req.query.fromTs ? Number(req.query.fromTs) : undefined;
   const toTs = req.query.toTs ? Number(req.query.toTs) : undefined;
   const result = await analytics.getAllRoutesDelayStats({ fromTs, toTs });
+  if (revision !== serverRevision) return res.status(409).json({ error: "serverChanged" });
   res.json(result);
 });
 
 app.get("/api/analytics/history-snapshot", async (req, res) => {
   // Читаем JSONL-историю опозданий и группируем по 5-минутным срезам времени
-  const histFile = path.join(config.DATA_DIR, "delay-history.jsonl");
-  if (!fs.existsSync(histFile)) return res.json([]);
-  const lines = fs.readFileSync(histFile, "utf8")
-    .split("\n").filter(Boolean)
-    .map((l) => { try { return JSON.parse(l); } catch { return null; } })
-    .filter(Boolean);
+  const revision = serverRevision;
+  let lines;
+  try { lines = await store.readDelayHistory({ fromTs: Date.now() - 86400000 }); }
+  catch { return res.status(503).json({ error: "historyUnavailable" }); }
+  if (revision !== serverRevision) return res.status(409).json({ error: "serverChanged" });
   if (!lines.length) return res.json([]);
   // Группируем записи по 5-минутным интервалам
   const BUCKET_MS = 5 * 60 * 1000;
   const buckets = new Map();
   for (const entry of lines) {
+    if (!Number.isFinite(entry.ts) || !Number.isFinite(entry.deviation)) continue;
     const bkey = Math.floor(entry.ts / BUCKET_MS) * BUCKET_MS;
     if (!buckets.has(bkey)) buckets.set(bkey, []);
     buckets.get(bkey).push(entry);
@@ -229,7 +245,7 @@ app.get("/api/analytics/history-snapshot", async (req, res) => {
     const byRoute = new Map();
     for (const e of entries) {
       if (!byRoute.has(e.routeId)) byRoute.set(e.routeId, []);
-      byRoute.get(e.routeId).push(e.deviationMs);
+      byRoute.get(e.routeId).push(e.deviation);
     }
     const routes = [];
     for (const [routeId, devs] of byRoute) {
@@ -387,7 +403,7 @@ app.get("/api/platforms/all", (req, res) => {
 
 // ── Настройка MTR-сервера (BASE_URL) ──────────────────────────────────
 app.get("/api/server-url", (req, res) => {
-  res.json({ url: config.BASE_URL });
+  res.json({ url: config.BASE_URL, revision: serverRevision, dimension: config.DIMENSION });
 });
 
 app.get("/api/mtr-viewer", async (req, res) => {
@@ -422,38 +438,45 @@ app.post("/api/server-url", async (req, res) => {
     return res.status(400).json({ error: "url обязателен" });
   }
   const normalized = url.replace(/\/+$/, ""); // убираем trailing slash
-  serverRevision++;
-  config.BASE_URL = normalized;
-  _platformIdCache.clear();
-  // Сохраняем в prefs.json
   try {
     const prefs = loadPrefs();
     prefs.serverUrl = normalized;
     savePrefs(prefs);
-  } catch {}
+  } catch { return res.status(500).json({ error: "prefsUnavailable" }); }
+  const revision = ++serverRevision;
+  config.BASE_URL = normalized;
+  _platformIdCache.clear();
+  _allConflictsCache = null;
   // Перезапускаем поллер с новым URL и ЖДЁМ первого опроса, чтобы клиент
   // перезагружал списки уже с данными нового сервера, а не старого.
   try { await poller.restart(); } catch {}
-  res.json({ ok: true, url: normalized });
+  if (revision !== serverRevision) return res.status(409).json({ error: "serverChanged" });
+  res.json({ ok: true, url: normalized, revision, dimension: config.DIMENSION });
 });
 
 // ── Пользовательские настройки (избранное, язык, часовой пояс, overrides) ──
 // Хранятся в DATA_DIR/prefs.json, переживают перезапуск Electron.
-const PREFS_FILE = path.join(config.DATA_DIR, "prefs.json");
 function loadPrefs() {
-  try {
-    if (fs.existsSync(PREFS_FILE)) return JSON.parse(fs.readFileSync(PREFS_FILE, "utf8"));
-  } catch {}
-  return {};
+  return prefsStore.read();
 }
 function savePrefs(data) {
-  fs.mkdirSync(config.DATA_DIR, { recursive: true });
-  fs.writeFileSync(PREFS_FILE, JSON.stringify(data, null, 2));
+  prefsStore.write(data);
+  magicAddresses = data.magicAddresses || {};
 }
-app.get("/api/prefs", (req, res) => res.json(loadPrefs()));
+function saveRendererPrefs(message) {
+  const saved = prefsStore.saveFromWindow(message, { revision: serverRevision, server: config.BASE_URL });
+  if (saved) magicAddresses = message.prefs?.magicAddresses || {};
+  return saved;
+}
+app.get("/api/prefs", (req, res) => {
+  try { res.json(loadPrefs()); }
+  catch { res.status(500).json({ error: "prefsUnavailable" }); }
+});
 app.post("/api/prefs", (req, res) => {
-  try { savePrefs(req.body); res.json({ ok: true }); }
-  catch (e) { res.status(500).json({ error: e.message }); }
+  try {
+    if (!saveRendererPrefs(req.body)) return res.status(409).json({ error: "serverChanged" });
+    res.json({ ok: true });
+  } catch { res.status(500).json({ error: "prefsUnavailable" }); }
 });
 
 // Просмотр схемы сети в системном браузере: редактор кладёт сюда схему
@@ -487,7 +510,7 @@ app.delete("/api/drafts/:id", (req, res) => {
   res.json({ deleted: true });
 });
 
-const server = app.listen(config.PORT, () => {
+const server = app.listen(config.PORT, config.BIND_HOST, () => {
   const actualPort = server.address().port;
   console.log(`MTR Schedule Manager запущен: http://localhost:${actualPort}`);
   // Если запущены как дочерний процесс (например, из Electron) — сообщаем
@@ -499,6 +522,7 @@ const server = app.listen(config.PORT, () => {
   (async () => {
     try {
       const prefs = loadPrefs();
+      magicAddresses = prefs.magicAddresses || {};
       if (prefs.serverUrl) {
         config.BASE_URL = prefs.serverUrl;
         console.log("[server] BASE_URL из настроек:", config.BASE_URL);
@@ -510,4 +534,4 @@ const server = app.listen(config.PORT, () => {
 });
 
 // Экспортируем для Electron, который поднимает сервер внутри своего процесса.
-module.exports = { app, server };
+module.exports = { app, server, saveRendererPrefs };

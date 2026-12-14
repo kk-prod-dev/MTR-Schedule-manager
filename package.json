@@ -1,9 +1,9 @@
 {
   "name": "mtr-schedule-manager",
-  "version": "2.0.0-alpha.1",
+  "version": "2.0.0-beta.1",
   "private": true,
   "description": "MTR Schedule Manager — система управления расписанием Minecraft Transit Railway",
-  "author": "GeoRail",
+  "author": "kk-prod",
   "main": "electron/main.js",
   "scripts": {
     "test": "node --test \"tests/*.test.js\"",
@@ -32,7 +32,7 @@
   "build": {
     "appId": "eu.georail.schedule",
     "productName": "MTR Schedule Manager",
-    "copyright": "GeoRail",
+    "copyright": "kk-prod",
     "directories": {
       "output": "dist",
       "buildResources": "build"

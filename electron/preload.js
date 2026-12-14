@@ -5,8 +5,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 // Экспортируем минимальный API для renderer процесса
 contextBridge.exposeInMainWorld("electronAPI", {
   // Синхронная отправка prefs при закрытии окна
-  savePrefsSync: (payload) => ipcRenderer.send("save-prefs-sync", payload),
-  onChangelog: (cb) => ipcRenderer.on("show-changelog", (_, data) => cb(data)),
+  savePrefsSync: (payload) => ipcRenderer.sendSync("save-prefs-sync", payload),
   // Развернуть/сфокусировать окно приложения (клик по уведомлению)
   focusWindow: () => ipcRenderer.send("focus-window"),
   autostart: (enabled) => ipcRenderer.invoke("autostart", enabled),

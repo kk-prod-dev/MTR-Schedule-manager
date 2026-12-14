@@ -39,6 +39,7 @@ window.MagicSettings = (() => {
       supported: "magicPublicOnly",
     })[capability] || "magicChecking";
     if (busy) key = "magicChecking";
+    else if (!message && status.linked && !status.available) key = "magicUnavailable";
     else if (!message && status.available) {
       key = status.linked ? (status.canEdit ? "magicLinkedEditor" : "magicLinkedReader") : "magicReady";
     }
@@ -102,6 +103,7 @@ window.MagicSettings = (() => {
       }
       if (previousAddress !== getAddress(server)) {
         window.MagicData?.addressChanged();
+        window.MagicStation?.addressChanged();
         window.MagicMap?.profileChanging();
         window.MagicMap?.profileChanged();
       }
@@ -128,6 +130,22 @@ window.MagicSettings = (() => {
     const saved = getAddress();
     addressInput.value = saved;
     check(saved);
+  }
+
+  async function recheckLinked() {
+    if (busy || document.hidden || !status.linked || !tab.classList.contains("active")) return;
+    const call = ++generation;
+    const server = currentServerKey();
+    try {
+      const query = "?" + new URLSearchParams({ server, address });
+      const response = await fetch(endpoint + query);
+      if (!response.ok) return;
+      const data = await response.json();
+      if (call !== generation) return;
+      status = data;
+      message = "";
+      render();
+    } catch {}
   }
 
   async function changeLink(method) {
@@ -180,6 +198,7 @@ window.MagicSettings = (() => {
     changeLink("POST");
   });
   unlinkButton.addEventListener("click", () => changeLink("DELETE"));
+  setInterval(recheckLinked, 15000);
 
   return { refresh, render, reset, getAddress };
 })();

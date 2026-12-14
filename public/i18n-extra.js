@@ -1,5 +1,5 @@
 /**
- * Дополнительные языки для GeoRail Schedule Manager
+ * Дополнительные языки для MTR Schedule Manager
  * de (Deutsch) · fr (Français) · pl (Polski) · pt (Português) · cs (Čeština)
  *
  * Загружается после app.js и расширяет глобальный объект I18N.

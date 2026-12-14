@@ -79,6 +79,7 @@ const BoardEditor = (function () {
 
   // Данные
   let stationsCache = null; // [{id,name,color}]
+  let stationAutocomplete = null;
   let routesCacheServer = null;
   let routesCache = null; // Map(routeId -> route)
   let selectedStationId = null;
@@ -89,6 +90,7 @@ const BoardEditor = (function () {
   // Пресеты + автосохранение (пришедшие из prefs.json, ждут инициализации canvas)
   let presets = [];
   let pendingLastCanvas = null;
+  let loadingCanvas = null;
   let pendingLastSchedule = null; // восстановленный кеш расписания (до init canvas)
 
   // Пользовательские правки вставленного расписания — переживают перестройки
@@ -178,6 +180,7 @@ const BoardEditor = (function () {
     opts = opts || {};
     if (!data) return;
     restoring = true;
+    loadingCanvas = data;
     canvas.loadFromJSON(data, () => {
       const w = data.width || DEFAULT_W;
       const h = data.height || DEFAULT_H;
@@ -192,6 +195,7 @@ const BoardEditor = (function () {
       canvas.getObjects().forEach((o) => { if (o.beRole && o.type === "group") o.subTargetCheck = true; });
       updateContextToolbar();
       canvas.requestRenderAll();
+      loadingCanvas = null;
       restoring = false;
       if (opts.resetHist !== false) resetHistory();
       if (opts.onDone) opts.onDone();
@@ -244,21 +248,27 @@ const BoardEditor = (function () {
   // с бэкендом/schedule.js: обычные REST-запросы, никакой связи с
   // глобальным state.* из app.js.
   // ------------------------------------------------------------
-  async function fetchStationsCached() {
-    if (stationsCache) return stationsCache;
+  async function fetchStationsCached(force = false) {
+    if (serverSwitching || (stationsCache && !force)) return;
+    const revision = serverSwitchGeneration;
     try {
       const res = await fetch("/api/stations");
-      stationsCache = res.ok ? await res.json() : [];
-    } catch (e) { stationsCache = []; }
-    return stationsCache;
+      if (!res.ok) return;
+      const stations = await res.json();
+      if (revision !== serverSwitchGeneration) return;
+      stationsCache = stations;
+      stationAutocomplete?.refresh();
+    } catch {}
   }
   async function fetchRoutesCached(force = false) {
     const server = currentServerKey();
+    const revision = serverSwitchGeneration;
+    if (serverSwitching) return new Map();
     if (routesCache && routesCacheServer === server && !force) return routesCache;
     try {
       const res = await fetch("/api/routes");
       const list = res.ok ? await res.json() : [];
-      if (server === currentServerKey()) {
+      if (revision === serverSwitchGeneration) {
         routesCache = new Map(list.map((r) => [r.id, r]));
         routesCacheServer = server;
       }
@@ -270,14 +280,12 @@ const BoardEditor = (function () {
     routeAutocomplete?.refresh();
   }
 
-  // Принудительное обновление кешей: юзер мог переключить MTR-сервер в
-  // настройках — иначе автокомплит станций и конечные в расписании
-  // оставались от старого сервера. Дёргается при фокусе на поле станции.
-  async function refreshDataCaches() {
-    try {
-      const stRes = await fetch("/api/stations");
-      if (stRes.ok) stationsCache = await stRes.json();
-    } catch (e) {}
+  function profileChanging() {
+    scheduleRequest++;
+    selectedStationId = filterStationId = null;
+    stationsCache = routesCache = routesCacheServer = routeSelectionServer = null;
+    stationAutocomplete?.setSelected(null, "");
+    routeAutocomplete?.setSelected(null, "");
   }
 
   // ------------------------------------------------------------
@@ -742,10 +750,12 @@ const BoardEditor = (function () {
 
   async function loadFilterOptionsForStation(stationId) {
     if (filterStationId === stationId) return;
+    const revision = serverSwitchGeneration;
     try {
       const res = await fetch(`/api/stations/${stationId}/schedule`);
       if (!res.ok) return;
       const data = await res.json();
+      if (revision !== serverSwitchGeneration || stationId !== selectedStationId) return;
       const entries = (data.entries || []).filter((e) => !e.hiddenByReverse);
       deriveFilterOptions(entries);
       filterStationId = stationId;
@@ -2128,7 +2138,7 @@ const BoardEditor = (function () {
     el.shareOverlay.addEventListener("click", (e) => { if (e.target === el.shareOverlay) hideShareModal(); });
 
     if (typeof makeAutocomplete === "function") {
-      makeAutocomplete({
+      stationAutocomplete = makeAutocomplete({
         inputEl: el.stationInput,
         listEl: el.stationList,
         getItems: () => stationsCache || [],
@@ -2138,7 +2148,7 @@ const BoardEditor = (function () {
         },
       });
       // Синхронизация с актуальным MTR-сервером (мог смениться в настройках)
-      el.stationInput.addEventListener("focus", refreshDataCaches);
+      el.stationInput.addEventListener("focus", () => fetchStationsCached(true));
       const routeInput = document.getElementById("boardRouteInput");
       routeAutocomplete = makeAutocomplete({
         inputEl: routeInput,
@@ -2364,7 +2374,7 @@ const BoardEditor = (function () {
   function getPersistedState() {
     return {
       presets,
-      lastCanvas: canvas ? serializeCanvas() : pendingLastCanvas,
+      lastCanvas: loadingCanvas ?? (canvas ? serializeCanvas() : pendingLastCanvas),
       // Кеш вставленного расписания и правки — чтобы после рестарта система
       // «помнила», что расписание есть, и не сбрасывала правки при перестройке.
       lastSchedule: lastSchedule || pendingLastSchedule,
@@ -2377,7 +2387,8 @@ const BoardEditor = (function () {
     if (!presets.length) renderPresetSelect();
   }
 
-  return { init, applyPersistedState, getPersistedState, insertImageDataUrl, onLanguageChange, refreshRoutePicker };
+  return { init, applyPersistedState, getPersistedState, insertImageDataUrl, onLanguageChange,
+    refreshRoutePicker, profileChanging };
 })();
 
 window.BoardEditor = BoardEditor;

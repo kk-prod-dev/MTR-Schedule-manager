@@ -1,0 +1,51 @@
+#stationTracksTab[hidden], #stationTimetablePanel[hidden], .station-tracks[hidden] { display: none; }
+.station-tracks { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 8px; }
+.station-tracks-map {
+  flex: 1 1 0;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.station-tracks-map svg { display: block; width: 100%; height: 100%; }
+.station-tracks-north { position: absolute; inset: 12px auto auto 12px; color: var(--muted); pointer-events: none; }
+#stationTracksPanel[data-empty] :is(.station-tracks-north, .station-tracks-timeline, #stationTracksDetails) { display: none; }
+#stationTracksEmpty { position: absolute; inset: 50% 12px auto; transform: translateY(-50%); margin: 0; color: var(--muted); text-align: center; }
+.station-track-rail, .station-track-platform {
+  fill: none;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.station-track-rail { stroke: var(--muted); stroke-width: 1.6; }
+.station-track-platform { stroke: var(--accent); stroke-width: 5; }
+.station-track-platform[data-forecast] { stroke: #be812f; stroke-width: 7; }
+.station-track-platform[data-conflict] { stroke: #e47d32; stroke-width: 8; }
+.station-track-trail { fill: none; stroke: var(--accent); stroke-width: 3; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.station-track-platform-label { fill: var(--text); paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
+.station-track-train { cursor: pointer; }
+.station-track-train rect { fill: var(--text); stroke: var(--panel); }
+.station-track-train text { fill: var(--panel); }
+.station-track-train polygon { fill: var(--accent); stroke: var(--panel); }
+.station-track-train[aria-pressed="true"] rect, .station-track-train:focus rect { stroke: var(--accent); stroke-width: 3; }
+.station-track-train[data-stopped] polygon { fill: #e47d32; }
+.station-track-train[data-estimated] rect { fill: var(--panel); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 2; }
+.station-track-train[data-estimated] text { fill: var(--text); }
+.station-tracks-timeline { display: grid; gap: 8px; padding: 8px 12px; background: var(--panel); border-radius: 8px; }
+.station-tracks-controls, .station-tracks-labels { display: flex; align-items: center; gap: 8px; }
+.station-tracks-labels { justify-content: space-between; font-size: .86em; color: var(--muted); }
+.station-tracks-controls output { margin-left: auto; font-variant-numeric: tabular-nums; }
+.station-tracks-controls { flex-wrap: wrap; }
+#stationTracksTrainPicker { max-width: 100%; }
+#stationTracksDetails { overflow-wrap: anywhere; }
+#stationTracksDetails button { white-space: normal; }
+#stationTracksMode { color: var(--muted); font-weight: 600; }
+.station-tracks-ruler { position: relative; display: grid; align-items: end; min-height: 24px; }
+.station-tracks-ruler input { width: 100%; background: linear-gradient(90deg, var(--accent) 50%, #be812f 50%); }
+#stationTracksNotches { position: absolute; inset: 0 7px 10px; pointer-events: none; }
+#stationTracksNotches i { position: absolute; bottom: 0; width: 2px; height: 7px; background: #e47d32; }
+#stationTracksNotches i[data-service] { height: 5px; background: var(--muted); }
+#stationTracksStatus { margin: 0; }
+#stationTracksDetails { min-height: 0; max-height: 15vh; overflow: auto; }
+#stationTracksEvents, #stationTracksSelection:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

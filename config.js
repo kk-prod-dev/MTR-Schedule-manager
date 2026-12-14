@@ -19,6 +19,7 @@ module.exports = {
   // PORT=0 заставляет ОС выбрать свободный порт (используется в Electron,
   // чтобы не конфликтовать с чужими процессами на 3000).
   PORT: process.env.PORT !== undefined ? Number(process.env.PORT) : 3000,
+  BIND_HOST: process.env.MTR_BIND_HOST,
 
   // Где хранить данные (JSON-файлы, без внешней БД).
   // В Electron-сборке исходники лежат в read-only каталоге, поэтому путь

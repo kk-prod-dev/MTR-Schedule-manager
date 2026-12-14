@@ -6,6 +6,7 @@ const config = require("../config");
 const TOPOLOGY_FILE = path.join(config.DATA_DIR, "topology.json");
 const DEPARTURES_CACHE_FILE = path.join(config.DATA_DIR, "departures-cache.json");
 const DELAY_HISTORY_FILE = path.join(config.DATA_DIR, "delay-history.jsonl");
+const profile = () => JSON.stringify([config.BASE_URL, config.DIMENSION]);
 
 // In-memory состояние — то, что реально используется при ответах API.
 // Дублируется на диск, чтобы при перезапуске сервера не ждать
@@ -23,18 +24,23 @@ function ensureDataDir() {
 
 function loadFromDisk() {
   ensureDataDir();
+  const selectedProfile = profile();
+  // The old cache could belong to the server selected before the last switch.
+  const matches = data => data?.cacheProfile === selectedProfile;
   try {
     if (fs.existsSync(TOPOLOGY_FILE)) {
-      state.topology = JSON.parse(fs.readFileSync(TOPOLOGY_FILE, "utf8"));
+      const data = JSON.parse(fs.readFileSync(TOPOLOGY_FILE, "utf8"));
+      if (matches(data)) state.topology = data;
     }
   } catch (err) {
     console.warn("Не удалось прочитать сохранённую топологию:", err.message);
   }
   try {
     if (fs.existsSync(DEPARTURES_CACHE_FILE)) {
-      state.departures = JSON.parse(
+      const data = JSON.parse(
         fs.readFileSync(DEPARTURES_CACHE_FILE, "utf8")
       );
+      if (matches(data)) state.departures = data;
     }
   } catch (err) {
     console.warn("Не удалось прочитать сохранённые отправления:", err.message);
@@ -42,7 +48,7 @@ function loadFromDisk() {
 }
 
 function setTopology(data) {
-  state.topology = { ...data, fetchedAt: Date.now() };
+  state.topology = { ...data, fetchedAt: Date.now(), cacheProfile: profile() };
   state.lastTopologyError = null;
   ensureDataDir();
   fs.writeFile(TOPOLOGY_FILE, JSON.stringify(state.topology), () => {});
@@ -53,7 +59,7 @@ function setTopologyError(message) {
 }
 
 function setDepartures(data) {
-  state.departures = { ...data, fetchedAt: Date.now() };
+  state.departures = { ...data, fetchedAt: Date.now(), cacheProfile: profile() };
   state.lastDeparturesError = null;
   // Инвалидируем кеш расписания при каждом обновлении данных
   _scheduleCache.clear();
@@ -110,7 +116,8 @@ function getStatus() {
 function appendDelayHistory(rows) {
   if (!rows.length) return;
   ensureDataDir();
-  const lines = rows.map((r) => JSON.stringify(r)).join("\n") + "\n";
+  const cacheProfile = profile();
+  const lines = rows.map((r) => JSON.stringify({ ...r, cacheProfile })).join("\n") + "\n";
   fs.appendFile(DELAY_HISTORY_FILE, lines, (err) => {
     if (err) console.warn("Не удалось записать историю отклонений:", err.message);
   });
@@ -120,7 +127,7 @@ function appendDelayHistory(rows) {
  * Читает всю историю отклонений построчно, опционально фильтруя.
  * Возвращает Promise<Array<{ts, routeId, deviation}>>.
  */
-async function readDelayHistory({ routeId, fromTs, toTs } = {}) {
+async function readDelayHistory({ routeId, fromTs, toTs } = {}, selectedProfile = profile()) {
   if (!fs.existsSync(DELAY_HISTORY_FILE)) return [];
 
   const results = [];
@@ -137,6 +144,7 @@ async function readDelayHistory({ routeId, fromTs, toTs } = {}) {
     } catch {
       continue;
     }
+    if (selectedProfile !== null && row.cacheProfile !== selectedProfile) continue;
     if (routeId && row.routeId !== routeId) continue;
     if (fromTs && row.ts < fromTs) continue;
     if (toTs && row.ts > toTs) continue;
@@ -154,7 +162,7 @@ async function readDelayHistory({ routeId, fromTs, toTs } = {}) {
 async function pruneDelayHistory() {
   if (!fs.existsSync(DELAY_HISTORY_FILE)) return;
   const cutoff = Date.now() - config.DELAY_HISTORY_RETENTION_MS;
-  const all = await readDelayHistory({});
+  const all = await readDelayHistory({}, null);
   const kept = all.filter((r) => r.ts >= cutoff);
   if (kept.length === all.length) return; // нечего удалять
   const lines = kept.map((r) => JSON.stringify(r)).join("\n") + (kept.length ? "\n" : "");

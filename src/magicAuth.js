@@ -1,5 +1,5 @@
 const { randomBytes } = require("node:crypto");
-const { Router } = require("express");
+const { Router, json } = require("express");
 const { mountMagicData } = require("./magicData");
 
 const CLIENT_COOKIE = "MTR_MAGIC_CLIENT";
@@ -18,7 +18,7 @@ function dashboardOrigin(server, address) {
   return url.origin;
 }
 
-async function request(origin, path, { method = "GET", cookie, token, accept = "application/json" } = {}) {
+async function request(origin, path, { method = "GET", cookie, token, accept = "application/json", timeout = 3500 } = {}) {
   const headers = { Accept: accept };
   if (cookie) headers.Cookie = cookie;
   if (method === "POST") headers.Origin = origin;
@@ -28,12 +28,16 @@ async function request(origin, path, { method = "GET", cookie, token, accept = "
     headers,
     body: token ? JSON.stringify({ token }) : undefined,
     redirect: "error",
-    signal: AbortSignal.timeout(3500),
+    signal: AbortSignal.timeout(timeout),
   });
 }
 
 async function identity(origin, cookie) {
   const response = await request(origin, "/api/auth/me", { cookie });
+  if (cookie && response.status === 401) {
+    await response.body?.cancel();
+    return { available: true, linked: false };
+  }
   const body = await response.json();
   if (response.status === 401 && body?.error === "Not authenticated") {
     return { available: true, linked: false };
@@ -48,8 +52,11 @@ function createMagicAuthRouter(getMtrServer, options = {}) {
   const router = Router();
   const sessions = new Map();
   const { getProfile, getTopology } = options;
-  const profileChanged = ({ server, revision }) =>
-    server !== getMtrServer() || revision !== getProfile?.().revision;
+  const profileChanged = ({ server, profile }) => {
+    const current = getProfile?.();
+    return server !== getMtrServer() || profile?.revision !== current?.revision ||
+      profile?.dimension !== current?.dimension;
+  };
 
   router.use((req, res, next) => {
     res.set("Cache-Control", "no-store");
@@ -63,6 +70,15 @@ function createMagicAuthRouter(getMtrServer, options = {}) {
       return res.status(403).json({ error: "forbidden" });
     }
 
+    next();
+  });
+
+  router.use(json({ limit: "4kb" }));
+  router.use((error, _req, res, _next) => {
+    // The JSON parser's error message can include part of the one-time code payload.
+    res.status(error.status === 413 ? 413 : 400).json({ error: "invalidCode" });
+  });
+  router.use((req, res, next) => {
     const server = getMtrServer();
     const input = req.method === "GET" ? req.query : req.body;
     if ((req.method !== "GET" || req.path !== "/session" || input?.server !== undefined) && input?.server !== server) {
@@ -84,7 +100,7 @@ function createMagicAuthRouter(getMtrServer, options = {}) {
     const client = /(?:^|;\s*)MTR_MAGIC_CLIENT=([a-f0-9]{64})(?=;|$)/.exec(req.get("cookie") || "")?.[1];
     res.locals.magic = {
       server, dashboard, client, key: JSON.stringify([client, server, dashboard]),
-      revision: getProfile?.().revision,
+      profile: getProfile?.(),
     };
     next();
   });
@@ -98,13 +114,14 @@ function createMagicAuthRouter(getMtrServer, options = {}) {
       if (!status.linked && sessions.get(key) === session) sessions.delete(key);
       res.json({ server, dashboard, ...status });
     } catch {
+      if (profileChanged(res.locals.magic)) return res.status(409).json({ error: "serverChanged" });
       res.json({ server, dashboard, available: false, linked: Boolean(sessions.get(key)) });
     }
   });
 
   router.post("/session", async (req, res) => {
     const { server, dashboard, client, key } = res.locals.magic;
-    const { code } = req.body;
+    const { code } = req.body ?? {};
     if (typeof code !== "string" || !/^\d{6}$/.test(code)) {
       return res.status(400).json({ error: "invalidCode" });
     }
@@ -142,6 +159,7 @@ function createMagicAuthRouter(getMtrServer, options = {}) {
       res.json({ server, dashboard, ...status });
     } catch {
       if (cookie) await request(dashboard, "/api/auth/logout", { method: "POST", cookie }).catch(() => {});
+      if (profileChanged(res.locals.magic)) return res.status(409).json({ error: "serverChanged" });
       res.status(502).json({ error: "unavailable" });
     }
   });
@@ -159,10 +177,23 @@ function createMagicAuthRouter(getMtrServer, options = {}) {
         revoked = false;
       }
     }
+    if (profileChanged(res.locals.magic)) return res.status(409).json({ error: "serverChanged" });
     res.json({ server, dashboard, available: revoked, linked: false, revoked });
   });
 
-  if (getProfile && getTopology) mountMagicData(router, request, options);
+  if (getProfile && getTopology) {
+    const recordingProfile = options.getRecordingAddress && (() => {
+      try {
+        const server = getMtrServer();
+        const { dimension, revision } = getProfile();
+        return { server, revision, dashboard: dashboardOrigin(server, options.getRecordingAddress(server)),
+          dimension: getTopology()?.dimensions?.[dimension] || ["minecraft/overworld", "minecraft/the_nether", "minecraft/the_end"][dimension] || String(dimension) };
+      } catch {
+        return null;
+      }
+    });
+    mountMagicData(router, request, { ...options, recordingProfile });
+  }
 
   return router;
 }

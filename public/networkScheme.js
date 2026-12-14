@@ -3675,26 +3675,32 @@ const NetworkScheme = (function () {
   // Живые данные: конфликты на станциях и опоздания линий
   // ------------------------------------------------------------
   async function refreshLive() {
-    if (!ui.live) return;
+    if (!ui.live || serverSwitching) return;
+    const revision = serverSwitchGeneration;
+    const scheme = project;
+    const isCurrent = () => revision === serverSwitchGeneration && scheme === project && ui.live;
     const ids = [...new Set(project.stations.map((s) => s.mtrStationId).filter(Boolean))];
     const minInt = (typeof state !== "undefined" && state.minIntervalMin) || 3;
     const thr = (typeof settings !== "undefined" && settings.delayThresholdMin) || 3;
     const conflictStations = new Map();
     try {
       for (let i = 0; i < ids.length; i += 60) {
+        if (!isCurrent()) return;
         const part = ids.slice(i, i + 60);
         const res = await fetch(`/api/analytics/conflict-scan?minIntervalMin=${minInt}&limit=200&ids=${encodeURIComponent(part.join(","))}`);
         if (!res.ok) continue;
         const body = await res.json();
         (body.conflicts || []).forEach((c) => conflictStations.set(c.stationId, c.conflictCount));
       }
+      if (!isCurrent()) return;
       const delays = await fetch(`/api/analytics/live-delays?thresholdMin=${thr}`).then((r) => (r.ok ? r.json() : []));
+      if (!isCurrent()) return;
       const delayedRoutes = new Map((Array.isArray(delays) ? delays : []).map((d) => [d.routeId, d.maxDeviationMs]));
       liveData = { conflictStations, delayedRoutes };
       if (ui.live) render();
       setStatus(tt("schemeLiveStatus", { c: conflictStations.size, d: delayedRoutes.size }));
     } catch (e) {
-      setStatus(tt("schemeLiveError") + ": " + e.message);
+      if (isCurrent()) setStatus(tt("schemeLiveError") + ": " + e.message);
     }
   }
   function setLive(on) {
@@ -3725,12 +3731,14 @@ const NetworkScheme = (function () {
   }
 
   async function loadSchemeData(force) {
+    const revision = serverSwitchGeneration;
+    if (serverSwitching) throw new Error(t("statusConnecting"));
     const server = typeof currentServerKey === "function" ? currentServerKey() : "";
     if (schemeData && schemeDataServer === server && !force) return schemeData;
     const res = await fetch("/api/scheme-data");
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || res.status);
-    if (typeof currentServerKey === "function" && server !== currentServerKey()) return loadSchemeData();
+    if (revision !== serverSwitchGeneration) throw new Error(t("magicServerChanged"));
     schemeDataServer = server;
     schemeData = body;
     return body;
@@ -4374,6 +4382,7 @@ const NetworkScheme = (function () {
   // Схема станции из генератора табло: все маршруты через станцию, всех типов,
   // как новая схема; пользователь дорабатывает её здесь и жмёт «В табло»
   async function createStationScheme(stationId) {
+    if (!initialized) return false;
     const data = await loadSchemeData(true);
     const routes = data.routes.filter((r) => (r.stationIds || []).includes(stationId));
     if (!routes.length) return false;
@@ -4472,6 +4481,19 @@ const NetworkScheme = (function () {
     if (!initialized) return;
     setMode(mode);
     scheduleSave();
+  }
+
+  function profileChanging() {
+    schemeData = null;
+    schemeDataServer = null;
+    liveData = null;
+    if (!initialized) return;
+    if (ui.live) setLive(false);
+    closePop();
+    closeDocMenus();
+    el.typesPanel?.replaceChildren();
+    setStatus("");
+    if (visible()) render();
   }
 
   function onKey(e) {
@@ -4664,7 +4686,8 @@ const NetworkScheme = (function () {
     }
   }
 
-  return { init, selectMode, getPersistedState, applyPersistedState, onLanguageChange, buildFromMtr, createStationScheme };
+  return { init, selectMode, getPersistedState, applyPersistedState, onLanguageChange, buildFromMtr,
+    createStationScheme, profileChanging };
 })();
 
 window.NetworkScheme = NetworkScheme;

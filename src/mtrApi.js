@@ -11,27 +11,21 @@ async function getJson(pathName) {
   try {
     res = await fetch(url, {
       headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(10000),
     });
   } catch (err) {
-    throw new Error(`Не удалось подключиться к ${url}: ${err.message}`);
+    throw new Error(err.name === "TimeoutError" ? "Истекло время ожидания MTR API" : "Не удалось подключиться к MTR API");
   }
 
   if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(
-      `MTR API вернул статус ${res.status} ${res.statusText} для ${url}. ` +
-        `Тело ответа (первые 300 символов): ${body.slice(0, 300)}`
-    );
+    await res.body?.cancel();
+    throw new Error(`MTR API вернул статус ${res.status}`);
   }
 
-  const text = await res.text();
   try {
-    return JSON.parse(text);
+    return await res.json();
   } catch {
-    throw new Error(
-      `Ответ от ${url} не является валидным JSON (возможно, эндпоинт изменился). ` +
-        `Первые 300 символов: ${text.slice(0, 300)}`
-    );
+    throw new Error("Не удалось прочитать JSON из MTR API");
   }
 }
 
@@ -42,7 +36,7 @@ async function fetchStationsAndRoutes() {
   const json = await getJson(
     `/mtr/api/map/stations-and-routes?dimension=${config.DIMENSION}`
   );
-  if (!json || !json.data) {
+  if (!Array.isArray(json?.data?.stations) || !Array.isArray(json?.data?.routes)) {
     throw new Error("Неожиданный формат ответа stations-and-routes");
   }
   return json.data; // { stations, routes, dimensions }
@@ -55,7 +49,8 @@ async function fetchDepartures() {
   const json = await getJson(
     `/mtr/api/map/departures?dimension=${config.DIMENSION}`
   );
-  if (!json || !json.data) {
+  if (!Array.isArray(json?.data?.departures) || !json.data.departures.every(row =>
+    Array.isArray(row?.departures) && row.departures.every(group => Array.isArray(group?.departures)))) {
     throw new Error("Неожиданный формат ответа departures");
   }
   return { currentTime: json.currentTime, ...json.data }; // { currentTime, cachedResponseTime, departures }

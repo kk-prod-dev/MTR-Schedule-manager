@@ -43,6 +43,43 @@
 
   // Языковые пакеты (guide-de.js и т.д.): Guide.addLang(lang, { ui, g: {id: {title, lead, steps: [{t, n}]}}, fig: {английская строка: перевод} })
   const PACKS = {};
+  const BETA_STEPS = {
+    ru: [
+      "Совместимый MAGIC передаёт геометрию путей и фактические позиции составов. Выберите станцию на табло и откройте «Схему путей». Выберите состав на схеме или в списке, чтобы увидеть его данные и открыть карточку при наличии маршрута.",
+      "История хранит до 24 часов позиций, записанных приложением во время работы. На шкале видны пропуски записи. Прогноз строится по расписанию и показывает расчётные позиции пунктиром. Нажмите «Сейчас», чтобы вернуться к текущим позициям.",
+      "Над табло, графиком и проблемными местами переключайтесь между «Данными сервера» и «Локальным вариантом». «Список правок» показывает значения до и после и позволяет отменить правку или сбросить правки текущего сервера с подтверждением. Правки хранятся в профиле приложения и не отправляются в игру.",
+    ],
+    en: [
+      "A compatible MAGIC server supplies track geometry and observed train positions. Select a station on the board and open Track diagram. Select a train on the diagram or in the list for details and a route card when the route is known.",
+      "History contains up to 24 hours of positions recorded while the app was running. Gaps remain visible. The timetable forecast uses dashed markers for estimated positions. Press Now to return to live positions.",
+      "Switch between Server data and Local version above the station board, train graph or problem areas. Changes shows before and after values. You can revert one edit or confirm a reset for the current server. Edits are saved in the app profile and never sent to the game.",
+    ],
+    de: [
+      "Ein kompatibler MAGIC-Server liefert Gleisgeometrie und aktuelle Zugpositionen. Wähle einen Bahnhof auf der Abfahrtstafel und öffne den Gleisplan. Wähle einen Zug im Plan oder in der Liste, um seine Details und bei bekannter Linie die Linienkarte zu öffnen.",
+      "Der Verlauf enthält bis zu 24 Stunden Zugpositionen, die bei laufender App aufgezeichnet wurden. Lücken bleiben sichtbar. Die Fahrplanprognose zeigt geschätzte Positionen mit gestrichelten Markierungen. Mit Jetzt kehrst du zu den aktuellen Positionen zurück.",
+      "Wechsle über Abfahrtstafel, Zugdiagramm oder Problembereichen zwischen Serverdaten und Lokale Fassung. Änderungen zeigt die Werte vorher und nachher. Einzelne Änderungen lassen sich zurücknehmen, ein Zurücksetzen für den aktuellen Server erfordert eine Bestätigung. Änderungen bleiben im App-Profil und werden nicht an das Spiel gesendet.",
+    ],
+    fr: [
+      "Un serveur MAGIC compatible fournit la géométrie des voies et les positions observées. Sélectionnez une gare dans le tableau et ouvrez Plan des voies. Choisissez un train sur le plan ou dans la liste pour voir ses détails et ouvrir la fiche si sa ligne est connue.",
+      "L’historique conserve jusqu’à 24 heures de positions enregistrées pendant le fonctionnement de l’application. Les lacunes restent visibles. La prévision selon les horaires présente les positions estimées en pointillés. Cliquez sur Maintenant pour revenir au direct.",
+      "Basculez entre Données du serveur et Version locale au-dessus du tableau, du graphique ou des problèmes. Modifications affiche les valeurs avant et après. Vous pouvez annuler une modification ou confirmer la réinitialisation pour le serveur actuel. Les modifications restent dans le profil de l’application et ne sont pas envoyées au jeu.",
+    ],
+    pl: [
+      "Zgodny serwer MAGIC udostępnia geometrię torów i obserwowane pozycje pociągów. Wybierz stację na tablicy i otwórz Schemat torów. Wybierz pociąg na schemacie lub liście, by zobaczyć szczegóły i otworzyć kartę znanej linii.",
+      "Historia zawiera do 24 godzin pozycji zapisanych podczas pracy aplikacji. Luki pozostają widoczne. Prognoza według rozkładu pokazuje szacowane pozycje przerywanymi znacznikami. Przycisk Teraz przywraca bieżące pozycje.",
+      "Przełączaj Dane serwera i Wersję lokalną nad tablicą, wykresem ruchu lub widokiem problemów. Zmiany pokazują wartości przed edycją i po niej. Możesz cofnąć pojedynczą zmianę lub potwierdzić reset dla bieżącego serwera. Zmiany są zapisywane w profilu aplikacji i nie trafiają do gry.",
+    ],
+    pt: [
+      "Um servidor MAGIC compatível fornece a geometria das vias e as posições observadas dos comboios. Selecione uma estação no painel e abra Esquema de vias. Selecione um comboio no esquema ou na lista para ver os detalhes e abrir a ficha se a linha for conhecida.",
+      "O histórico contém até 24 horas de posições registadas enquanto a aplicação estava em execução. As lacunas permanecem visíveis. A previsão segundo o horário identifica posições estimadas com marcadores tracejados. Prima Agora para voltar às posições em direto.",
+      "Alterne entre Dados do servidor e Versão local acima do painel, gráfico de circulação ou problemas. Alterações apresenta os valores antes e depois. Pode reverter uma alteração ou confirmar a reposição para o servidor atual. As alterações ficam no perfil da aplicação e não são enviadas para o jogo.",
+    ],
+    cs: [
+      "Kompatibilní server MAGIC poskytuje geometrii kolejí a pozorované polohy vlaků. Vyberte stanici na tabuli a otevřete Schéma kolejí. Výběrem vlaku ve schématu nebo seznamu zobrazíte podrobnosti a případně otevřete kartu známé linky.",
+      "Historie uchovává až 24 hodin poloh zaznamenaných za běhu aplikace. Mezery zůstávají viditelné. Předpověď podle jízdního řádu ukazuje odhadované polohy přerušovanými značkami. Tlačítko Teď vrátí aktuální polohy.",
+      "Nad tabulí, grafikónem nebo přehledem problémů přepínejte mezi Data serveru a Místní verze. Změny ukazují hodnoty před úpravou a po ní. Jednotlivou změnu lze vrátit, zrušení změn aktuálního serveru vyžaduje potvrzení. Změny se ukládají v profilu aplikace a do hry se neposílají.",
+    ],
+  };
   function addLang(lang, pack) { PACKS[lang] = pack; UI[lang] = pack.ui; }
 
   // ---------------------------------------------------------------- рисование SVG
@@ -396,16 +433,16 @@
       id: "magic", icon: "✦", level: 0, min: 3,
       title: { ru: "MAGIC MTR: карта, прибытия и привязка аккаунта", en: "MAGIC MTR: map, arrivals and account linking" },
       lead: {
-        ru: "Если на сервере Minecraft установлен MAGIC MTR, приложение может показать его геокарту, расширенное табло прибытий и данные о депо и поездах.",
-        en: "If the Minecraft server runs MAGIC MTR, the app can show its geographic map, extended arrivals board, depot and train data.",
+        ru: "Обычный MTR даёт расписание станций, график движения и данные для обоих редакторов. MAGIC добавляет географическую карту, суточное табло и сведения о депо и составах.",
+        en: "Ordinary MTR provides station schedules, the train graph and data for both editors. MAGIC adds a geographic map, a 24-hour board and depot and train data.",
       },
       steps: [
         S("Выберите нужный MTR-сервер. В разделе <b>Настройки → MAGIC MTR</b> проверьте адрес панели MAGIC. По умолчанию используется порт <code>8088</code> на том же хосте. Если у панели другой адрес, нажмите «Указать адрес MAGIC» и введите адрес, который дал администратор.",
           "Select your MTR server. In <b>Settings → MAGIC MTR</b>, check the MAGIC dashboard address. By default it uses port <code>8088</code> on the same host. If the dashboard uses a different address, choose “Set MAGIC address” and enter the address from your administrator."),
-        S("Откройте <b>Географическую карту</b>. Если она доступна только в отдельной вкладке, нажмите «Открыть в браузере». В расписании станции под обычными прибытиями есть блок <b>Следующие 24 часа</b>, а в карточке маршрута — данные о депо и поездах, если сервер их предоставляет.",
-          "Open the <b>Geographic map</b>. If the map requires a separate tab, select “Open in browser”. Below the regular station arrivals, look for <b>Next 24 hours</b>. Route cards show depot and train details when the server provides them."),
-        S("Публичные данные доступны без входа. Для привязки аккаунта выполните <code>/magic auth</code> в игре на том же сервере и введите шестизначный код в <b>Настройки → MAGIC MTR</b>. Статус привязки покажет, разрешено ли редактирование карты. Там же можно отвязать аккаунт.",
-          "Public data is available without signing in. To link an account, run <code>/magic auth</code> in-game on the same server and enter the six-digit code in <b>Settings → MAGIC MTR</b>. The link status shows whether you can edit the map. You can unlink the account from the same settings."),
+        S("Откройте <b>Географическую карту</b>. Если нужна отдельная вкладка, нажмите «Открыть в браузере». Под обычными прибытиями есть блок <b>Следующие 24 часа</b>, а в карточке маршрута — данные о депо и составах, если сервер их предоставляет. При потере связи сохранённые данные отмечаются временем последнего обновления.",
+          "Open the <b>Geographic map</b>. If the map requires a separate tab, select “Open in browser”. Below the regular station arrivals, look for <b>Next 24 hours</b>. Route cards show depot and train details when available. After a connection failure, cached data shows its last update time."),
+        S("Публичные данные доступны без входа. Чтобы связать приложение с игровым аккаунтом, выполните <code>/magic auth</code> на выбранном сервере и введите одноразовый код в <b>Настройки → MAGIC MTR</b>. Здесь отображается право редактирования карты и доступна отвязка. Управление поездами запланировано отдельно.",
+          "Public data is available without signing in. To link your Minecraft account, run <code>/magic auth</code> on the selected server and enter the one-time code in <b>Settings → MAGIC MTR</b>. This panel shows map-editing permission and lets you unlink. Train controls are planned separately."),
       ],
     },
     {
@@ -685,12 +722,14 @@
     const gLead = (g) => (pack && pack.g[g.id] ? pack.g[g.id].lead : pick(g.lead, lg));
     const sText = (g, i) => (pack && pack.g[g.id] && pack.g[g.id].steps[i] ? pack.g[g.id].steps[i].t : pick(g.steps[i], lg));
     const sNote = (g, i) => { const n = g.steps[i].note; if (!n) return ""; const p = pack && pack.g[g.id] && pack.g[g.id].steps[i]; return p && p.n ? p.n : pick(n, lg); };
+    const beta = BETA_STEPS[lg] || BETA_STEPS.en;
+    const extra = g => g.id === "magic" ? beta.slice(0, 2) : g.id === "edit" ? beta.slice(2) : [];
     const q = (container._gdQuery || "").trim().toLowerCase();
     const open = new Set(Array.from(container.querySelectorAll(".gd-item.open")).map((e) => e.dataset.id));
     if (!container._gdInit && !open.size) open.add("start");
     container._gdInit = true;
 
-    const text = (g) => (gTitle(g) + " " + g.steps.map((s, i) => sText(g, i)).join(" ")).replace(/<[^>]+>/g, " ").toLowerCase();
+    const text = (g) => [gTitle(g), ...g.steps.map((s, i) => sText(g, i)), ...extra(g)].join(" ").replace(/<[^>]+>/g, " ").toLowerCase();
     const list = GUIDES.filter((g) => !q || text(g).includes(q) || (g.id === "magic" && q === "магик"));
 
     const items = list.map((g) => {
@@ -698,13 +737,14 @@
         const note = s.note ? `<div class="gd-note gd-${s.note.k}"><b>${esc(ui[s.note.k])}:</b> ${sNote(g, i)}</div>` : "";
         const fig = s.fig && FIG[s.fig] ? `<div class="gd-figwrap">${FIG[s.fig](L, i + 1)}</div>` : "";
         return `<li class="gd-step"><span class="gd-num">${i + 1}</span><div class="gd-stepbody"><div class="gd-text">${sText(g, i)}</div>${fig}${note}</div></li>`;
-      }).join("");
+      }).join("") + extra(g).map((text, i) =>
+        `<li class="gd-step"><span class="gd-num">${g.steps.length + i + 1}</span><div class="gd-stepbody"><div class="gd-text">${esc(text)}</div></div></li>`).join("");
       const isOpen = open.has(g.id) || (q && list.length <= 3);
       return `<div class="gd-item instruction-item${isOpen ? " open" : ""}" data-id="${g.id}">
         <div class="gd-head instruction-header">
           <span class="gd-ico">${g.icon}</span>
           <span class="gd-title">${esc(gTitle(g))}${g.hot ? ` <span class="gd-hot">${esc(ui.startHere)}</span>` : ""}</span>
-          <span class="gd-meta">${esc(ui.level[g.level])} · ${g.steps.length} ${esc(ui.steps)} · ~${g.min} ${esc(ui.min)}</span>
+          <span class="gd-meta">${esc(ui.level[g.level])} · ${g.steps.length + extra(g).length} ${esc(ui.steps)} · ~${g.min} ${esc(ui.min)}</span>
           <span class="chevron">▶</span>
         </div>
         <div class="gd-body instruction-body"><p class="gd-lead">${gLead(g)}</p><ol class="gd-steps">${steps}</ol></div>

@@ -38,7 +38,6 @@ test("MAGIC code exchange stays scoped to the browser and selected server", asyn
   const dashboard = await listen(magic, context);
 
   const app = express();
-  app.use(express.json());
   const firstServer = "http://127.0.0.1:8888";
   let server = firstServer;
   app.use("/api/magic", createMagicAuthRouter(() => server));
@@ -58,6 +57,10 @@ test("MAGIC code exchange stays scoped to the browser and selected server", asyn
   assert.deepEqual(await (await send()).json(), { server, dashboard, available: true, linked: false });
   const crossSite = await send({ method: "POST", code: "031415", from: "https://example.test" });
   assert.equal(crossSite.status, 403);
+  const malformed = await fetch(endpoint, { method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" }, body: '{"code":"031415"' });
+  assert.equal(malformed.status, 400);
+  assert.deepEqual(await malformed.json(), { error: "invalidCode" });
   const wrong = await send({ method: "POST", code: "000000" });
   assert.equal(wrong.status, 401);
   assert.deepEqual(await wrong.json(), { error: "rejectedCode" });
@@ -72,6 +75,14 @@ test("MAGIC code exchange stays scoped to the browser and selected server", asyn
   });
   const cookie = localCookie.split(";")[0];
   assert.equal((await (await send({ cookie })).json()).linked, true);
+  for (const action of ["dispatch", "hold", "recall"]) {
+    const response = await fetch(`${origin}/api/magic/trains/a/${action}`, {
+      method: "POST",
+      headers: { Cookie: cookie, Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ server, address: dashboard }),
+    });
+    assert.equal(response.status, 404);
+  }
   assert.equal((await (await send()).json()).linked, false);
   assert.equal((await send({ method: "POST", code: "031415" })).status, 401);
 

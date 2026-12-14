@@ -1914,6 +1914,7 @@ function applyI18n() {
   window.BoardEditor?.onLanguageChange();
   window.MagicSettings?.render();
   window.MagicData?.render();
+  window.MagicStation?.render();
   window.MagicMap?.render();
   renderHomeStatus();
   window.HomeDispatch?.render();
@@ -2112,7 +2113,6 @@ function draftFlagHtml() {
 // поиск правки теперь идёт по БЛИЖАЙШЕМУ t0 в пределах допуска, а не по
 // точному равенству.
 // ============================================================
-const OVERRIDE_MATCH_TOLERANCE_MS = 90000; // 90 секунд
 
 // Пересечение двух отрезков в осях (t = X, d = Y). Возвращает {t, d} в точке
 // СТРОГО внутреннего пересечения (общие концы на станциях не считаются —
@@ -2130,25 +2130,174 @@ function segIntersect(ax1, ay1, ax2, ay2, bx1, by1, bx2, by2) {
   return { t: ax1 + s * d1x, d: ay1 + s * d1y };
 }
 
-let overridesList = JSON.parse(localStorage.getItem("mtr_overrides_v2") || "[]");
+let overridesList = [];
+let routeOverridesMap = {};
+let platformOverridesMap = {};
+let scheduleEditsByProfile = {};
+let unassignedScheduleEdits = [];
+let legacyBrowserScheduleEdits;
+let showLocalSchedule = true;
+let profileRevision = 0, profileDimension = 0, prefsReady = false, prefsSequence = 0;
+let pendingPrefs = Promise.resolve();
+let editRevision = 0;
+const emptyScheduleEdits = LocalSchedule.empty();
+const stationEditBindings = new WeakMap();
+const timetableEditBindings = new WeakMap();
+let observedEditBinding;
 
-function circularDiff(a, b) {
-  const raw = Math.abs(a - b) % MS_PER_DAY;
-  return Math.min(raw, MS_PER_DAY - raw);
+function editableSchedule() {
+  return { trips: overridesList, routes: routeOverridesMap, platforms: platformOverridesMap };
 }
+function activeScheduleEdits() {
+  return showLocalSchedule ? editableSchedule() : emptyScheduleEdits;
+}
+function timetableEdits(timetable, routeId, edits = activeScheduleEdits()) {
+  if (!timetable?.trips) return edits;
+  let anchors = timetableEditBindings.get(timetable);
+  if (!anchors) {
+    anchors = LocalSchedule.bindTrips(emptyScheduleEdits, timetable.trips.map(trip =>
+      ({ routeId, tripOriginMs: trip.tripOriginMs }))).anchors;
+    timetableEditBindings.set(timetable, anchors);
+  }
+  return { ...edits, anchors };
+}
+function observedScheduleEdits(edits) {
+  const graph = state.lastGraphData;
+  const board = state.lastScheduleData;
+  const source = document.body.dataset.nxTab === "graph" && graph ? graph : board ?? graph;
+  if (!observedEditBinding || observedEditBinding.source !== source) {
+    const entries = source?.entries ?? source?.routes?.flatMap(route =>
+      route.trips.map(trip => ({ routeId: route.routeId, tripOriginMs: trip.tripOriginMs }))) ?? [];
+    observedEditBinding = { source, anchors: LocalSchedule.bindTrips(emptyScheduleEdits, entries).anchors };
+  }
+  return { ...edits, anchors: observedEditBinding.anchors };
+}
+function refreshScheduleAnalysis() {
+  _conflictScan = { at: 0, stations: [], running: null };
+  state._conflictedStations?.clear();
+  state._conflictedRoutes?.clear();
+  if (document.getElementById("tab-problems").classList.contains("active")) void renderProblems();
+}
+
+function renderLocalScheduleControls() {
+  const el = id => document.getElementById(id);
+  const tab = document.body.dataset.nxTab;
+  document.body.dataset.scheduleSource = showLocalSchedule ? "local" : "server";
+  el("localScheduleControls").hidden = !["schedule", "graph", "problems", "routes"].includes(tab) ||
+    (tab === "schedule" && window.MagicStation?.isOpen());
+  el("scheduleServerView").setAttribute("aria-pressed", String(!showLocalSchedule));
+  el("scheduleLocalView").setAttribute("aria-pressed", String(showLocalSchedule));
+  el("scheduleLocalStatus").textContent = t(showLocalSchedule ? "localEditsHint" : "localServerHint");
+  const entries = tab === "schedule" && state.lastScheduleData ? state.currentDashboardEntries :
+    tab === "graph" && state.lastGraphData ? state.graphTripRefs : null;
+  const count = showLocalSchedule && entries ? new Set(entries.filter(row => row.isEdited).map(row =>
+    row.entryKey || LocalSchedule.tripKey(row.route.routeId, row.trip.tripOriginMs))).size : null;
+  el("scheduleEditsCount").textContent = count === null ? "" : t("localEditedTrips", { n: count });
+  if (el("scheduleEditsDialog").open) renderLocalScheduleEdits();
+}
+
+function renderLocalScheduleEdits() {
+  const edits = editableSchedule();
+  const name = id => {
+    const route = state.routesById.get(id);
+    return route ? [route.number, route.name].filter(Boolean).join(" · ") : id;
+  };
+  const time = (ms, id) => formatLocal(ms + LocalSchedule.draftClockOffset(state.routesById.get(id)?.isDraft, settings.serverTzOffsetMin), true);
+  const duration = ms => (ms < 0 ? "−" : ms ? "+" : "") + formatSecondsShort(Math.round(Math.abs(ms) / 1000));
+  const rows = [];
+  const add = (title, before, after, revert) => {
+    const row = document.createElement("li");
+    const text = document.createElement("span");
+    text.textContent = `${title} · ${before} → ${after}`;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = t("localRevert");
+    button.addEventListener("click", () => {
+      if (serverSwitching) return;
+      pushUndoSnapshot();
+      revert();
+      persistOverrides();
+      renderDashboardFromCache();
+      renderGraphFromCache();
+    });
+    row.append(text, button);
+    rows.push(row);
+  };
+  for (const [id, delta] of Object.entries(edits.routes)) {
+    add(t("localRouteEdit", { route: name(id) }), duration(0), duration(delta), () => delete routeOverridesMap[id]);
+  }
+  for (const trip of edits.trips) {
+    const base = trip.t0 + LocalSchedule.routeShift(edits, trip.routeId);
+    add(t("localTripEdit", { route: name(trip.routeId) }), time(base, trip.routeId),
+      time(base + trip.deltaMs, trip.routeId), () => overridesList.splice(overridesList.indexOf(trip), 1));
+  }
+  for (const [key, platforms] of Object.entries(edits.platforms)) {
+    const [stationId, routeId] = JSON.parse(key);
+    const station = state.stations.find(item => item.id === stationId)?.name || stationId;
+    for (const row of platforms) {
+      add(t("localPlatformEdit", { route: name(routeId), station, time: time(row.t0, routeId) }), row.from, row.to,
+        () => LocalSchedule.setPlatform(editableSchedule(), stationId, routeId, row.t0, row.from, row.from));
+    }
+  }
+  document.getElementById("scheduleEditsProfile").textContent = currentServerKey();
+  const archive = document.getElementById("scheduleEditsArchive");
+  archive.hidden = !unassignedScheduleEdits.length && !legacyBrowserScheduleEdits;
+  archive.textContent = t("localEditsArchive");
+  document.getElementById("scheduleEditsRows").replaceChildren(...rows);
+  document.getElementById("scheduleEditsEmpty").hidden = rows.length > 0;
+  document.getElementById("scheduleEditsReset").disabled = !rows.length;
+}
+
+function selectScheduleView(local) {
+  if (serverSwitching || showLocalSchedule === local) return;
+  showLocalSchedule = local;
+  editRevision++;
+  refreshScheduleAnalysis();
+  renderDashboardFromCache();
+  renderGraphFromCache();
+  applyRouteFilters();
+  renderLocalScheduleControls();
+  if (routeModalOverlay.style.display !== "flex") return;
+  if (!local && state.lastRouteDetail?.isDraft) closeRouteModal();
+  else if (state.lastRouteDetail?.id) void openRouteModal(state.lastRouteDetail.id);
+}
+
+function resetCurrentScheduleEdits() {
+  if (serverSwitching || !window.confirm(t("localResetConfirm", { server: currentServerKey() }))) return;
+  pushUndoSnapshot();
+  clearAllOverrides();
+  renderDashboardFromCache();
+  renderGraphFromCache();
+}
+
+document.getElementById("scheduleServerView").addEventListener("click", () => selectScheduleView(false));
+document.getElementById("scheduleLocalView").addEventListener("click", () => selectScheduleView(true));
+document.getElementById("scheduleEditsOpen").addEventListener("click", () => {
+  renderLocalScheduleEdits();
+  document.getElementById("scheduleEditsDialog").showModal();
+});
+document.getElementById("scheduleEditsReset").addEventListener("click", resetCurrentScheduleEdits);
+function scheduleProfileKey() {
+  return JSON.stringify([currentServerKey().replace(/\/+$/, ""), profileDimension]);
+}
+function rememberScheduleEdits() {
+  scheduleEditsByProfile[scheduleProfileKey()] = editableSchedule();
+}
+function activateScheduleEdits() {
+  const edits = LocalSchedule.readEdits(scheduleEditsByProfile[scheduleProfileKey()]);
+  overridesList = edits.trips;
+  routeOverridesMap = edits.routes;
+  platformOverridesMap = edits.platforms;
+  undoStack.length = redoStack.length = 0;
+  editRevision++;
+  renderLocalScheduleControls();
+}
+
 function findOverrideIndex(routeId, tripOriginMs) {
-  let bestIdx = -1, bestDiff = Infinity;
-  overridesList.forEach((o, i) => {
-    if (o.routeId !== routeId) return;
-    const diff = circularDiff(o.t0, tripOriginMs);
-    if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
-  });
-  return bestIdx !== -1 && bestDiff <= OVERRIDE_MATCH_TOLERANCE_MS ? bestIdx : -1;
+  return overridesList.indexOf(LocalSchedule.tripEdit(observedScheduleEdits(editableSchedule()), routeId, tripOriginMs));
 }
 function getOverride(routeId, tripOriginMs) {
-  const idx = findOverrideIndex(routeId, tripOriginMs);
-  const tripDelta = idx === -1 ? 0 : overridesList[idx].deltaMs;
-  return tripDelta + getRouteOverride(routeId);
+  return LocalSchedule.effectiveShift(observedScheduleEdits(activeScheduleEdits()), routeId, tripOriginMs);
 }
 // Распространяет сдвиг рейса на ВСЮ цепочку оборота: прямой рейс на конечной
 // становится обратным, обратный на другой конечной — следующим прямым и т.д.
@@ -2159,10 +2308,14 @@ function getOverride(routeId, tripOriginMs) {
 // сдвинутому (лесенка сохраняется, как раньше у пары). Если сервер недоступен —
 // fallback на старую связь только с парным рейсом на открытой станции.
 async function applyReverseShift(routeId, tripOriginMs, deltaMs) {
+  const generation = serverSwitchGeneration;
+  const edit = editRevision;
+  const isCurrent = () => generation === serverSwitchGeneration && edit === editRevision && !serverSwitching;
   try {
     const res = await fetch(`/api/turnaround-chain?routeId=${encodeURIComponent(routeId)}&t0=${encodeURIComponent(tripOriginMs)}`);
     if (res.ok) {
       const data = await res.json();
+      if (!isCurrent()) return;
       let changed = false;
       for (const n of (data && data.chain) || []) {
         if (n.routeId === routeId && n.tripOriginMs === tripOriginMs) continue;
@@ -2179,7 +2332,7 @@ async function applyReverseShift(routeId, tripOriginMs, deltaMs) {
       return;
     }
   } catch (e) { /* оффлайн/ошибка — используем fallback ниже */ }
-  if (!state.lastScheduleData) return;
+  if (!isCurrent() || !state.lastScheduleData) return;
   const entry = state.lastScheduleData.entries.find(
     e => e.routeId === routeId && e.tripOriginMs === tripOriginMs
   );
@@ -2189,6 +2342,8 @@ async function applyReverseShift(routeId, tripOriginMs, deltaMs) {
   } else if (entry.pairedForwardRouteId != null && entry.pairedForwardTripOriginMs != null) {
     setOverride(entry.pairedForwardRouteId, entry.pairedForwardTripOriginMs, deltaMs);
   }
+  renderDashboardFromCache();
+  renderGraphFromCache();
 }
 
 // ── Подсветка цепочки оборота ────────────────────────────────────────
@@ -2196,12 +2351,14 @@ async function applyReverseShift(routeId, tripOriginMs, deltaMs) {
 // подсвечивает все рейсы, связанные оборотами на конечных, — именно они
 // двигаются вместе при ручной правке. Повторный Ctrl+клик или Esc снимает.
 async function toggleChainHighlight(routeId, tripOriginMs) {
+  const generation = serverSwitchGeneration;
   const key = `${routeId}:${tripOriginMs}`;
   if (state.chainHl && state.chainHl.has(key)) { clearChainHighlight(); return; }
   try {
     const res = await fetch(`/api/turnaround-chain?routeId=${encodeURIComponent(routeId)}&t0=${encodeURIComponent(tripOriginMs)}`);
     if (!res.ok) return;
     const data = await res.json();
+    if (generation !== serverSwitchGeneration || serverSwitching) return;
     const keys = ((data && data.chain) || []).map((n) => `${n.routeId}:${n.tripOriginMs}`);
     state.chainHl = new Set(keys.length ? keys : [key]);
     renderDashboardFromCache();
@@ -2216,18 +2373,11 @@ function clearChainHighlight() {
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") clearChainHighlight(); });
 
-function setOverride(routeId, tripOriginMs, deltaMs, skipPersist) {
-  const idx = findOverrideIndex(routeId, tripOriginMs);
-  if (idx === -1) overridesList.push({ routeId, t0: tripOriginMs, deltaMs });
-  // Обновляем и "якорь" t0 на актуальный — если значение реально немного
-  // сдвинулось, следующий поиск будет ещё точнее.
-  else overridesList[idx] = { routeId, t0: tripOriginMs, deltaMs };
+function setOverride(routeId, tripOriginMs, deltaMs, skipPersist, timetable) {
+  const edits = timetable ? timetableEdits(timetable, routeId, editableSchedule()) : observedScheduleEdits(editableSchedule());
+  LocalSchedule.setTripShift(edits, routeId, tripOriginMs, deltaMs);
   // skipPersist: при массовой правке (цепочка оборота) сохраняем один раз в конце
   if (!skipPersist) persistOverrides();
-}
-function clearOverrides() {
-  overridesList = [];
-  persistOverrides();
 }
 // Сброс правки конкретного рейса
 function removeOverride(routeId, tripOriginMs) {
@@ -2239,30 +2389,46 @@ function removeOverride(routeId, tripOriginMs) {
 function removeRouteOverride(routeId) {
   overridesList = overridesList.filter(o => o.routeId !== routeId);
   delete routeOverridesMap[routeId];
+  for (const key of Object.keys(platformOverridesMap)) {
+    if (JSON.parse(key)[1] === routeId) delete platformOverridesMap[key];
+  }
   persistOverrides();
 }
 // Есть ли какие-то правки для маршрута
 function hasRouteOverride(routeId) {
   return routeOverridesMap[routeId] !== undefined ||
-    overridesList.some(o => o.routeId === routeId);
+    overridesList.some(o => o.routeId === routeId) ||
+    Object.keys(platformOverridesMap).some(key => JSON.parse(key)[1] === routeId);
 }
 function persistOverrides() {
+  editRevision++;
+  rememberScheduleEdits();
+  refreshScheduleAnalysis();
+  renderLocalScheduleControls();
   savePrefsToServer();
 }
 
 // Отдельный слой: сдвиг ВСЕГО маршрута целиком (Shift+перетаскивание).
 // Складывается с индивидуальной правкой конкретного рейса.
-let routeOverridesMap = JSON.parse(localStorage.getItem("mtr_route_overrides") || "{}");
-function getRouteOverride(routeId) { return routeOverridesMap[routeId] || 0; }
+function getRouteOverride(routeId) { return LocalSchedule.routeShift(activeScheduleEdits(), routeId); }
 function bumpRouteOverride(routeId, deltaMs) {
-  routeOverridesMap[routeId] = getRouteOverride(routeId) + deltaMs;
-  // persisted via savePrefsToServer
+  const shift = LocalSchedule.routeShift(editableSchedule(), routeId) + deltaMs;
+  if (shift) routeOverridesMap[routeId] = shift;
+  else delete routeOverridesMap[routeId];
 }
 // Сдвиг всего маршрута + синхронный сдвиг его обратного маршрута:
 // прямой и обратный связаны оборотами на конечных, двигаются вместе.
 async function bumpRouteOverrideWithReverse(routeId, deltaMs) {
+  const generation = serverSwitchGeneration;
   bumpRouteOverride(routeId, deltaMs);
   let revId = (state.routes || []).find((r) => r.id === routeId)?.reverseRouteId;
+  if (revId !== undefined) {
+    if (revId && revId !== routeId) bumpRouteOverride(revId, deltaMs);
+    persistOverrides();
+    return;
+  }
+  persistOverrides();
+  const edit = editRevision;
   if (revId === undefined) {
     // Список маршрутов ещё не загружен (свежий запуск) — reverseRouteId
     // отдаёт и endpoint цепочки (t0 не важен, нужен только сам маршрут)
@@ -2271,8 +2437,9 @@ async function bumpRouteOverrideWithReverse(routeId, deltaMs) {
       if (res.ok) revId = (await res.json()).reverseRouteId;
     } catch (e) { /* оффлайн — обратный не сдвигаем */ }
   }
-  if (revId) {
+  if (revId && revId !== routeId && generation === serverSwitchGeneration && edit === editRevision && !serverSwitching) {
     bumpRouteOverride(revId, deltaMs);
+    persistOverrides();
     renderDashboardFromCache();
     renderGraphFromCache();
   }
@@ -2282,30 +2449,23 @@ function clearAllOverrides() {
   routeOverridesMap = {};
   platformOverridesMap = {};
   persistOverrides();
-  // persisted via savePrefsToServer
-  // persisted via savePrefsToServer
 }
 /** Очищает правки только одного маршрута, не трогая остальные. */
 function clearOverridesForRoute(routeId) {
   pushUndoSnapshot();
-  overridesList = overridesList.filter((o) => o.routeId !== routeId);
-  delete routeOverridesMap[routeId];
-  persistOverrides();
-  // persisted via savePrefsToServer
-  // persisted via savePrefsToServer
+  removeRouteOverride(routeId);
   renderDashboardFromCache();
   renderGraphFromCache();
 }
 
 // Отдельный слой: ручной перенос рейса на другую платформу (вертикальное
 // перетаскивание на дашборде, см. ниже). Тоже привязан к (routeId, t0).
-let platformOverridesMap = JSON.parse(localStorage.getItem("mtr_platform_overrides") || "{}");
-function getPlatformOverride(routeId, tripOriginMs) {
-  return platformOverridesMap[`${routeId}:${tripOriginMs}`] || null;
+function getPlatformOverride(stationId, routeId, tripOriginMs, edits = activeScheduleEdits()) {
+  return LocalSchedule.platformEdit(edits, stationId, routeId, tripOriginMs)?.to;
 }
-function setPlatformOverride(routeId, tripOriginMs, platformName) {
-  platformOverridesMap[`${routeId}:${tripOriginMs}`] = platformName;
-  // persisted via savePrefsToServer
+function setPlatformOverride(stationId, entry, platformName) {
+  LocalSchedule.setPlatform(observedScheduleEdits(editableSchedule()), stationId, entry.routeId, entry.tripOriginMs, entry.platformName, platformName);
+  persistOverrides();
 }
 
 // ============================================================
@@ -2339,12 +2499,12 @@ function applyOverridesSnapshot(snap) {
   renderGraphFromCache();
 }
 function undoLastEdit() {
-  if (undoStack.length === 0) return;
+  if (serverSwitching || undoStack.length === 0) return;
   redoStack.push(snapshotOverridesState());
   applyOverridesSnapshot(undoStack.pop());
 }
 function redoLastEdit() {
-  if (redoStack.length === 0) return;
+  if (serverSwitching || redoStack.length === 0) return;
   undoStack.push(snapshotOverridesState());
   applyOverridesSnapshot(redoStack.pop());
 }
@@ -2493,12 +2653,14 @@ function makeAutocomplete({ inputEl, listEl, getItems, onSelect, getText = (it) 
 const CONFLICT_SCAN_TTL = 120000;
 let _conflictScan = { at: 0, stations: [], running: null };
 async function runFullConflictScan(onProgress) {
-  const minIntervalMin = state.minIntervalMin || 3;
+  const minIntervalMin = state.minIntervalMin;
   const fresh = _conflictScan.at && _conflictScan.interval === minIntervalMin && Date.now() - _conflictScan.at < CONFLICT_SCAN_TTL;
   if (fresh && !onProgress) return _conflictScan.stations;
   if (_conflictScan.running) return _conflictScan.running;
   const cache = _conflictScan;
   const profile = serverSwitchGeneration;
+  const request = showLocalSchedule ? { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ revision: profileRevision, edits: editableSchedule(), serverOffset: settings.serverTzOffsetMin }) } : undefined;
   const LIMIT = 60;
   const run = (async () => {
     const all = [];
@@ -2506,11 +2668,11 @@ async function runFullConflictScan(onProgress) {
     do {
       let data;
       try {
-        const res = await fetch(`/api/analytics/conflict-scan?offset=${offset}&limit=${LIMIT}&minIntervalMin=${minIntervalMin}`);
+        const res = await fetch(`/api/analytics/conflict-scan?offset=${offset}&limit=${LIMIT}&minIntervalMin=${minIntervalMin}`, request);
         if (!res.ok) break;
         data = await res.json();
       } catch (e) { break; }
-      if (profile !== serverSwitchGeneration) break;
+      if (profile !== serverSwitchGeneration || cache !== _conflictScan) break;
       total = data.total || 0;
       if (Array.isArray(data.conflicts)) all.push(...data.conflicts);
       offset += data.scanned || LIMIT;
@@ -2528,11 +2690,13 @@ async function runFullConflictScan(onProgress) {
 }
 
 async function renderProblems() {
+  const profile = serverSwitchGeneration;
+  const analysis = _conflictScan;
   const el = document.getElementById("problemsContent");
-  if (!el) return;
+  if (!el || serverSwitching) return;
 
   // Если данных обхода нет или они устарели — показываем прогресс анализа.
-  const fresh = _conflictScan.at && _conflictScan.interval === (state.minIntervalMin || 3) && Date.now() - _conflictScan.at < CONFLICT_SCAN_TTL;
+  const fresh = _conflictScan.at && _conflictScan.interval === state.minIntervalMin && Date.now() - _conflictScan.at < CONFLICT_SCAN_TTL;
   if (!fresh) {
     el.innerHTML = `<p class="hint" id="problemsScanProgress">${escapeHtml(t("problemsScanStart"))}</p>`;
     const prog = document.getElementById("problemsScanProgress");
@@ -2542,10 +2706,14 @@ async function renderProblems() {
     // Пользователь мог уйти с вкладки — но перерисовка скрытого блока безвредна
   }
   // Текущие опаздывающие поезда (live) — обновляем перед рендером секций
+  if (profile !== serverSwitchGeneration || analysis !== _conflictScan) return;
+  let delays = [];
   try {
     const res = await fetch(`/api/analytics/live-delays?thresholdMin=1`);
-    state._liveDelays = res.ok ? await res.json() : [];
-  } catch (e) { state._liveDelays = []; }
+    if (res.ok) delays = await res.json();
+  } catch {}
+  if (profile !== serverSwitchGeneration || analysis !== _conflictScan) return;
+  state._liveDelays = delays;
   renderProblemsSections(el);
 }
 
@@ -2583,7 +2751,6 @@ function renderProblemsSections(el) {
   // отражают ручные правки пользователя и имеют приоритет по stationId).
   const merged = new Map();
   for (const s of _conflictScan.stations) merged.set(s.stationId, s);
-  for (const s of (state._conflictedStations || new Map()).values()) merged.set(s.stationId, s);
   // Новый вид, охват «Избранное»: только избранные станции и маршруты
   const favOnly = state.nxProblemsScope === "fav";
   const favRoute = (rid) => routePairMemberIds(rid).some((id) => favRouteIds.has(id));
@@ -2725,13 +2892,10 @@ function renderProblemsSections(el) {
     card.addEventListener("click", (ev) => {
       if (ev.target.closest("[data-route-id]") || ev.target.closest("[data-fix-station]")) return;
       const sid = card.dataset.gotoStation;
-      const st = state.stations.find((s) => s.id === sid);
-      if (!st) return;
-      switchToTab("schedule");
-      scheduleAC.setSelected(st.id, st.name);
-      state.currentStationId = st.id;
-      state._dashboardScrolled = false;
-      renderNextFavorites(); updateFavoriteBtn(); updateUrlHash(); loadSchedule();
+      if (state.stations.some(s => s.id === sid)) {
+        void gotoStationSchedule(sid);
+        document.getElementById("nextPageTitle").focus({ preventScroll: true });
+      }
     });
   });
   // Кнопка «Применить сдвиг»: автоустранение конфликтов станции
@@ -3041,7 +3205,7 @@ function updateNextPageTitle() {
     if (tab !== "home") {
       add(t("nextHome"), "home");
       if (tab === "schedule" || tab === "graph") add(t("nextGroupSchedules"), "schedule");
-      add(label);
+      add(tab === "schedule" && window.MagicStation?.isOpen() ? t("trackView") : label);
     }
   }
 
@@ -3208,6 +3372,8 @@ function syncNextLayout() {
   // без полосы окна Electron (браузер) статус MTR — внизу меню, а не в шапке
   if (!document.documentElement.classList.contains("has-titlebar")) nxMove(document.getElementById("statusBadge"), document.querySelector("nav.tabs"));
   document.querySelectorAll("[data-next-goto]").forEach((b) => b.classList.toggle("on", b.dataset.nextGoto === tab));
+  window.MagicStation?.syncNavigation();
+  renderLocalScheduleControls();
   // карточка маршрута пристыкована справа под шапкой — её верх = низ шапки
   const top = document.querySelector(".topbar");
   if (top) document.documentElement.style.setProperty("--nx-top", Math.round(top.getBoundingClientRect().bottom + 8) + "px");
@@ -3226,7 +3392,10 @@ function nextLocalizeSegments() {
 }
 
 // Сегмент «Табло станции / График движения» в шапке
-document.querySelectorAll("[data-next-goto]").forEach((b) => b.addEventListener("click", () => switchToTab(b.dataset.nextGoto)));
+document.querySelectorAll("[data-next-goto]").forEach((b) => b.addEventListener("click", () => {
+  if (b.dataset.nextGoto === "schedule") window.MagicStation?.openTimetable();
+  switchToTab(b.dataset.nextGoto);
+}));
 // Свернуть / развернуть панель фильтров
 document.querySelectorAll("[data-nx-collapse]").forEach((b) => {
   b.addEventListener("click", () => document.getElementById(b.dataset.nxCollapse)?.classList.toggle("nx-collapsed"));
@@ -3335,9 +3504,9 @@ function nextDashConflictPairs() {
     const a0 = byKey.get(key);
     if (!a0) continue;
     for (const p of partners) {
-      const b0 = byKey.get(p.entryKey) || p;
+      const b0 = p;
       const [a, b] = a0.effArrival <= b0.effArrival ? [a0, b0] : [b0, a0];
-      const id = a.entryKey + "|" + b.entryKey;
+      const id = JSON.stringify([a.entryKey, b.entryKey].sort());
       if (seen.has(id)) continue;
       seen.add(id);
       pairs.push({ a, b });
@@ -3393,6 +3562,7 @@ function nextRenderConflicts(pairs) {
     </div>`;
   }).join("");
   list.querySelectorAll("[data-nx-shift]").forEach((btn) => btn.addEventListener("click", () => {
+    if (!showLocalSchedule || serverSwitching) return;
     const { b } = pairs[Number(btn.dataset.nxShift)];
     pushUndoSnapshot();
     setOverride(b.routeId, b.tripOriginMs, getOverride(b.routeId, b.tripOriginMs) + Number(btn.dataset.min) * 60000);
@@ -3523,6 +3693,7 @@ function nextShowTrip(sel, quiet) {
   body.querySelector("#nextTripCard").addEventListener("click", () => openRouteModal(route.routeId));
   body.querySelector("#nextTripChain").addEventListener("click", () => toggleChainHighlight(route.routeId, ref.trip.tripOriginMs));
   body.querySelectorAll("[data-nx-tshift]").forEach((b) => b.addEventListener("click", () => {
+    if (!showLocalSchedule || serverSwitching) return;
     const c = cs[Number(b.dataset.nxTshift)];
     const who = b.dataset.who === "me" ? { routeId: route.routeId, t0: ref.trip.tripOriginMs } : (mine(c.a) ? c.b : c.a);
     pushUndoSnapshot();
@@ -3727,7 +3898,7 @@ function nextRouteCardExtras(data, timetable, conflictedTrips) {
     items.length ? items.slice(0, 30).map((c) => {
       const f = c.fix;
       const info = f ? ` · ${t("nxcWith", { r: f.partner })} · ${f.gapMs <= 0 ? t("nextOverlap") : t("nextGap", { gap: formatSecondsShort(Math.round(f.gapMs / 1000)) })}` : "";
-      const shiftBtn = f ? `<button type="button" class="nx-raised" data-nxc-shift="${escapeHtml(String(c.t0))}" data-ms="${f.shiftMs}">${escapeHtml(t("nxcShiftBy", { n: (f.shiftMs > 0 ? "+" : "−") + Math.abs(f.shiftMs / 60000) }))}</button>` : "";
+      const shiftBtn = f && showLocalSchedule ? `<button type="button" class="nx-raised" data-nxc-shift="${escapeHtml(String(c.t0))}" data-ms="${f.shiftMs}">${escapeHtml(t("nxcShiftBy", { n: (f.shiftMs > 0 ? "+" : "−") + Math.abs(f.shiftMs / 60000) }))}</button>` : "";
       return `<div class="nx-crow"><span><i class="nx-dot bad"></i><b>${escapeHtml(c.name)}</b><span class="muted">${escapeHtml(c.time + info)}</span></span><span class="nx-crow-btns">${shiftBtn}<button type="button" class="nx-ghost" data-nx-goto="${escapeHtml(c.sid)}">${escapeHtml(t("nextOpen"))}</button></span></div>`;
     }).join("")
       : `<p class="nx-empty">${escapeHtml(t("nextNoConflicts"))}</p>`}</div>`;
@@ -3758,10 +3929,12 @@ function routeConflictFix(t0, sid) {
 document.addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest("[data-nxc-shift]");
   const route = state.lastRouteDetail;
-  if (!b || !route) return;
+  if (!b || !route || !showLocalSchedule || serverSwitching) return;
   const t0 = Number(b.dataset.nxcShift);
+  const timetable = state.lastRouteTimetable;
   pushUndoSnapshot();
-  setOverride(route.id, t0, getOverride(route.id, t0) + Number(b.dataset.ms));
+  setOverride(route.id, t0, LocalSchedule.effectiveShift(timetableEdits(timetable, route.id), route.id, t0) + Number(b.dataset.ms),
+    false, timetable);
   try { renderDashboardFromCache(); } catch (err) {}
   try { renderGraphFromCache(); } catch (err) {}
   openRouteModal(route.id); // пересчитать конфликты карточки с новой правкой
@@ -3783,8 +3956,8 @@ function routeTripsNow(data, timetable) {
   trips.forEach((trip, i) => {
     const times = trip.times || [];
     if (times.length < 2) return;
-    const delta = getOverride(data.id, trip.tripOriginMs);
-    const start = times[0].arrivalMs + delta;
+    const delta = LocalSchedule.effectiveShift(timetableEdits(timetable, data.id), data.id, trip.tripOriginMs);
+    const start = times[0].arrivalMs + delta + LocalSchedule.draftClockOffset(data.isDraft, settings.serverTzOffsetMin);
     const len = normalizeMs(times[times.length - 1].arrivalMs - times[0].arrivalMs);
     const rel = normalizeMs(now - start);
     if (len > 0 && rel <= len) {
@@ -3817,7 +3990,10 @@ function nextRouteCardHtml({ data, timetable, nx, tripNow, stopsTableHtml, stati
   const onLine = tripNow.onLine;
   const stations = timetable && timetable.stations ? timetable.stations : [];
   const stName = (k) => (stations[k] && (stations[k].stationName || stations[k].name)) || (data.stops[k] && data.stops[k].stationName) || "";
-  const edits = timetable ? timetable.trips.filter((tr) => getOverride(data.id, tr.tripOriginMs) !== 0).length : 0;
+  const edits = timetable ? new Set(timetable.trips.filter(tr =>
+    LocalSchedule.effectiveShift(timetableEdits(timetable, data.id), data.id, tr.tripOriginMs) !== 0 ||
+    timetable.stations.some(st => routePlatformEdit(st.stationId, data.id, tr.tripOriginMs)))
+    .map(tr => tr.tripOriginMs)).size : 0;
   const chips = [
     onLine.length ? `<span class="nxc-chip live">${escapeHtml(t("nxcOnLine", { n: onLine.length }))}</span>` : "",
     edits ? `<span class="nxc-chip edit">${escapeHtml(t("nxcEdits", { n: edits }))}</span>` : "",
@@ -4080,7 +4256,8 @@ function switchToTab(tabName, writeHash = true) {
   if (tabName === "routes") loadRoutes();
   if (tabName === "board" && document.body.dataset.nxTab === "boards") window.BoardEditor?.refreshRoutePicker();
   if (tabName === "settings") window.MagicSettings?.refresh();
-  if (tabName === "schedule") window.MagicData?.refresh();
+  window.MagicData?.refresh();
+  window.MagicStation?.refresh();
   if (tabName === "geo") window.MagicMap?.activate();
   if (tabName === "problems") {
     // Если маршруты ещё не загружены — загружаем сначала
@@ -4149,12 +4326,18 @@ async function refreshStatus() {
     const res = await fetch("/api/status");
     const data = await res.json();
     if (!isCurrent()) return;
-    const hasErrors = data.topology.lastError || data.departures.lastError;
+    const hasErrors = data.topology.lastError || data.departures.lastError ||
+      (data.departures.fetchedAt && Date.now() - data.departures.fetchedAt > 120000);
     const hasData = data.topology.fetchedAt && data.departures.fetchedAt;
     const [key, badgeKey, kind] = hasErrors
       ? (hasData ? ["nextStatusCached", "statusCached", "warn"] : ["nextStatusOffline", "statusErrorConn", "error"])
       : (hasData ? ["nextStatusOnline", "statusSynced", "ok"] : ["statusWaiting", "statusWaiting", ""]);
+    const topologyAppeared = homeStatus && !homeStatus.topology?.fetchedAt && data.topology.fetchedAt;
     homeStatus = { ...data, key, badgeKey, kind };
+    if (topologyAppeared) {
+      loadStations();
+      loadRoutes().catch(() => {});
+    }
   } catch {
     if (!isCurrent()) return;
     homeStatus = { key: "statusNoLocalServer", badgeKey: "statusNoLocalServer", kind: "error" };
@@ -4176,7 +4359,7 @@ async function loadStations() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       if (profile !== serverSwitchGeneration) return;
-      if (!Array.isArray(data) || data.length === 0) throw new Error("empty");
+      if (!Array.isArray(data)) throw new Error("Invalid station list");
       state.stations = data;
       renderNextFavorites();
       updateFavoriteBtn();
@@ -4217,68 +4400,36 @@ const graphToAC = makeAutocomplete({
 // Конфликты на платформе
 // ============================================================
 function computeConflicts(entries, minIntervalMs) {
-  const byPlatform = new Map();
-  for (const e of entries) {
-    const key = e.platformName || "—";
-    if (!byPlatform.has(key)) byPlatform.set(key, []);
-    byPlatform.get(key).push(e);
-  }
-  const conflictKeys = new Set();
   const details = new Map();
-  const addDetail = (key, partner) => {
-    if (!details.has(key)) details.set(key, []);
-    // Не дублируем одного и того же партнёра
-    if (!details.get(key).some((p) => p.entryKey === partner.entryKey)) {
-      details.get(key).push(partner);
-    }
+  const add = (a, b, offset) => {
+    if (!details.has(a.entryKey)) details.set(a.entryKey, []);
+    if (details.get(a.entryKey).some(row => row.entryKey === b.entryKey)) return;
+    details.get(a.entryKey).push({ ...b, effArrival: b.effArrival + offset,
+      effDeparture: b.effDeparture == null ? null : b.effDeparture + offset });
   };
-  for (const list of byPlatform.values()) {
-    const sorted = list.slice().sort((a, b) => a.effArrival - b.effArrival);
-    for (let i = 0; i < sorted.length; i++) {
-      const cur = sorted[i];
-      // Платформа занята до max(effDeparture, effArrival + dwellTimeMs).
-      // Для конечных станций effDeparture=null, но стоянка всё равно занимает платформу.
-      const curDwellEnd = cur.effArrival + (cur.dwellTimeMs || 0);
-      const curEnd = Math.max(cur.effDeparture ?? cur.effArrival, curDwellEnd);
-
-      for (let j = i + 1; j < sorted.length; j++) {
-        const next = sorted[j];
-        // Ранний выход: следующий поезд приедет так поздно, что у него уже не будет
-        // конфликта с curEnd + minIntervalMs. НО нужно учитывать dwellTime cur:
-        // курсор = curEnd (уже включает dwell), а не просто effArrival.
-        if (next.effArrival >= curEnd + minIntervalMs) break;
-        // Пропускаем: конечная + начальная = оборотный поезд (один физический состав).
-        // Определяем по reverseRouteMap: если routeId одного — это reverseRouteId другого.
-        const isTurnaround =
-          (cur.isTerminus && next.isOrigin) || (next.isTerminus && cur.isOrigin);
-        if (isTurnaround) {
-          // Проверяем что это именно пара (один является обратным другого)
-          const isReversePair =
-            cur.reverseRouteId === next.routeId ||
-            next.reverseRouteId === cur.routeId ||
-            cur.pairedForwardRouteId === next.routeId ||
-            next.pairedForwardRouteId === cur.routeId;
-          if (isReversePair) continue;
-        }
-        // Два случая конфликта:
-        // 1. Физическое перекрытие стоянки: next приезжает пока cur ещё стоит
-        //    → ВСЕГДА конфликт, независимо от minIntervalMs
-        // 2. Минимальный интервал: next приезжает слишком скоро после отправления cur
-        //    → конфликт только если gap < minIntervalMs
-        const isPhysicalOverlap = next.effArrival < curEnd;
-        const isTooClose = next.effArrival < curEnd + minIntervalMs;
-        if (isPhysicalOverlap || isTooClose) {
-          conflictKeys.add(cur.entryKey);
-          conflictKeys.add(next.entryKey);
-          addDetail(cur.entryKey, next);
-          addDetail(next.entryKey, cur);
-        }
-      }
-    }
+  for (const { a, b, arrival } of LocalSchedule.conflictPairs(entries, minIntervalMs)) {
+    const offset = arrival - b.effArrival;
+    add(a, b, offset);
+    add(b, a, -offset);
   }
-  return { conflictKeys, details };
+  return { conflictKeys: new Set(details.keys()), details };
 }
 
+function stationEditBinding(data) {
+  let binding = stationEditBindings.get(data);
+  if (!binding || binding.revision !== editRevision) {
+    binding = { revision: editRevision, edits: LocalSchedule.bindTrips(activeScheduleEdits(), data.entries),
+      rows: new Map(data.entries.map(row => [LocalSchedule.tripKey(row.routeId, row.tripOriginMs), row])) };
+    stationEditBindings.set(data, binding);
+  }
+  return binding;
+}
+function projectStationEntry(entry, data, extra = 0) {
+  const shift = LocalSchedule.draftClockOffset(entry.isDraft, settings.serverTzOffsetMin);
+  return LocalSchedule.project({ ...entry, arrivalMs: entry.arrivalMs + shift,
+    departureMs: entry.departureMs == null ? null : entry.departureMs + shift },
+  data.stationId, stationEditBinding(data).edits, data.platforms, extra);
+}
 // ── Автоустранение конфликтов на станции ────────────────────────────────
 // Простой жадный солвер: пока есть конфликты, берём самую раннюю пару и
 // сдвигаем ПОЗЖНИЙ поезд ровно настолько, чтобы интервал стал = minInterval
@@ -4286,96 +4437,38 @@ function computeConflicts(entries, minIntervalMs) {
 // сдвиг одного рейса не больше MAX_SHIFT (мега-хабы с сотнями конфликтов не
 // «расшатываем» до бесконечности). Возвращает Map<routeId:t0 → доп.сдвиг мс>.
 // Сдвиг на конечных распространяется по цепочке оборота при применении.
-function solveStationConflicts(rawEntries, minIntervalMs) {
-  const MAX_ITER = 300, MAX_SHIFT = 20 * 60000;
-  // Начальный эффективный сдвиг каждого рейса = уже существующий override
-  const extra = new Map();  // key → добавленный солвером сдвиг
-  const baseDelta = new Map();
-  const keyOf = (e) => `${e.routeId}:${e.tripOriginMs}`;
-  for (const e of rawEntries) {
-    const k = keyOf(e);
-    if (!baseDelta.has(k)) baseDelta.set(k, getOverride(e.routeId, e.tripOriginMs));
-    if (!extra.has(k)) extra.set(k, 0);
+function solveStationConflicts(data, minIntervalMs) {
+  const entries = data.entries;
+  const extra = new Map();
+  const frozen = new Set();
+  for (let iteration = 0; iteration < 300; iteration++) {
+    const projected = entries.map(e => projectStationEntry(e, data, extra.get(LocalSchedule.tripKey(e.routeId, e.tripOriginMs)) || 0));
+    const pair = [...LocalSchedule.conflictPairs(projected, minIntervalMs)].find(({ a, b }) =>
+      !frozen.has(JSON.stringify([a.entryKey, b.entryKey])));
+    if (!pair) break;
+    const { a, b, end, arrival } = pair;
+    const need = Math.ceil((end + minIntervalMs - arrival) / 60000) * 60000;
+    const shift = (extra.get(b.entryKey) || 0) + need;
+    if (need <= 0 || shift > 1200000) frozen.add(JSON.stringify([a.entryKey, b.entryKey]));
+    else extra.set(b.entryKey, shift);
   }
-  const buildEff = () => rawEntries.map((e) => {
-    const k = keyOf(e);
-    const d = baseDelta.get(k) + extra.get(k);
-    return {
-      routeId: e.routeId, tripOriginMs: e.tripOriginMs, platformName: e.platformName,
-      dwellTimeMs: e.dwellTimeMs, isOrigin: e.isOrigin, isTerminus: e.isTerminus,
-      reverseRouteId: e.reverseRouteId, pairedForwardRouteId: e.pairedForwardRouteId,
-      entryKey: `${e.routeId}:${e.tripOriginMs}:${e.platformName}`,
-      effArrival: normalizeMs(e.arrivalMs + d),
-      effDeparture: e.departureMs == null ? null : normalizeMs(e.departureMs + d),
-      _key: k,
-    };
+  return [...extra].map(([key, shift]) => {
+    const [routeId, tripOriginMs] = JSON.parse(key);
+    return { routeId, tripOriginMs, absDelta: getOverride(routeId, tripOriginMs) + shift };
   });
-
-  let resolved = 0;
-  const frozen = new Set(); // пары, которые нельзя устранить в пределах MAX_SHIFT
-  for (let iter = 0; iter < MAX_ITER; iter++) {
-    const eff = buildEff();
-    // Ищем первую (ещё не «замороженную») конфликтную пару на платформе
-    const byPlatform = new Map();
-    for (const e of eff) {
-      const p = e.platformName || "—";
-      if (!byPlatform.has(p)) byPlatform.set(p, []);
-      byPlatform.get(p).push(e);
-    }
-    let pair = null;
-    for (const list of byPlatform.values()) {
-      list.sort((a, b) => a.effArrival - b.effArrival);
-      for (let i = 0; i < list.length && !pair; i++) {
-        const cur = list[i];
-        const curEnd = Math.max(cur.effDeparture ?? cur.effArrival, cur.effArrival + (cur.dwellTimeMs || 0));
-        for (let j = i + 1; j < list.length; j++) {
-          const nx = list[j];
-          if (nx.effArrival >= curEnd + minIntervalMs) break;
-          const isTurn = (cur.isTerminus && nx.isOrigin) || (nx.isTerminus && cur.isOrigin);
-          const isRevPair = cur.reverseRouteId === nx.routeId || nx.reverseRouteId === cur.routeId ||
-            cur.pairedForwardRouteId === nx.routeId || nx.pairedForwardRouteId === cur.routeId;
-          if (isTurn && isRevPair) continue;
-          const pk = cur._key + "|" + nx._key;
-          if (frozen.has(pk)) continue;
-          pair = { earlier: cur, later: nx, curEnd, pk };
-          break;
-        }
-      }
-      if (pair) break;
-    }
-    if (!pair) break; // устранимых конфликтов больше нет
-    // Минимальный сдвиг позднего поезда вправо до интервала = minInterval
-    const need = Math.ceil((pair.curEnd + minIntervalMs - pair.later.effArrival) / 60000) * 60000;
-    const k = pair.later._key;
-    if (need <= 0 || extra.get(k) + need > MAX_SHIFT) {
-      frozen.add(pair.pk); // не устранить в пределах допуска — пропускаем, идём дальше
-      continue;
-    }
-    extra.set(k, extra.get(k) + need);
-    resolved++;
-  }
-  // Возвращаем только реально сдвинутые рейсы (routeId, t0, итоговый абсолютный override)
-  const plan = [];
-  for (const e of rawEntries) {
-    const k = keyOf(e);
-    const add = extra.get(k) || 0;
-    if (add !== 0 && !plan.some((p) => p.key === k)) {
-      plan.push({ key: k, routeId: e.routeId, tripOriginMs: e.tripOriginMs, absDelta: baseDelta.get(k) + add });
-    }
-  }
-  return { plan, iterations: resolved };
 }
-
 // Загружает расписание станции, прогоняет солвер и применяет сдвиги
 // (с распространением по цепочке оборота). Возвращает число сдвинутых рейсов.
 async function autoResolveStation(stationId) {
+  if (!showLocalSchedule || serverSwitching) return { shifted: 0 };
+  const generation = serverSwitchGeneration;
+  const edit = editRevision;
   const res = await fetch(`/api/stations/${encodeURIComponent(stationId)}/schedule`);
   if (!res.ok) return { shifted: 0 };
   const data = await res.json();
-  const entries = (data.entries || []);
-  if (!entries.length) return { shifted: 0 };
+  if (!data.entries?.length || generation !== serverSwitchGeneration || edit !== editRevision) return { shifted: 0 };
   const minIntervalMs = state.minIntervalMin * 60000;
-  const { plan } = solveStationConflicts(entries, minIntervalMs);
+  const plan = solveStationConflicts(data, minIntervalMs);
   if (!plan.length) return { shifted: 0 };
   pushUndoSnapshot();
   // Применяем сдвиги ПОРЕЙСНО (без выравнивания всей цепочки оборота: у S19
@@ -4383,7 +4476,8 @@ async function autoResolveStation(stationId) {
   // солвера). Небольшие сдвиги укладываются в запас оборота на конечной.
   for (const p of plan) setOverride(p.routeId, p.tripOriginMs, p.absDelta, true);
   persistOverrides();
-  if (state.currentStationId === stationId) { renderDashboardFromCache(); renderGraphFromCache(); }
+  renderDashboardFromCache();
+  renderGraphFromCache();
   return { shifted: plan.length };
 }
 
@@ -4606,18 +4700,8 @@ document.getElementById("dashTypesSelectNone")?.addEventListener("click", () => 
   renderDashTypeFilterList();
   renderDashboardFromCache();
 });
-document.getElementById("resetDashOverridesBtn").addEventListener("click", () => {
-  pushUndoSnapshot();
-  clearAllOverrides();
-  renderDashboardFromCache();
-  renderGraphFromCache();
-});
-document.getElementById("resetGraphOverridesBtn").addEventListener("click", () => {
-  pushUndoSnapshot();
-  clearAllOverrides();
-  renderDashboardFromCache();
-  renderGraphFromCache();
-});
+document.getElementById("resetDashOverridesBtn").addEventListener("click", resetCurrentScheduleEdits);
+document.getElementById("resetGraphOverridesBtn").addEventListener("click", resetCurrentScheduleEdits);
 document.getElementById("resetDashFiltersBtn").addEventListener("click", () => {
   if (state.lastScheduleData) state.platformFilter = new Set(state.lastScheduleData.platforms);
   if (state.lastScheduleData) state.routeFilter = new Set(state.lastScheduleData.entries.map((e) => e.routeId));
@@ -4689,11 +4773,13 @@ function makeZoomController({ get, set, valueId, outBtnId, inBtnId, scrollEl, mi
 
 function renderDashboardFromCache() {
   if (state.lastScheduleData) renderDashboard(state.lastScheduleData);
+  renderLocalScheduleControls();
 }
 
 function renderDashboard(data) {
   if (!data || !data.entries || data.entries.length === 0) {
     state.currentDashboardEntries = [];
+    renderLocalScheduleControls();
     renderNearestTrains();
     dashboardEl.style.display = "none";
     dashboardEmpty.style.display = "block";
@@ -4712,6 +4798,7 @@ function renderDashboard(data) {
 
   if (visiblePlatforms.length === 0) {
     state.currentDashboardEntries = [];
+    renderLocalScheduleControls();
     renderNearestTrains();
     dashboardEl.style.display = "none";
     dashboardEmpty.style.display = "block";
@@ -4737,58 +4824,12 @@ function renderDashboard(data) {
       _seenKeys.add(k);
       return true;
     })
-  // .map() продолжается ниже
-    .map((e) => {
-      const delta = getOverride(e.routeId, e.tripOriginMs);
-      const effArrival = normalizeMs(e.arrivalMs + delta);
-      const effDeparture = e.departureMs === null ? null : normalizeMs(e.departureMs + delta);
-      const platformOverride = getPlatformOverride(e.routeId, e.tripOriginMs);
-      const effPlatform = platformOverride && data.platforms.includes(platformOverride) ? platformOverride : e.platformName;
-      // Ищем точное совпадение рейса в _depIdxCache по tripOriginMs.
-      // Сопоставляем через tripOriginApproxMs (= a.arrival % 86400000).
-      // Если нашли запись с realtime=true — берём реальные arrival/departure.
-      const depTrips = _depIdxCache.get(e.routeId);
-      let liveTrip = null;
-      if (depTrips && depTrips.length > 0) {
-        const TOLERANCE = 5 * 60 * 1000;
-        let bestDiff = Infinity;
-        for (const t of depTrips) {
-          let diff = Math.abs(t.tripOriginApproxMs - e.arrivalMs);
-          if (diff > 43200000) diff = 86400000 - diff;
-          if (diff < bestDiff && diff <= TOLERANCE) { bestDiff = diff; liveTrip = t; }
-        }
-        // Только если realtime — иначе плановые данные не хуже
-        if (liveTrip && !liveTrip.realtime) liveTrip = null;
-      }
-      // Если нашли живой рейс — подменяем arrivalMs и deviationMs
-      const liveArrivalMs = liveTrip ? liveTrip.tripOriginApproxMs : null;
-      const effectiveArrivalMs = liveArrivalMs !== null ? liveArrivalMs : e.arrivalMs;
-      const effectiveDepartureMs = (liveTrip?.departureMs != null)
-        ? liveTrip.departureMs
-        : e.departureMs;
-      const effectiveDeviationMs = liveTrip ? liveTrip.deviation : e.deviationMs;
-      const isLiveData = !!liveTrip;
-      // effArrival/effDeparture пересчитываем с live-данными + ручной правкой
-      const effArrivalFinal = normalizeMs(effectiveArrivalMs + delta);
-      const effDepartureFinal = effectiveDepartureMs === null
-        ? null : normalizeMs(effectiveDepartureMs + delta);
-      return {
-        ...e,
-        entryKey: `${e.routeId}:${e.tripOriginMs}:${e.platformName}`,
-        delta,
-        isEdited: delta !== 0,
-        effArrival: effArrivalFinal,
-        effDeparture: effDepartureFinal,
-        effPlatform,
-        isPlatformMoved: effPlatform !== e.platformName,
-        deviationMs: effectiveDeviationMs,
-        isLiveData,
-      };
-    })
+    .filter(e => showLocalSchedule || !e.isDraft)
+    .map(e => projectStationEntry(e, data))
     .filter((e) => visiblePlatforms.includes(e.effPlatform) && routeVisible(e.routeId) && typeVisible(e.routeType));
 
-  // Видимые блоки — без скрытых обратных маршрутов
-  const processed = allProcessed.filter(e => !e.hiddenByReverse);
+  const byTrip = new Map(allProcessed.map(e => [e.entryKey, e]));
+  const processed = allProcessed.filter(e => LocalSchedule.displayTrip(e, byTrip) === e);
 
   // Конфликты считаем по ВСЕМ записям (включая скрытые) чтобы
   // конечная S19 учитывалась при расчёте интервала
@@ -4796,23 +4837,20 @@ function renderDashboard(data) {
   const { conflictKeys, details } = computeConflicts(allForConflicts, minIntervalMs);
   // Переносим conflictKeys со скрытых записей на их видимых партнёров
   for (const e of allProcessed) {
-    if (!e.hiddenByReverse) continue;
     if (!conflictKeys.has(e.entryKey)) continue;
-    // Ищем видимого партнёра
-    const partner = processed.find(p =>
-      p.routeId === e.pairedForwardRouteId &&
-      p.tripOriginMs === e.pairedForwardTripOriginMs
-    );
-    if (partner) {
+    const partner = LocalSchedule.displayTrip(e, byTrip);
+    if (partner !== e) {
       conflictKeys.add(partner.entryKey);
-      if (details.has(e.entryKey)) details.set(partner.entryKey, details.get(e.entryKey));
+      details.set(partner.entryKey, [...(details.get(partner.entryKey) ?? []), ...(details.get(e.entryKey) ?? [])]);
     }
   }
   state.conflictDetails = details;
   state.currentDashboardEntries = processed;
+  renderLocalScheduleControls();
   state.currentDashboardPlatforms = visiblePlatforms;
 
   // Накапливаем конфликтные станции/маршруты глобально для вкладки "Проблемные места"
+  state._conflictedStations?.delete(state.currentStationId);
   if (conflictKeys.size > 0 && state.currentStationId) {
     const sId = state.currentStationId;
     const sName = data.stationName;
@@ -4823,7 +4861,7 @@ function renderDashboard(data) {
     for (const e of processed) {
       if (conflictKeys.has(e.entryKey)) routeIds.add(e.routeId);
     }
-    state._conflictedStations.set(sId, { stationId: sId, stationName: sName, conflictCount: conflictKeys.size,
+    state._conflictedStations.set(sId, { stationId: sId, stationName: sName, conflictCount: processed.filter(e => conflictKeys.has(e.entryKey)).length,
       routeIds: Array.from(routeIds) });
     for (const rid of routeIds) {
       if (!state._conflictedRoutes.has(rid)) state._conflictedRoutes.set(rid, new Set());
@@ -4902,7 +4940,7 @@ function renderDashboard(data) {
 }
 
 /** Текущее время (мс от полуночи UTC) — игровое время сервера синхронизировано с UTC 1:1. */
-function getNowMsOfDay() { return Date.now() % MS_PER_DAY; }
+function getNowMsOfDay() { return normalizeMs(Date.now() + settings.serverTzOffsetMin * 60000); }
 
 /** Двигает линию "сейчас" на дашборде и графике движения без полной перерисовки. */
 function positionNowLines() {
@@ -5152,6 +5190,8 @@ dashboardGrid.addEventListener("mousedown", (e) => {
   if (!entry) return;
   dragState.active = true;
   dragState.kind = "dashboard";
+  dragState.generation = serverSwitchGeneration;
+  dragState.stationId = state.currentStationId;
   dragState.entry = entry;
   dragState.startX = e.clientX;
   dragState.startY = e.clientY;
@@ -5170,6 +5210,7 @@ document.addEventListener("mousemove", (e) => {
   if (!dragState.active) return;
   const dx = e.clientX - dragState.startX;
   dragState.moved = dx;
+  if (!showLocalSchedule || serverSwitching) return;
   if (dragState.kind === "dashboard") {
     // Вертикальное перемещение (смена платформы) — только для одиночного
     // перетаскивания (не Shift-группы) и только пока зажат Alt, иначе
@@ -5185,6 +5226,11 @@ document.addEventListener("mousemove", (e) => {
 
 document.addEventListener("mouseup", (e) => {
   if (!dragState.active) return;
+  if (dragState.generation !== serverSwitchGeneration || (dragState.kind === "dashboard" && dragState.stationId !== state.currentStationId)) {
+    dragState.groupEls.forEach(el => { el.style.transform = ""; });
+    dragState.active = false;
+    return;
+  }
   const dx = dragState.moved;
   const dy = dragState.movedY || 0;
   // Полный шаг строки нужен, чтобы платформа поменялась только при явном,
@@ -5197,17 +5243,17 @@ document.addEventListener("mouseup", (e) => {
       // Ctrl+клик — подсветка цепочки оборота вместо карточки маршрута
       if (dragState.ctrlAtStart) toggleChainHighlight(dragState.entry.routeId, dragState.entry.tripOriginMs);
       else openRouteModal(dragState.entry.routeId);
-    } else {
+    } else if (showLocalSchedule && !serverSwitching) {
       pushUndoSnapshot();
       if (rowDelta !== 0) {
         const platforms = state.currentDashboardPlatforms;
         const targetIdx = Math.max(0, Math.min(platforms.length - 1, dragState.platformIndex + rowDelta));
         const targetPlatform = platforms[targetIdx];
         if (targetPlatform && targetPlatform !== dragState.entry.effPlatform) {
-          setPlatformOverride(dragState.entry.routeId, dragState.entry.tripOriginMs, targetPlatform);
+          setPlatformOverride(state.currentStationId, dragState.entry, targetPlatform);
         }
       }
-      if (dx !== 0) {
+      if (Math.abs(dx) >= 4) {
         const TIMELINE_WIDTH = dashTimelineWidth();
         const deltaMs = (dx / TIMELINE_WIDTH) * MS_PER_DAY;
         if (dragState.shiftMode) {
@@ -5230,7 +5276,7 @@ document.addEventListener("mouseup", (e) => {
         state._nxTrip = { routeId: dragState.routeId, t0: dragState.tripOriginMs };
         nextShowTrip(state._nxTrip);
       }
-    } else {
+    } else if (showLocalSchedule && !serverSwitching) {
       const TIMELINE_WIDTH = state.graphPxPerHour * 24;
       const deltaMs = (dx / TIMELINE_WIDTH) * MS_PER_DAY;
       pushUndoSnapshot();
@@ -5250,9 +5296,11 @@ document.addEventListener("mouseup", (e) => {
 });
 
 async function loadSchedule() {
+  if (serverSwitching) return;
   const stationId = state.currentStationId;
   const profile = serverSwitchGeneration;
   window.MagicData?.stationChanged();
+  window.MagicStation?.refresh();
   if (!stationId) {
     state.lastScheduleData = null;
     renderDashboard(null);
@@ -5334,9 +5382,17 @@ document.getElementById("showPartialToggle")?.addEventListener("change", (e) => 
   renderGraphFromCache();
 });
 
+let graphRequest = 0;
 async function buildGraph() {
+  if (serverSwitching) return;
+  const profile = serverSwitchGeneration;
+  const call = ++graphRequest;
+  const isCurrent = () => profile === serverSwitchGeneration && call === graphRequest;
   const fromId = graphFromAC.getSelectedId();
   const toId = graphToAC.getSelectedId();
+  state.lastGraphData = null;
+  renderLocalScheduleControls();
+  document.getElementById("graphYPanel").replaceChildren();
   state._graphScrolled = false; // новый граф — нужно прокрутить к текущему времени
   if (!fromId || !toId) {
     graphWrap.innerHTML = `<div class="dashboard-empty">${escapeHtml(t("graphSelectBoth"))}</div>`;
@@ -5352,6 +5408,7 @@ async function buildGraph() {
   try {
     const res = await fetch(`/api/route-graph?from=${encodeURIComponent(fromId)}&to=${encodeURIComponent(toId)}`);
     const data = await res.json();
+    if (!isCurrent()) return;
     if (!res.ok) { graphWrap.innerHTML = `<div class="dashboard-empty">${escapeHtml(tServerError(data.error))}</div>`; return; }
     if (!data.routes || data.routes.length === 0) {
       graphWrap.innerHTML = `<div class="dashboard-empty">${escapeHtml(t("graphNoRoutes"))}</div>`;
@@ -5362,7 +5419,7 @@ async function buildGraph() {
     state.graphRouteOverrides = new Map(); // сбрасываем индивидуальный выбор маршрутов для новой пары станций
     renderGraph(data);
   } catch (err) {
-    graphWrap.innerHTML = `<div class="dashboard-empty">${t("errLoading", { msg: err.message })}</div>`;
+    if (isCurrent()) graphWrap.innerHTML = `<div class="dashboard-empty">${escapeHtml(t("errLoading", { msg: err.message }))}</div>`;
   }
 }
 
@@ -5374,6 +5431,7 @@ function renderGraphFromCache() {
 // графика уже недостаточно — они всё ещё содержат старые рейсы. Заново
 // запрашиваем данные с сервера (там черновик уже добавлен/удалён).
 async function refreshDataViews() {
+  refreshScheduleAnalysis();
   const tasks = [];
   if (state.currentStationId) tasks.push(loadSchedule().catch(() => {}));
   if (state.lastGraphData) tasks.push(buildGraph().catch(() => {}));
@@ -5412,6 +5470,7 @@ document.getElementById("graphStationsSelectNone").addEventListener("click", () 
 });
 
 function isGraphRouteVisible(route) {
+  if (!showLocalSchedule && route.isDraft) return false;
   // Фильтр типов действует всегда — даже на маршруты, включённые вручную
   // кликом по легенде (иначе скрытый тип возвращался бы через override).
   if (state.graphTypeFilter && route.type && !state.graphTypeFilter.has(route.type)) return false;
@@ -5577,32 +5636,32 @@ function renderGraph(data) {
   const conflictEvents = [];
   const tripsGeo = []; // геометрия рейсов (движущиеся перегоны) — для детекта обгонов
   for (const route of routesToShow) {
+    const edits = LocalSchedule.bindTrips(activeScheduleEdits(), route.trips.map(trip =>
+      ({ routeId: route.routeId, tripOriginMs: trip.tripOriginMs })));
     for (const trip of route.trips) {
-      const delta = getOverride(route.routeId, trip.tripOriginMs);
-      const isEdited = delta !== 0;
-      const effPoints = trip.points.map((p) => ({
-        distance: p.distance,
-        // Сырое (не "завёрнутое" в сутки) время — см. комментарий в
-        // schedule.js: это исправляет огромную "телепортирующую" линию у
-        // маршрутов, чьё расписание физически пересекает полночь.
-        // Для отображения (тултипы, подписи) formatLocal() сама делает
-        // нормализацию — здесь она не нужна и даже вредна.
-        arrivalMs: p.arrivalMs + delta,
-        departureMs: p.departureMs === null ? null : p.departureMs + delta,
-        stationId: p.stationId,
-        platformName: p.platformName,
-      }));
+      const delta = LocalSchedule.effectiveShift(edits, route.routeId, trip.tripOriginMs);
+      const offset = delta % MS_PER_DAY + LocalSchedule.draftClockOffset(route.isDraft, settings.serverTzOffsetMin);
+      const effPoints = trip.points.map(p => {
+        const moved = getPlatformOverride(p.stationId, route.routeId, trip.tripOriginMs, edits);
+        const effPlatform = data.platforms?.[p.stationId]?.includes(moved) ? moved : p.platformName;
+        return { ...p, arrivalMs: p.arrivalMs + offset, departureMs: p.departureMs == null ? null : p.departureMs + offset,
+          platformName: effPlatform, isPlatformMoved: effPlatform !== p.platformName };
+      });
+      const isEdited = delta !== 0 || effPoints.some(p => p.isPlatformMoved);
       // points отсортированы по времени: [0] — начало рейса, [last] — конец
       const pFirst = effPoints[0], pLast = effPoints[effPoints.length - 1];
       if (pFirst && pFirst.stationId) {
-        tripStarts.push({ routeId: route.routeId, t0: trip.tripOriginMs, stationId: pFirst.stationId, dist: pFirst.distance, effMs: pFirst.arrivalMs, baseMs: pFirst.arrivalMs - delta });
-        tripEnds.push({ routeId: route.routeId, revId: route.reverseRouteId, color: route.color, t0: trip.tripOriginMs, stationId: pLast.stationId, dist: pLast.distance, effMs: pLast.arrivalMs, baseMs: pLast.arrivalMs - delta });
+        tripStarts.push({ routeId: route.routeId, t0: trip.tripOriginMs, stationId: pFirst.stationId, dist: pFirst.distance, effMs: pFirst.arrivalMs, baseMs: pFirst.arrivalMs - delta % MS_PER_DAY });
+        tripEnds.push({ routeId: route.routeId, revId: route.reverseRouteId, color: route.color, t0: trip.tripOriginMs, stationId: pLast.stationId, dist: pLast.distance, effMs: pLast.arrivalMs, baseMs: pLast.arrivalMs - delta % MS_PER_DAY });
         for (const p of effPoints) {
+          const effArrival = normalizeMs(p.arrivalMs);
           conflictEvents.push({
-            key: p.stationId + "|" + (p.platformName || "?"),
             routeId: route.routeId, routeNumber: route.routeNumber || route.routeName, t0: trip.tripOriginMs,
-            arr: p.arrivalMs, end: Math.max(p.departureMs ?? p.arrivalMs, p.arrivalMs), dist: p.distance,
-            stationId: p.stationId, // нужен контекстному меню графика: где именно конфликт
+            tripOriginMs: trip.tripOriginMs, stationId: p.stationId, dist: p.distance,
+            reverseRouteId: p.reverseRouteId, reverseTripOriginMs: p.reverseTripOriginMs,
+            entryKey: LocalSchedule.tripKey(route.routeId, trip.tripOriginMs), effPlatform: p.platformName, effArrival,
+            effDeparture: p.departureMs == null ? null : effArrival + p.departureMs - p.arrivalMs,
+            dwellTimeMs: p.dwellTimeMs,
           });
         }
         // Геометрия движущихся перегонов рейса (для детекта обгонов через
@@ -5703,7 +5762,6 @@ function renderGraph(data) {
   // обратного на конечной (тот же состав) — рисуем перемычку, чтобы
   // линии читались как один непрерывный путь поезда ──
   // Заодно запоминаем такие пары: для маркеров конфликтов оборот — не конфликт.
-  const linkedPairs = new Set();
   {
     const TURN_TOL = 6 * 60000;
     const startsByStation = new Map();
@@ -5727,8 +5785,6 @@ function renderGraph(data) {
         if (Math.abs(diff) < bestDiff) { bestDiff = Math.abs(diff); best = st; }
       }
       if (!best) continue;
-      linkedPairs.add(en.routeId + ":" + en.t0 + "|" + best.routeId + ":" + best.t0);
-      linkedPairs.add(best.routeId + ":" + best.t0 + "|" + en.routeId + ":" + en.t0);
       const ds = daySnap((en.effMs + best.effMs) / 2);
       const y = yScale(en.dist);
       const chainCls = state.chainHl
@@ -5746,34 +5802,28 @@ function renderGraph(data) {
     // ── (1) Станционные конфликты: два поезда на одной платформе одной
     // станции ближе минимального интервала (обороты состава пропускаем) ──
     const groupsCf = new Map();
-    for (const ev of conflictEvents) {
-      if (!groupsCf.has(ev.key)) groupsCf.set(ev.key, []);
-      groupsCf.get(ev.key).push(ev);
+    for (const event of conflictEvents) {
+      if (!groupsCf.has(event.stationId)) groupsCf.set(event.stationId, []);
+      groupsCf.get(event.stationId).push(event);
     }
-    for (const evs of groupsCf.values()) {
-      evs.sort((a, b) => a.arr - b.arr);
-      for (let i = 0; i < evs.length; i++) {
-        const cur = evs[i];
-        for (let j = i + 1; j < evs.length; j++) {
-          const nx = evs[j];
-          if (nx.arr >= cur.end + minIntervalMs) break;
-          if (cur.routeId === nx.routeId && cur.t0 === nx.t0) continue;
-          if (linkedPairs.has(cur.routeId + ":" + cur.t0 + "|" + nx.routeId + ":" + nx.t0)) continue;
-          const gapMin = Math.round((nx.arr - cur.end) / 60000);
-          const needMin = Math.ceil((minIntervalMs - (nx.arr - cur.end)) / 60000);
-          conflicts.push({
-            kind: "station",
-            x1: xScale(cur.arr + daySnap(cur.arr)), x2: xScale(nx.arr + daySnap(nx.arr)),
-            y1: yScale(cur.dist), y2: yScale(cur.dist),
-            mx: (cur.arr + nx.arr) / 2, my: yScale(cur.dist),
-            a: cur, b: nx,
-            problem: t("gcStationProblem", { r1: cur.routeNumber, t1: formatLocal(normalizeMs(cur.arr)), r2: nx.routeNumber, t2: formatLocal(normalizeMs(nx.arr)), gap: gapMin }),
-            solution: t("gcStationSolution", { need: Math.max(1, needMin) }),
-          });
-        }
+    for (const events of groupsCf.values()) {
+      for (const { a, b, end, arrival } of LocalSchedule.conflictPairs(events, minIntervalMs)) {
+        const cur = { ...a, arr: a.effArrival, end };
+        const nx = { ...b, arr: arrival, end: arrival + Math.max((b.effDeparture ?? b.effArrival) - b.effArrival, b.dwellTimeMs || 0) };
+        const gapMin = Math.round((arrival - end) / 60000);
+        const needMin = Math.ceil((minIntervalMs - (arrival - end)) / 60000);
+        const midpoint = (cur.arr + nx.arr) / 2;
+        const shift = daySnap(midpoint);
+        conflicts.push({
+          kind: 'station',
+          x1: xScale(cur.arr + shift), x2: xScale(nx.arr + shift),
+          y1: yScale(cur.dist), y2: yScale(cur.dist), mx: midpoint, my: yScale(cur.dist),
+          a: cur, b: nx,
+          problem: t('gcStationProblem', { r1: cur.routeNumber, t1: formatLocal(cur.arr), r2: nx.routeNumber, t2: formatLocal(nx.arr), gap: gapMin }),
+          solution: t('gcStationSolution', { need: Math.max(1, needMin) }),
+        });
       }
     }
-
     // ── (2) Обгоны: два рейса В ОДНУ сторону, чьи линии ПЕРЕСЕКАЮТСЯ на
     // перегоне — задний догнал переднего и «проехал сквозь» (физически
     // встал бы ему в хвост). Считаем пересечением отрезков в осях (t,d),
@@ -5846,6 +5896,7 @@ function renderGraph(data) {
   // Ограничиваем высоту graphWrap высотой SVG чтобы скролл не уходил дальше
   graphWrap.style.maxHeight = height + "px";
   state.graphTripRefs = tripRefs;
+  renderLocalScheduleControls();
   if (!state._graphScrolled) {
     state._graphScrolled = true;
     setTimeout(scrollGraphToNow, 0);
@@ -5905,7 +5956,7 @@ function renderGraph(data) {
     requestAnimationFrame(() => { _xRaf = false; _applyXTransform(); });
   }, { passive: true });
 
-  graphLegend.innerHTML = data.routes
+  graphLegend.innerHTML = data.routes.filter(r => showLocalSchedule || !r.isDraft)
     .filter((r) => {
       if (state.graphTypeFilter && r.type && !state.graphTypeFilter.has(r.type)) return false; // фильтр типов
       if (r.overlap === "partial" && !state.showPartial) return false; // соседи — по галочке
@@ -6016,6 +6067,8 @@ graphWrap.addEventListener("mousedown", (e) => {
   if (!ref) return;
   dragState.active = true;
   dragState.kind = "graph";
+  dragState.generation = serverSwitchGeneration;
+  dragState.movedY = 0;
   dragState.refIdx = refIdx;
   dragState.routeId = ref.route.routeId;
   dragState.tripOriginMs = ref.trip.tripOriginMs;
@@ -6073,7 +6126,7 @@ function applyRouteFilters() {
   const query = document.getElementById("routeSearch").value;
   const typeFilter = document.getElementById("routeTypeFilter").value;
   const sourceFilter = document.getElementById("routeSourceFilter").value;
-  let filtered = state.routes;
+  let filtered = showLocalSchedule ? state.routes : state.routes.filter(r => !r.isDraft);
   if (typeFilter !== "all") filtered = filtered.filter((r) => r.type === typeFilter);
   if (sourceFilter === "real") filtered = filtered.filter((r) => !r.isDraft);
   if (sourceFilter === "draft") filtered = filtered.filter((r) => r.isDraft);
@@ -6141,6 +6194,16 @@ function closeRouteModal() {
   routeModalOverlay.style.display = "none";
   window.MagicData?.routeChanged();
 }
+function routePlatformEdit(stationId, routeId, tripOriginMs) {
+  if (!showLocalSchedule || !Object.hasOwn(platformOverridesMap, JSON.stringify([stationId, routeId]))) return null;
+  const stations = state.lastRouteStationSchedules;
+  const sched = stations?.get(stationId);
+  if (!sched) return null;
+  const row = stationEditBinding(sched).rows.get(LocalSchedule.tripKey(routeId, tripOriginMs));
+  if (!row) return null;
+  const projected = projectStationEntry(row, sched);
+  return projected.isPlatformMoved ? projected.effPlatform : null;
+}
 
 function routeCoordinateCopyButton(coords, axes = "") {
   const label = escapeHtml(`${t("copyBtn")} · ${t("colCoords")}${axes ? ` (${axes})` : ""}`);
@@ -6184,9 +6247,11 @@ function magicFleetSlot(data) {
 // (карточка маршрута, схема сети)
 function gotoStationSchedule(stationId) {
   const station = state.stations.find((s) => s.id === stationId);
-  switchToTab("schedule");
   state.currentStationId = stationId;
+  state._dashboardScrolled = false;
   scheduleAC.setSelected(stationId, station ? station.name : stationId);
+  window.MagicStation?.openTimetable();
+  switchToTab("schedule");
   renderNextFavorites();
   updateFavoriteBtn();
   return loadSchedule();
@@ -6232,6 +6297,7 @@ async function openRouteModal(routeId) {
     // серверный endpoint не знает о drag-сдвигах, поэтому считаем на фронтенде.
     // Для каждой станции маршрута загружаем её расписание и ищем конфликты.
     const conflictMap = new Map(); // tripOriginMs -> Set<stationId>
+    const stationSchedules = new Map();
     // Для кнопки «Сдвинуть» в новой карточке: наш рейс и его партнёры по каждому конфликту
     const conflictPairs = new Map(); // "t0|stationId" -> { me, partners[] }
 
@@ -6250,28 +6316,17 @@ async function openRouteModal(routeId) {
         const schedData = schedResults[si];
         if (!schedData || !schedData.entries) continue;
         const stationId = stationIds[si];
-        // Применяем override к entry для корректного effArrival
-        const processed = schedData.entries.map((e) => {
-          const delta = getOverride(e.routeId, e.tripOriginMs);
-          const effArrival = normalizeMs(e.arrivalMs + delta);
-          const effDeparture = e.departureMs === null ? null : normalizeMs(e.departureMs + delta);
-          // entryKey нужен для computeConflicts
-          const entryKey = `${e.routeId}:${e.tripOriginMs}:${e.platformName}`;
-          return { ...e, effArrival, effDeparture, delta, entryKey };
-        });
-        const { conflictKeys, details } = computeConflicts(processed, minIntervalMs);
-        // Из найденных конфликтных ключей берём те, что относятся к нашему маршруту.
-        // Ключ формата "routeId:tripOriginMs:platformName" — используем startsWith для фильтрации.
-        for (const key of conflictKeys) {
-          if (typeof key !== "string" || !key.startsWith(routeId + ":")) continue;
-          const parts = key.split(":");
-          if (parts.length < 2) continue;
-          const t0 = Number(parts[1]);
-          if (isNaN(t0)) continue;
+        stationSchedules.set(stationId, schedData);
+        const processed = schedData.entries.filter(e => showLocalSchedule || !e.isDraft)
+          .map(e => projectStationEntry(e, schedData));
+        const { details } = computeConflicts(processed, minIntervalMs);
+        for (const me of processed) {
+          const partners = details.get(me.entryKey);
+          if (me.routeId !== routeId || !partners) continue;
+          const t0 = me.tripOriginMs;
           if (!conflictMap.has(t0)) conflictMap.set(t0, new Set());
           conflictMap.get(t0).add(stationId);
-          const me = processed.find((e) => e.entryKey === key);
-          if (me) conflictPairs.set(`${t0}|${stationId}`, { me, partners: (details && details.get(key)) || [] });
+          conflictPairs.set(t0 + "|" + stationId, { me, partners });
         }
       }
     }
@@ -6291,6 +6346,7 @@ async function openRouteModal(routeId) {
     state.lastRouteRawDraft = rawDraft;
     state.lastRouteConflictedTrips = conflictedTrips;
     state.lastRouteConflictPairs = conflictPairs;
+    state.lastRouteStationSchedules = stationSchedules;
     renderRouteModal(detail, timetable, rawDraft, conflictedTrips);
   } catch (err) {
     if (generation === routeModalGeneration) {
@@ -6731,7 +6787,7 @@ function renderRouteModal(data, timetable, rawDraft, conflictedTrips) {
   if (timetable && timetable.trips.length) {
     const headerCols = timetable.trips
       .map((trip, i) => {
-        const delta = getOverride(data.id, trip.tripOriginMs);
+        const delta = LocalSchedule.effectiveShift(timetableEdits(timetable, data.id), data.id, trip.tripOriginMs);
         const edited = delta !== 0;
         const effMs = normalizeMs(trip.tripOriginMs + delta);
         const tripConflictStations = conflictedTrips.get ? conflictedTrips.get(trip.tripOriginMs) : null;
@@ -6759,7 +6815,7 @@ function renderRouteModal(data, timetable, rawDraft, conflictedTrips) {
       : "";
     const deviationRow = timetable.trips
       .map((trip, ti) => {
-        const edited = getOverride(data.id, trip.tripOriginMs) !== 0;
+        const edited = LocalSchedule.effectiveShift(timetableEdits(timetable, data.id), data.id, trip.tripOriginMs) !== 0;
         return `<td class="${deviationClass(trip.deviationMs)} ${edited ? "timetable-cell-edited" : ""}${ti === tripNow.curIdx ? " tt-cur" : ""}">${formatDeviation(trip.deviationMs)}</td>`;
       })
       .join("");
@@ -6776,8 +6832,9 @@ function renderRouteModal(data, timetable, rawDraft, conflictedTrips) {
       .map((st, stIdx) => {
         const cells = timetable.trips
           .map((trip, ti) => {
-            const delta = getOverride(data.id, trip.tripOriginMs);
-            const edited = delta !== 0;
+            const delta = LocalSchedule.effectiveShift(timetableEdits(timetable, data.id), data.id, trip.tripOriginMs);
+            const platform = routePlatformEdit(st.stationId, data.id, trip.tripOriginMs);
+            const edited = delta !== 0 || platform !== null;
             const raw = trip.times[stIdx];
             // Опоздание показываем ТОЛЬКО там, куда поезд ещё не доехал: на
             // пройденных станциях время уже состоялось, и «(+5)» там врёт.
@@ -6801,7 +6858,8 @@ function renderRouteModal(data, timetable, rawDraft, conflictedTrips) {
             const devParen = formatDeviationParen(devShown);
             const devSpan = devParen ? ` <span class="${deviationClass(devShown)} tt-dev">${devParen}</span>` : "";
             const curCls = (ti === tripNow.curIdx ? " tt-cur" : "") + (reached ? " tt-passed" : "");
-            return `<td class="${edited ? "timetable-cell-edited" : ""}${cellHasConflict ? " tt-has-conflict" : ""}${curCls}" data-goto-station="${escapeHtml(st.stationId)}" data-goto-time="${actualMs}" style="cursor:pointer">${cellIcon}${formatUtc(plannedMs)}${devSpan}${edited ? `<span class="cell-edited-label">${escapeHtml(t("editedLabel"))}</span>` : ""}</td>`;
+            const marker = platform ? t("nextPlatformN", { p: platform }) : t("editedLabel");
+            return `<td class="${edited ? "timetable-cell-edited" : ""}${cellHasConflict ? " tt-has-conflict" : ""}${curCls}" data-goto-station="${escapeHtml(st.stationId)}" data-goto-time="${actualMs + LocalSchedule.draftClockOffset(data.isDraft, settings.serverTzOffsetMin)}" style="cursor:pointer">${cellIcon}${formatUtc(plannedMs)}${devSpan}${edited ? `<span class="cell-edited-label">${escapeHtml(marker)}</span>` : ""}</td>`;
           })
           .join("");
         return `<tr><td class="station-col" data-goto-station="${escapeHtml(st.stationId)}">${escapeHtml(st.stationName)}</td>${cells}</tr>`;
@@ -6903,17 +6961,17 @@ function renderRouteModal(data, timetable, rawDraft, conflictedTrips) {
   }
 
   // #8: клик по станции в списке остановок -> расписание этой станции
-  document.querySelectorAll("[data-goto-station]").forEach((el) => {
+  document.getElementById("routeModalBody").querySelectorAll("[data-goto-station]").forEach((el) => {
     el.addEventListener("click", event => {
       if (event.target.closest("[data-coords]")) return;
       const stationId = el.dataset.gotoStation;
       const gotoTimeMs = el.dataset.gotoTime ? Number(el.dataset.gotoTime) : null;
       closeRouteModal();
       gotoStationSchedule(stationId).then(() => {
-        if (gotoTimeMs == null) return;
+        if (gotoTimeMs == null || state.currentStationId !== stationId) return;
         // Прокручиваем дашборд к нужному времени
         const pxPerHour = state.dashPxPerHour;
-        const scrollPx = (gotoTimeMs / 3600000) * pxPerHour - window.innerWidth / 3;
+        const scrollPx = (toDisplayMs(gotoTimeMs) / 3600000) * pxPerHour - window.innerWidth / 3;
         const scrollEl = document.getElementById("gridScroll");
         if (scrollEl) scrollEl.scrollLeft = Math.max(0, scrollPx);
       });
@@ -7566,6 +7624,7 @@ function initSettingsUI() {
   // renderServerList и getServerList определены глобально
 
   async function applyServerUrl(url) {
+    rememberScheduleEdits();
     const generation = ++serverSwitchGeneration;
     serverSwitching = true;
     homeStatus = null;
@@ -7574,20 +7633,28 @@ function initSettingsUI() {
     window.HomeDispatch?.render();
     closeRouteModal();
     window.MagicData?.profileChanging();
+    window.MagicStation?.profileChanging();
     window.MagicMap?.profileChanging();
     window.MagicSettings?.reset();
+    window.NetworkScheme?.profileChanging();
+    window.BoardEditor?.profileChanging();
+    closeDraftForm();
     try {
+      await pendingPrefs;
+      if (generation !== serverSwitchGeneration) return;
       const res = await fetch("/api/server-url", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url }),
       });
       if (!res.ok) throw new Error("HTTP " + res.status);
-      const { url: selectedUrl } = await res.json();
+      const { url: selectedUrl, revision, dimension } = await res.json();
       if (generation !== serverSwitchGeneration) return;
       settings.serverUrl = selectedUrl;
+      profileRevision = revision;
+      profileDimension = dimension;
+      activateScheduleEdits();
       settings.serverList = [...new Set((settings.serverList || []).map(item => item === url ? selectedUrl : item))];
-      savePrefsToServer();
       if (serverUrlHint) { serverUrlHint.textContent = t("serverUrlSaved"); serverUrlHint.style.color = "var(--green)"; }
       // POST /api/server-url уже дождался первого опроса нового сервера
       // (см. server.js/poller.restart), поэтому данные готовы — сбрасываем
@@ -7603,16 +7670,22 @@ function initSettingsUI() {
       state.lastAnalytics = [];
       state._conflictedStations = new Map();
       state._conflictedRoutes = new Map();
+      state._liveDelays = [];
       _conflictScan = { at: 0, stations: [], running: null };
       _arrivalsCache.clear();
       _depIdxCache.clear();
       clearTimeout(_carsCacheSaveTimer);
       loadCarsCacheFromStorage(); // кеш составов — свой на каждый сервер
       // Старый выбранный текст в полях больше не соответствует новому серверу
-      ["stationInput", "graphFromInput", "graphToInput"].forEach((id) => {
-        const inp = document.getElementById(id);
-        if (inp) inp.value = "";
-      });
+      for (const autocomplete of [scheduleAC, graphFromAC, graphToAC]) autocomplete.setSelected(null, "");
+      renderDashboardFromCache();
+      updateScheduleMeta();
+      graphWrap.innerHTML = `<div class="dashboard-empty">${escapeHtml(t("graphSelectBoth"))}</div>`;
+      graphLegend.replaceChildren();
+      for (const id of ["graphYPanel", "graphStationFilterList", "graphTypeFilterList", "problemsContent"]) {
+        document.getElementById(id)?.replaceChildren();
+      }
+      applyRouteFilters();
       await Promise.all([loadStations(), loadRoutes()]);
       if (generation !== serverSwitchGeneration) return;
       renderNextFavorites();
@@ -7626,9 +7699,11 @@ function initSettingsUI() {
     } finally {
       if (generation === serverSwitchGeneration) {
         serverSwitching = false;
+        if (prefsReady) savePrefsToServer();
         refreshStatus();
         window.MagicSettings?.refresh();
         window.MagicData?.profileChanged();
+        window.MagicStation?.profileChanged();
         window.MagicMap?.profileChanged();
       }
     }
@@ -7715,6 +7790,7 @@ function initSettingsUI() {
     serverTzSelect.value = String(settings.serverTzOffsetMin || 0);
     serverTzSelect.onchange = () => {
       settings.serverTzOffsetMin = Number(serverTzSelect.value);
+      refreshScheduleAnalysis();
       savePrefsToServer();
       refreshAllViews();
     };
@@ -7742,6 +7818,7 @@ window.addEventListener("languagechange", () => {
 
 function refreshAllViews() {
   applyI18n();
+  if (document.getElementById("tab-problems").classList.contains("active")) void renderProblems();
   renderNextFavorites();
   if (document.getElementById("serverListSelect")) renderServerList();
   initSettingsUI();
@@ -7823,15 +7900,15 @@ function networkSchemePrefsFields() {
 }
 
 function buildPrefsPayload() {
-  return JSON.stringify({
+  rememberScheduleEdits();
+  prefsSequence = Math.max(Date.now() * 1000, prefsSequence + 1);
+  return JSON.stringify({ revision: profileRevision, sequence: prefsSequence, legacyBrowser: legacyBrowserScheduleEdits, prefs: {
     favorites, favoriteRoutes,
     langMode: settings.langMode,
     tzMode: settings.tzMode,
     serverTzOffsetMin: settings.serverTzOffsetMin,
     minIntervalMin: state.minIntervalMin,
-    overridesV2: overridesList,
-    routeOverrides: routeOverridesMap,
-    platformOverrides: platformOverridesMap,
+    scheduleEditsByProfile,
     notifConflict: settings.notifConflict,
     notifDelay: settings.notifDelay,
     notifOnlyFav: settings.notifOnlyFav,
@@ -7845,7 +7922,7 @@ function buildPrefsPayload() {
     magicAddresses: settings.magicAddresses,
     ...boardEditorPrefsFields(),
     ...networkSchemePrefsFields(),
-  });
+  } });
 }
 // ============================================================
 // Диагностический отчёт (кнопка «Отчёт для баг-репорта» в настройках).
@@ -7891,8 +7968,11 @@ async function buildDiagnosticReport() {
   line("Effective language", currentLang());
   line("TZ mode", settings.tzMode);
   line("Server TZ offset (min)", settings.serverTzOffsetMin);
-  line("MTR server URL", settings.serverUrl || "(default)");
-  line("Server list", JSON.stringify(settings.serverList || []));
+  const originOnly = value => {
+    try { return new URL(value).origin; } catch { return "(invalid address)"; }
+  };
+  line("MTR server origin", settings.serverUrl ? originOnly(settings.serverUrl) : "(default)");
+  line("Server origins", JSON.stringify((settings.serverList || []).map(originOnly)));
   line("Min interval (min)", state.minIntervalMin);
   line("Beta updates", settings.betaUpdates);
   line("Notifications", `conflict=${settings.notifConflict} delay=${settings.notifDelay} onlyFav=${settings.notifOnlyFav} cooldown=${settings.notifCooldownMin} threshold=${settings.delayThresholdMin}`);
@@ -7912,7 +7992,9 @@ async function buildDiagnosticReport() {
   if (_diagLog.length) L.push(..._diagLog);
   else L.push("(none captured)");
 
-  return L.join("\n");
+  return L.join("\n")
+    .replace(/https?:\/\/[^\s<>"']+/gi, originOnly)
+    .replace(/((?:MAGIC_SESSION|MTR_MAGIC_CLIENT|"?(?:code|token|cookie|authorization)"?)[=:]\s*)[^\r\n,;}]+/gi, "$1[redacted]");
 }
 
 async function downloadDiagnosticReport() {
@@ -7951,11 +8033,12 @@ function setStatusToast(msg) {
   setTimeout(() => { badge.textContent = prev; badge.className = prevClass; }, 4000);
 }
 
-window.addEventListener("beforeunload", () => {
+function savePrefsOnExit() {
+  if (!prefsReady || serverSwitching) return;
   const payload = buildPrefsPayload();
   // В Electron — через contextBridge API (надёжнее)
   if (window.electronAPI?.savePrefsSync) {
-    try { window.electronAPI.savePrefsSync(payload); } catch {}
+    try { if (window.electronAPI.savePrefsSync(payload)) return; } catch {}
   }
   // Fallback: синхронный XHR
   try {
@@ -7964,7 +8047,8 @@ window.addEventListener("beforeunload", () => {
     xhr.setRequestHeader("Content-Type", "application/json");
     xhr.send(payload);
   } catch {}
-});
+}
+window.addEventListener("beforeunload", savePrefsOnExit);
 
 
 // Показ changelog при обновлении
@@ -7976,24 +8060,21 @@ function showChangelogModal(version, notes) {
   var modal = document.createElement("div");
   modal.style.cssText = "background:var(--panel);border:1px solid var(--border);border-radius:12px;max-width:560px;width:100%;max-height:80vh;overflow-y:auto;padding:28px;position:relative";
   var html = text.split("\n").map(function(line) {
-    if (line.startsWith("## ")) return "<h2 style=\"margin:0 0 12px;font-size:17px\">" + line.slice(3) + "</h2>";
-    if (line.startsWith("### ")) return "<h3 style=\"margin:10px 0 4px;font-size:13px;color:var(--accent)\">" + line.slice(4) + "</h3>";
-    if (line.startsWith("**") && line.endsWith("**") && line.length > 4) return "<p style=\"margin:8px 0 2px;font-weight:600;font-size:13px\">" + line.slice(2,-2) + "</p>";
+    if (line.startsWith("## ")) return "<h2 style=\"margin:0 0 12px;font-size:17px\">" + escapeHtml(line.slice(3)) + "</h2>";
+    if (line.startsWith("### ")) return "<h3 style=\"margin:10px 0 4px;font-size:13px;color:var(--accent)\">" + escapeHtml(line.slice(4)) + "</h3>";
+    if (line.startsWith("**") && line.endsWith("**") && line.length > 4) return "<p style=\"margin:8px 0 2px;font-weight:600;font-size:13px\">" + escapeHtml(line.slice(2,-2)) + "</p>";
     if (line.trim() === "") return "<br>";
-    return "<p style=\"margin:0 0 3px;font-size:12px;color:var(--muted)\">" + line + "</p>";
+    return "<p style=\"margin:0 0 3px;font-size:12px;color:var(--muted)\">" + escapeHtml(line) + "</p>";
   }).join("");
   const closeLabel = escapeHtml(t("closeDialog"));
   modal.innerHTML = "<button aria-label=\"" + closeLabel + "\" onclick=\"this.closest(\'[data-cl]\').remove()\" style=\"position:absolute;top:12px;right:12px;background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer\">\u2715</button>"
-    + "<div style=\"font-size:11px;color:var(--accent);font-weight:700;margin-bottom:8px;letter-spacing:1px\">v" + version + "</div>"
+    + "<div style=\"font-size:11px;color:var(--accent);font-weight:700;margin-bottom:8px;letter-spacing:1px\">v" + escapeHtml(version) + "</div>"
     + "<div>" + html + "</div>"
     + "<div style=\"margin-top:20px;text-align:right\"><button onclick=\"this.closest(\'[data-cl]\').remove()\" style=\"background:var(--accent);color:#fff;border:none;border-radius:6px;padding:8px 20px;font-size:13px;cursor:pointer\">" + closeLabel + "</button></div>";
   overlay.setAttribute("data-cl","1");
   overlay.appendChild(modal);
   document.body.appendChild(overlay);
   overlay.addEventListener("click", function(e) { if (e.target === overlay) overlay.remove(); });
-}
-if (window.electronAPI && window.electronAPI.onChangelog) {
-  window.electronAPI.onChangelog(function(d) { showChangelogModal(d.version, d.notes); });
 }
 
 
@@ -8009,11 +8090,15 @@ if (window.electronAPI && window.electronAPI.onChangelog) {
   try {
     const response = await fetch("/api/server-url");
     if (response.ok) {
-      const { url } = await response.json();
+      const { url, revision, dimension } = await response.json();
       if (currentServerKey() !== url) settings.serverUrl = url;
+      profileRevision = revision;
+      profileDimension = dimension;
       if (!getServerList().includes(url)) settings.serverList = [...getServerList(), url];
     }
   } catch {}
+  activateScheduleEdits();
+  if (legacyBrowserScheduleEdits) savePrefsToServer();
   try { loadCarsCacheFromStorage(); } catch (e) {}
   try { applyI18n(); } catch (e) { console.error("applyI18n failed:", e); }
   try { initSettingsUI(); } catch (e) { console.error("initSettingsUI failed:", e); }
@@ -8098,40 +8183,20 @@ let favoriteRoutes = [];
 
 // Сохраняем все пользовательские настройки на сервер (файл prefs.json в DATA_DIR)
 // чтобы они переживали перезапуск Electron-приложения.
-async function savePrefsToServer() {
-  try {
-    await fetch("/api/prefs", {
+function savePrefsToServer() {
+  if (!prefsReady || serverSwitching) return pendingPrefs;
+  const body = buildPrefsPayload();
+  pendingPrefs = pendingPrefs.then(async () => {
+    try {
+      const response = await fetch("/api/prefs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        favorites,
-        favoriteRoutes,
-        langMode: settings.langMode,
-        tzMode: settings.tzMode,
-        serverTzOffsetMin: settings.serverTzOffsetMin,
-        minIntervalMin: state.minIntervalMin,
-        overridesV2: overridesList,
-        routeOverrides: routeOverridesMap,
-        platformOverrides: platformOverridesMap,
-        serverUrl: settings.serverUrl,
-        serverList: settings.serverList || [],
-        magicAddresses: settings.magicAddresses,
-        // Настройки уведомлений: раньше их тут не было — POST /api/prefs
-        // перезаписывает файл целиком, и галочки «слетали» при обычном
-        // сохранении (см. гочу про buildPrefsPayload в CLAUDE.md).
-        notifConflict: settings.notifConflict,
-        notifDelay: settings.notifDelay,
-        notifOnlyFav: settings.notifOnlyFav,
-        notifCooldownMin: settings.notifCooldownMin,
-        delayThresholdMin: settings.delayThresholdMin,
-        betaUpdates: settings.betaUpdates,
-        navCollapsed: settings.navCollapsed,
-        routeMarkers: settings.routeMarkers,
-        ...boardEditorPrefsFields(),
-        ...networkSchemePrefsFields(),
-      }),
-    });
-  } catch (e) { console.warn("savePrefsToServer failed:", e.message); }
+      body,
+      });
+      if (!response.ok && response.status !== 409) throw new Error(String(response.status));
+    } catch (e) { console.warn("savePrefsToServer failed:", e.message); }
+  });
+  return pendingPrefs;
 }
 async function loadPrefsFromServer() {
   try {
@@ -8144,9 +8209,23 @@ async function loadPrefsFromServer() {
     if (p.tzMode !== undefined) settings.tzMode = p.tzMode;
     if (p.serverTzOffsetMin !== undefined) settings.serverTzOffsetMin = Number(p.serverTzOffsetMin);
     if (Number.isFinite(p.minIntervalMin)) state.minIntervalMin = p.minIntervalMin;
-    if (Array.isArray(p.overridesV2)) { overridesList = p.overridesV2; }
-    if (p.routeOverrides) routeOverridesMap = p.routeOverrides;
-    if (p.platformOverrides) platformOverridesMap = p.platformOverrides;
+    if (p.scheduleEditsByProfile && typeof p.scheduleEditsByProfile === "object" && !Array.isArray(p.scheduleEditsByProfile)) {
+      scheduleEditsByProfile = p.scheduleEditsByProfile;
+    }
+    unassignedScheduleEdits = Array.isArray(p.unassignedScheduleEdits) ? p.unassignedScheduleEdits : [];
+    try {
+      const browserArchive = {};
+      for (const [key, storageKey] of [["overridesV2", "mtr_overrides_v2"], ["routeOverrides", "mtr_route_overrides"],
+        ["platformOverrides", "mtr_platform_overrides"]]) {
+        const source = localStorage.getItem(storageKey);
+        if (source !== null) {
+          try { browserArchive[key] = JSON.parse(source); }
+          catch { browserArchive[key] = source; }
+        }
+      }
+      if (Object.keys(browserArchive).length) legacyBrowserScheduleEdits = browserArchive;
+    } catch {}
+    prefsReady = true;
     if (p.serverUrl) settings.serverUrl = p.serverUrl;
     if (Array.isArray(p.serverList)) settings.serverList = p.serverList;
     if (p.magicAddresses && typeof p.magicAddresses === "object" && !Array.isArray(p.magicAddresses)) {
@@ -8402,12 +8481,8 @@ function renderNearestTrains() {
     } else {
       etaHtml = `<span class="nb-eta">${minsAway} ${t("nearestMin")}</span>`;
     }
-    const effectiveDev = getEffectiveDeviation(e.routeId, e.deviationMs);
-    const isLive = _arrivalsCache.get(e.routeId)?.realtime === true;
-    // effArrival УЖЕ содержит отклонение (времена из API приходят с учётом
-    // задержки). Заменяем вшитое e.deviationMs на актуальное effectiveDev,
-    // а не прибавляем поверх — иначе опоздание учитывается дважды.
-    const actualMs = normalizeMs(e.effArrival - (e.deviationMs || 0) + effectiveDev);
+    const effectiveDev = e.deviationMs || 0;
+    const isLive = !e.isDraft && _arrivalsCache.get(e.routeId)?.realtime === true;
     const hasDelay = Math.abs(effectiveDev) > 60000;
     const delayHtml = hasDelay
       ? `<span class="${effectiveDev > 0 ? "dev-pos" : "dev-neg"}">${effectiveDev > 0 ? "+" : ""}${Math.round(effectiveDev / 60000)} ${t("nearestMin")}${isLive ? " 🔴" : ""}</span>`
@@ -8418,21 +8493,13 @@ function renderNearestTrains() {
     const lastStop = routeFull?.stations?.[routeFull.stations.length - 1];
     const lastStName = lastStop ? state.stations?.find(s => s.id === lastStop.id)?.name : null;
     const terminus = route?.terminus || lastStName || "—";
-    // Платформа: берём из arrivals (точнее) если есть, иначе из расписания
-    const liveEntry = _arrivalsCache.get(e.routeId);
-    const livePlatform = liveEntry?.platformName;
-    const platformLabel = livePlatform || e.platformName || "—";
-    // Отправление показываем ПЛАНОВОЕ: времена (и depData.departureMs, и
-    // e.effDeparture) приходят с уже вшитым отклонением — вычитаем его.
-    const depData = getDepartureData(e.routeId, e.arrivalMs);
-    const depTimeHtml = depData?.departureMs != null
-      ? formatLocal(normalizeMs(depData.departureMs - (depData.deviation || 0)))
-      : (e.effDeparture !== null ? formatLocal(normalizeMs(e.effDeparture - (e.deviationMs || 0))) : `<span class="nb-muted">—</span>`);
+    const platformLabel = e.effPlatform || "—";
+    const depTimeHtml = e.effDeparture === null ? '<span class="nb-muted">—</span>' : formatLocal(e.effDeparture - effectiveDev);
     return `<tr class="nb-row" data-route-id="${escapeHtml(e.routeId)}">
       <td>${routeMarker(e.routeType, e.color, e.routeNumber, "md")}${routeMarkerShowsNumber(e.routeType) && e.routeNumber ? "" : `<b>${escapeHtml(e.routeNumber || e.routeName)}</b>`}</td>
       <td class="nb-terminus">${escapeHtml(terminus)}</td>
       ${nearestPlatformCell(platformLabel)}
-      <td>${formatLocal(hasDelay ? actualMs : e.effArrival)}</td>
+      <td>${formatLocal(e.effArrival)}</td>
       <td>${depTimeHtml}</td>
       <td>${etaHtml}</td>
       <td>${delayHtml}</td>
@@ -8676,12 +8743,12 @@ function getEffectiveDeviation(routeId, plannedDeviationMs) {
         { divider: true },
         { label: t("ctxResetTrip"), action: "resetTrip" },
       ] : []),
-      ...(hasRouteOverride(ctxEntry.routeId) ? [
+      ...(showLocalSchedule && hasRouteOverride(ctxEntry.routeId) ? [
         { label: t("ctxResetRoute"), action: "resetRoute" },
       ] : []),
     ];
 
-    if (conflicts.length) {
+    if (showLocalSchedule && conflicts.length) {
       const MAX_SUGGESTIONS = 6; // на графике рейс конфликтует на многих станциях
       const suggestions = [];
       for (const other of conflicts) {
@@ -8761,7 +8828,7 @@ function getEffectiveDeviation(routeId, plannedDeviationMs) {
           if (routeDelta !== 0) {
             // Маршрут сдвинут целиком — компенсируем для этого рейса
             // setOverride(tripDelta = -routeDelta) → эффективный сдвиг = 0
-            setOverride(saved.routeId, saved.tripOriginMs, -routeDelta);
+            setOverride(saved.routeId, saved.tripOriginMs, 0);
           } else {
             removeOverride(saved.routeId, saved.tripOriginMs);
           }

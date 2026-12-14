@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="layout.css">
 <link rel="stylesheet" href="magicMap.css">
+<link rel="stylesheet" href="magicStation.css">
 <script src="titlebar.js"></script>
 </head>
 <body>
@@ -18,7 +19,8 @@
     </div>
     <!-- Новый вид: переключатель «Табло / График» и инструменты раздела (переносятся сюда из .controls вкладки) -->
     <div class="nx-seg next-view-seg" role="tablist">
-      <button type="button" data-next-goto="schedule" data-i18n="nextNavSchedule">Табло станции</button>
+      <button type="button" data-next-goto="schedule" aria-controls="stationTimetablePanel" data-i18n="nextNavSchedule">Табло станции</button>
+      <button type="button" id="stationTracksTab" aria-controls="stationTracksPanel" aria-pressed="false" data-i18n="trackView" hidden>Схема путей</button>
       <button type="button" data-next-goto="graph" data-i18n="tabGraph">График движения</button>
     </div>
     <div class="next-head-tools" id="nextHeadTools">
@@ -26,7 +28,26 @@
       <span class="nx-help" id="nextHelp" hidden><button type="button" class="nx-help-btn" data-i18n-aria-label="helpLabel">?</button><span class="nx-help-pop" id="nextHelpPop" role="tooltip"></span></span>
     </div>
     <div id="statusBadge" class="status-badge">Подключение...</div>
+    <div id="localScheduleControls" hidden>
+      <button type="button" id="scheduleServerView" data-i18n="localSourceServer">Данные сервера</button>
+      <button type="button" id="scheduleLocalView" data-i18n="localSourceEdits">Локальный вариант</button>
+      <button type="button" id="scheduleEditsOpen" data-i18n="localEditsTitle">Список правок</button>
+      <span id="scheduleLocalStatus"></span>
+      <span id="scheduleEditsCount"></span>
+    </div>
   </header>
+  <dialog id="scheduleEditsDialog" aria-labelledby="scheduleEditsHeading">
+    <h2 id="scheduleEditsHeading" data-i18n="localEditsTitle">Список правок</h2>
+    <p id="scheduleEditsProfile"></p>
+    <p data-i18n="localEditsHint"></p>
+    <p id="scheduleEditsArchive" hidden></p>
+    <ul id="scheduleEditsRows"></ul>
+    <p id="scheduleEditsEmpty" data-i18n="localEditsEmpty" hidden></p>
+    <div class="schedule-edits-actions">
+      <button type="button" id="scheduleEditsReset" data-i18n="localResetProfile"></button>
+      <form method="dialog"><button data-i18n="localClose">Закрыть</button></form>
+    </div>
+  </dialog>
 
   <nav class="tabs" id="appNavigation">
     <div class="next-brand">
@@ -129,7 +150,7 @@
       </div>
       <p class="hint" id="scheduleMeta"></p>
 
-      <div class="layout-with-sidebar">
+      <div class="layout-with-sidebar" id="stationTimetablePanel">
         <aside class="sidebar" id="dashboardSidebar">
           <div class="nx-ph">
             <span data-i18n="nextFilters">Фильтры</span>
@@ -200,7 +221,6 @@
             </div>
             <button type="button" id="nextDashNow" data-i18n="nextNow">Сейчас</button>
             <div class="nx-seg nx-zoom-seg" id="nextDashZoom"></div>
-            <span class="nx-fill"></span>
             <span class="nx-chip bad" id="nextDashConflicts"></span>
             <span class="nx-chip warn" id="nextDashLate"></span>
             <span class="nx-chip live" id="nextDashDrafts"></span>
@@ -226,7 +246,6 @@
             <span><i class="lg-moved"></i><span data-i18n="platformMovedLabel">платф. изменена</span></span>
             <span><i class="lg-edited"></i><span data-i18n="nextLgEdited">сдвинут вручную</span></span>
             <span><i class="lg-draft"></i><span data-i18n="nextLgDraft">пробный</span></span>
-            <span class="nx-fill"></span>
             <span id="nextBoardTz"></span>
           </div>
           </div>
@@ -251,6 +270,39 @@
             <div class="nx-conflict-list" id="nextConflictList"></div>
           </div>
           </div>
+        </div>
+      </div>
+      <div id="stationTracksPanel" class="station-tracks" hidden>
+        <div class="station-tracks-map">
+          <p id="stationTracksEmpty" role="status" hidden></p>
+          <span class="station-tracks-north" data-i18n="trackNorth">↑ С</span>
+          <svg id="stationTracksSvg" role="group" data-i18n-aria-label="trackView"></svg>
+        </div>
+        <div class="station-tracks-timeline">
+          <div class="station-tracks-controls">
+            <button type="button" id="stationTracksNow" data-i18n="nextNow">Сейчас</button>
+            <button type="button" id="stationTracksPlay" data-i18n="trackPlay">Воспроизвести</button>
+            <span id="stationTracksMode"></span>
+            <output id="stationTracksTime" for="stationTracksSlider"></output>
+          </div>
+          <div class="station-tracks-ruler">
+            <div id="stationTracksNotches" aria-hidden="true"></div>
+            <input id="stationTracksSlider" type="range" min="-86400" max="86400" step="5" value="0" data-i18n-aria-label="trackTimeline">
+          </div>
+          <div class="station-tracks-labels">
+            <span data-i18n="trackHistory">Запись · 24 ч</span>
+            <span data-i18n="nextNow">Сейчас</span>
+            <span data-i18n="trackForecast">Прогноз · 24 ч</span>
+          </div>
+          <p id="stationTracksStatus" class="hint small" role="status"></p>
+        </div>
+        <div id="stationTracksDetails">
+          <select id="stationTracksTrainPicker" data-i18n-aria-label="trackChooseTrain" hidden></select>
+          <div id="stationTracksSelection" hidden>
+            <span id="stationTracksTrain"></span>
+            <button type="button" id="stationTracksRoute" data-i18n="schemeOpenRoute" hidden></button>
+          </div>
+          <div id="stationTracksEvents"></div>
         </div>
       </div>
       <div id="entryTooltip" class="entry-tooltip" style="display:none;"></div>
@@ -1004,6 +1056,7 @@
   <script src="guide-pt.js"></script>
   <script src="guide-cs.js"></script>
   <script src="guide-magic.js"></script>
+  <script src="localSchedule.js"></script>
   <script src="app.js"></script>
   <script src="magicSettings.js"></script>
   <script src="magicData.js"></script>
@@ -1017,5 +1070,7 @@
   <script src="homeVanilla.js"></script>
   <script src="i18n-magic.js"></script>
   <script src="i18n-extra.js"></script>
+  <script src="i18n-local-schedule.js"></script>
+  <script src="magicStation.js"></script>
 </body>
 </html>

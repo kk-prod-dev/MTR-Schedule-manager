@@ -1,4 +1,5 @@
 const DAY_MS = 86400000;
+const { createStationView, forecasts, forecastTimetable, stationApproaches, stationTimetable } = require("./magicStation");
 const REFRESH_MS = 5000;
 const STALE_MS = 30000;
 const MAX_SNAPSHOTS = 128;
@@ -36,6 +37,8 @@ function mapLines(body) {
   const stations = readRows(body?.stations, mapStation).filter(Boolean);
   const lines = readRows(body?.lines, row => ({
     id: reference(row.id, 2),
+    paths: Array.isArray(row.path) ? row.path.filter(Array.isArray).map(segment =>
+      segment.filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))) : [],
     stops: Array.isArray(row.stops) ? row.stops.filter(isRecord).flatMap(stop => {
       const point = position(stop);
       return point ? [{ ...point, y: finite(stop.y), stationId: reference(stop.stationId), platformId: reference(stop.platformId, 2),
@@ -69,13 +72,14 @@ function arrivalBoard(body) {
       destination: text(row.destination),
       platformName: text(row.platformName),
       cars: count(row.cars),
+      ...(typeof row.terminating === "boolean" ? { terminating: row.terminating } : {}),
     };
   });
   return {
     now,
     arrivals: arrivals.filter(row =>
-      (row.arrival ?? row.departure) <= now + DAY_MS && (row.departure ?? row.arrival) >= now
-    ).sort((a, b) => (a.arrival ?? a.departure) - (b.arrival ?? b.departure)),
+      (row.departure ?? row.arrival) <= now + DAY_MS && (row.departure ?? row.arrival) >= now
+    ).sort((a, b) => (a.departure ?? a.arrival) - (b.departure ?? b.arrival)),
   };
 }
 
@@ -135,7 +139,21 @@ function fleetNextStops(platformIds, layout, topology) {
     .map(stop => ({ id: stop.platformId, stationId: stop.stationId, name: stop.name, x: stop.x, y: stop.y, z: stop.z }))));
   const stations = new Map(layout.stations.map(row => [row.id, row.name]));
   const topologyStations = new Map((topology?.stations || []).map(row => [reference(row.id, 1), text(row.name)]));
-  const topologyStops = (topology?.routes || []).flatMap(route => route.stations || []);
+  const heightsByPosition = new Map();
+  const pointKey = (id, x, z) => JSON.stringify([id, x, z]);
+  const wantedPositions = new Set([...stops.values()].filter(stop => stop && stop.y === null)
+    .map(stop => pointKey(stop.stationId, stop.x, stop.z)));
+  if (wantedPositions.size) {
+    for (const route of topology?.routes || []) {
+      for (const stop of route.stations || []) {
+        if (!Number.isFinite(stop.y)) continue;
+        const key = pointKey(reference(stop.id, 1), stop.x, stop.z);
+        if (!wantedPositions.has(key)) continue;
+        if (!heightsByPosition.has(key)) heightsByPosition.set(key, stop.y);
+        else if (heightsByPosition.get(key) !== stop.y) heightsByPosition.set(key, null);
+      }
+    }
+  }
   const result = new Map();
   for (const [platformId, stop] of stops) {
     if (!stop) continue;
@@ -143,9 +161,7 @@ function fleetNextStops(platformIds, layout, topology) {
     if (!name) continue;
     // Livemap often supplies only X/Z. Use an altitude only if the MTR map
     // agrees on the station and the exact platform position.
-    const heights = new Set(topologyStops.filter(row => reference(row.id, 1) === stop.stationId &&
-      row.x === stop.x && row.z === stop.z && Number.isFinite(row.y)).map(row => row.y));
-    const y = stop.y ?? (heights.size === 1 ? heights.values().next().value : null);
+    const y = stop.y ?? heightsByPosition.get(pointKey(stop.stationId, stop.x, stop.z)) ?? null;
     result.set(platformId, { name, position: { x: stop.x, y, z: stop.z } });
   }
   return result;
@@ -239,7 +255,8 @@ function createMagicData(request) {
       if (paths === false) query.set("paths", "0");
       let result;
       try {
-        const response = await request(profile.dashboard, `/api/${endpoint}?${query}`);
+        const response = await request(profile.dashboard, `/api/${endpoint}?${query}`, paths === true ? { timeout: 15000 } : undefined);
+        if (!response.ok) await response.body?.cancel();
         if ([404, 405, 410, 501].includes(response.status)) {
           entry.last = null;
           result = { status: "unsupported" };
@@ -248,17 +265,14 @@ function createMagicData(request) {
           const body = await response.json();
           const data = parsers[endpoint](body);
           const sourceTime = endpoint === "station-arrivals" ? data.now : epoch(body.cachedResponseTime);
-          if (!entry.last || sourceTime === null || sourceTime !== entry.last.sourceTime) {
+          if (!entry.last || sourceTime === null || entry.last.sourceTime === null || sourceTime > entry.last.sourceTime) {
             entry.last = { data, sourceTime, lastUpdated: Date.now() };
           }
           const age = Date.now() - entry.last.lastUpdated;
           result = { status: age >= Math.max(STALE_MS, refresh * 2) ? "stale" : "ok", ...entry.last };
         }
-      } catch (error) {
-        const cause = error.cause;
-        const refused = cause?.code === "ECONNREFUSED" ||
-          Boolean(cause?.errors?.length && cause.errors.every(item => item.code === "ECONNREFUSED"));
-        result = entry.last ? { status: "stale", ...entry.last } : { status: "unavailable", refused };
+      } catch {
+        result = entry.last ? { status: "stale", ...entry.last } : { status: "unavailable" };
       }
       entry.result = result;
       entry.checkedAt = Date.now();
@@ -270,8 +284,9 @@ function createMagicData(request) {
   return { snapshot };
 }
 
-function mountMagicData(router, request, { getProfile, getTopology, lookupPlatform }) {
+function mountMagicData(router, request, { getProfile, getTopology, lookupPlatform, dataDir, recordingProfile, getStationTimetable }) {
   const client = createMagicData(request);
+  const stationView = createStationView(request, { dataDir, recordingProfile });
   const platforms = new Map();
 
   function platformName(profile, id) {
@@ -296,13 +311,17 @@ function mountMagicData(router, request, { getProfile, getTopology, lookupPlatfo
       const world = topology?.dimensions?.[dimension] || DIMENSIONS[dimension] || String(dimension);
       const profile = { server, dashboard, revision, dimension: world, dimensionIndex: dimension };
       try {
-        const result = await handler(profile, topology, req.params.id);
+        const result = await handler(profile, topology, req.params.id, req);
         const current = getProfile();
         if (current.revision !== revision || current.dimension !== dimension) {
           return res.status(409).json({ error: "serverChanged" });
         }
         return result ? res.json(result) : res.status(404).json({ error: "unknownId" });
       } catch {
+        const current = getProfile();
+        if (current.revision !== revision || current.dimension !== dimension) {
+          return res.status(409).json({ error: "serverChanged" });
+        }
         return res.status(502).json({ error: "unavailable" });
       }
     };
@@ -313,7 +332,7 @@ function mountMagicData(router, request, { getProfile, getTopology, lookupPlatfo
     return id && rows?.filter(row => reference(row.id, groups) === id).length === 1 ? id : null;
   }
 
-  router.get("/map/viewer", read(async profile => {
+  router.get("/map/viewer", read(async (profile, _topology, _id, req) => {
     // Load the real dashboard from its own origin so MAGIC supplies the style, terrain and all map assets.
     const url = new URL("/", profile.dashboard);
     url.searchParams.set("dimension", profile.dimension);
@@ -337,8 +356,12 @@ function mountMagicData(router, request, { getProfile, getTopology, lookupPlatfo
     if (!/<title>\s*MAGIC\b[^<]*\b(?:Map|Dashboard)\b[^<]*<\/title>/i.test(head)) return null;
     const frameOptions = response.headers.get("x-frame-options") || "";
     const ancestors = response.headers.get("content-security-policy") || "";
+    const parentOrigin = `${req.protocol}://${req.get("host")}`;
     const framed = !/\b(?:deny|sameorigin)\b/i.test(frameOptions) &&
-      !/frame-ancestors\s+'(?:none|self)'\s*(?:[;,]|$)/i.test(ancestors);
+      [...ancestors.matchAll(/(?:^|[;,])\s*frame-ancestors\s+([^;,]+)/gi)].every(match => {
+        const sources = match[1].trim().split(/\s+/);
+        return sources.includes("*") || sources.includes(parentOrigin);
+      });
     return { url: url.href, framed };
   }));
 
@@ -353,7 +376,7 @@ function mountMagicData(router, request, { getProfile, getTopology, lookupPlatfo
       }));
       return { status: "supported" };
     } catch (failure) {
-      const missing = failure.errors.every(result => result.status === "unsupported" || result.refused);
+      const missing = failure.errors.every(result => result.status === "unsupported");
       return { status: missing ? "unsupported" : "unavailable" };
     }
   }));
@@ -361,6 +384,59 @@ function mountMagicData(router, request, { getProfile, getTopology, lookupPlatfo
   router.get("/stations/:id/arrivals", read((profile, topology, value) => {
     const id = topologyId(topology?.stations, value, 1);
     return id && client.snapshot(profile, "station-arrivals", id);
+  }));
+
+  router.get("/track-capability", read(async profile => ({
+    status: await stationView.supports(profile) ? "supported" : "unavailable",
+  })));
+
+  router.get("/stations/:id/track-plan", read(async (profile, topology, value) => {
+    const id = topologyId(topology?.stations, value, 1);
+    if (!id) return null;
+    const layout = await client.snapshot(profile, "livemap/lines", null, { refresh: 60000, paths: false });
+    const platformIds = layout.data && new Set(layout.data.lines.flatMap(line =>
+      line.stops.filter(stop => stop.stationId === id && stop.platformId).map(stop => stop.platformId)));
+    const plan = await stationView.plan(profile, id, platformIds);
+    return plan ? { status: "supported", plan } : { status: "unavailable" };
+  }));
+
+  router.get("/stations/:id/track-time", read(async (profile, topology, value, req) => {
+    const id = topologyId(topology?.stations, value, 1);
+    if (!id) return null;
+    const now = Date.now();
+    const interval = Math.max(0, Math.min(5, Number(req.query.interval) || 0));
+    if (req.query.forecast === "1") {
+      const withPaths = req.query.paths === "1";
+      const [prediction, layout, plan] = await Promise.all([
+        client.snapshot(profile, "station-arrivals", id, { refresh: 30000 }),
+        withPaths && client.snapshot(profile, "livemap/lines", null, { refresh: 15 * 60000, paths: true }),
+        withPaths && stationView.plan(profile, id),
+      ]);
+      const actualStationId = topology?.stations?.find(row => reference(row.id, 1) === id)?.id;
+      const timetable = actualStationId && getStationTimetable?.(actualStationId);
+      const schedule = timetable?.entries ? stationTimetable(timetable.entries, timetable.referenceTime, now) : [];
+      const arrivals = prediction.data?.arrivals ?? [];
+      const future = forecastTimetable(arrivals, schedule, now);
+      return { status: prediction.status, now, sourceAt: prediction.lastUpdated,
+        conflicts: forecasts(future, interval * 60000),
+        arrivals, schedule, future,
+        ...(withPaths && layout?.data && plan ? { approaches: stationApproaches(layout.data.lines, id, plan) } : {}) };
+    }
+    const at = Number(req.query.at);
+    if (req.query.at !== undefined && (!epoch(at) || at > now)) return null;
+    if (at && at < now - DAY_MS) return { now, frame: null, trail: [] };
+    const plan = await stationView.plan(profile, id);
+    const frame = plan ? await stationView.frame(profile, plan, at) : null;
+    const selected = frame?.trains.find(row => row[0] === req.query.train);
+    const [trail, fleet] = await Promise.all([
+      selected ? stationView.trail(profile, plan, frame.at, selected[0]) : [],
+      selected && !at && !frame.stale ? client.snapshot(profile, "trains") : null,
+    ]);
+    const vehicle = fleet?.status === "ok" && uniqueIndex(fleet.data).get(reference(selected[0], 1));
+    const route = vehicle?.active === false ? null : vehicle?.routeId;
+    const matchingRoutes = route ? (topology?.routes ?? []).filter(row => reference(row.id, 2) === route) : [];
+    const routeId = matchingRoutes.length === 1 ? matchingRoutes[0].id : null;
+    return { now, frame, trail, routeId };
   }));
   router.get("/routes/:id/fleet", read(async (profile, topology, value) => {
     const id = topologyId(topology?.routes, value, 2);
@@ -379,6 +455,7 @@ function mountMagicData(router, request, { getProfile, getTopology, lookupPlatfo
         Promise.all(unnamed.map(async id => [id, await platformName(profile, id)])),
       ]);
       const stopByPlatform = layout.data ? fleetNextStops(platformIds, layout.data, topology) : new Map();
+      sources.layout = { status: layout.status, lastUpdated: layout.lastUpdated };
       const nameByPlatform = new Map(names);
       fleet.active = fleet.active.map(row => ({
         ...row, platformName: row.platformName || nameByPlatform.get(row.platformId) || "",

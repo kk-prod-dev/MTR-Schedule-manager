@@ -68,9 +68,10 @@ window.MagicData = (() => {
   function renderBoard() {
     section.hidden = switching || !state.currentStationId;
     const result = arrivals.result;
-    heading.hidden = !result?.data;
+    const show = Boolean(result?.data || window.MagicSettings.getAddress());
+    heading.hidden = !show;
     const rows = result?.data?.arrivals || [];
-    const message = result?.data ? statusLabel(result) : "";
+    const message = show ? statusLabel(result) : "";
     const content = [message, result?.data && !rows.length ? t("magicNoArrivals") : ""]
       .filter(Boolean).join(" ");
     if (status.textContent !== content) status.textContent = content;
@@ -83,10 +84,10 @@ window.MagicData = (() => {
     const clock = dateTimeFormatter({ hour: "2-digit", minute: "2-digit" });
     const date = dateTimeFormatter({ month: "short", day: "numeric" });
     const knownRoutes = new Map([...state.routes, ...(state.currentDashboardEntries || [])].map(route =>
-      [String(route.id ?? route.routeId).toLowerCase().replace(/^0+(?=.)/, ""), route]));
+      [routeReference(route.id ?? route.routeId), route]));
     let previousDay = date(result.data.now);
     const departureTime = row => row.departure ?? row.arrival;
-    list.innerHTML = `<tbody>${[...rows].sort((a, b) => departureTime(a) - departureTime(b)).map(row => {
+    list.innerHTML = `<tbody>${rows.map(row => {
       const when = departureTime(row);
       const day = date(when);
       const dayLabel = day !== previousDay ? `<small class="nb-magic-day">${escapeHtml(day)}</small>` : "";
@@ -152,17 +153,22 @@ window.MagicData = (() => {
     }
     const sources = Object.entries(result?.sources || {});
     const available = sources.some(([, info]) => info.status === "ok" || info.status === "stale");
-    section.hidden = switching || !available;
+    section.hidden = switching || (!available && !window.MagicSettings.getAddress());
     if (section.hidden) {
       section.replaceChildren();
       return;
     }
-    const labels = { depots: "modalDepots", sidings: "magicSidings", trains: "magicTrainList" };
+    const labels = { depots: "modalDepots", sidings: "magicSidings", trains: "magicTrainList", layout: "geoMagicView" };
+    if (!result?.sources) {
+      section.innerHTML = `<h4 class="nxc-cap">${escapeHtml(t("magicFleetTitle"))}</h4>
+        <p class="hint small">${escapeHtml(statusLabel(result))}</p>`;
+      return;
+    }
     const messages = sources.map(([name, info]) => {
       const message = statusLabel(info);
       return message ? `<li>${escapeHtml(t(labels[name]))} · ${escapeHtml(message)}</li>` : "";
     }).join("");
-    const trains = result.active.map(({ nextStop, platformName }) => {
+    const trains = result.active.map(({ id, nextStop, platformName, speedKmh }) => {
       const point = nextStop?.position;
       const station = nextStop?.name || t("magicNextStation", { station: dash });
       const platform = `${t("colPlatform")} ${platformName || dash}`;
@@ -174,7 +180,9 @@ window.MagicData = (() => {
       return `<li class="magic-train-card">
         <div class="magic-train-label">
           <strong>→ ${escapeHtml(station)}</strong>
-          <small>${escapeHtml(platform)}</small>
+          <small>${escapeHtml([platform, id, speedKmh == null ? "" : new Intl.NumberFormat(currentLang(),
+            { style: "unit", unit: "kilometer-per-hour", maximumFractionDigits: 1 }).format(speedKmh)]
+            .filter(Boolean).join(" · "))}</small>
         </div>${copy}
       </li>`;
     }).join("");
@@ -184,6 +192,10 @@ window.MagicData = (() => {
         <p><span>${escapeHtml(t("nxcTabLive"))}</span><strong>${escapeHtml(activeCount)}</strong></p>
         ${trains ? `<ul class="magic-train-list" aria-label="${escapeHtml(t("magicTrainList"))}">${trains}</ul>` : ""}
       </div>
+      ${result.depots.length ? `<ul class="magic-depot-list">${result.depots.map(depot => `<li>
+        <strong>${escapeHtml(depot.name || depot.id)}</strong>${configuration(depot)}${sidingsList(depot.sidings)}
+      </li>`).join("")}</ul>` : result.sources.depots.status === "ok"
+        ? `<p class="hint small">${escapeHtml(t("magicNoDepots"))}</p>` : ""}
       ${sidingsList(result.sidings)}
       ${messages ? `<ul class="magic-fleet-notices hint small">${messages}</ul>` : ""}`;
   }
@@ -196,8 +208,14 @@ window.MagicData = (() => {
   function refresh() {
     const stationId = state.currentStationId;
     const section = document.getElementById("magicRouteFleet");
+    const timetableOpen = !switching && !document.hidden && !window.MagicStation?.isOpen() &&
+      document.getElementById("tab-schedule").classList.contains("active");
+    if (!timetableOpen && arrivals.pending) {
+      arrivals.pending.abort();
+      arrivals.pending = null;
+    }
     if (!switching && !document.hidden) {
-      if (stationId && arrivals.inView && document.getElementById("tab-schedule").classList.contains("active")) {
+      if (timetableOpen && stationId && (!arrivals.result || arrivals.inView)) {
         request(arrivals, `stations/${encodeURIComponent(stationId)}/arrivals`);
       }
       if (section && routeModalOverlay.style.display !== "none") {
@@ -250,8 +268,12 @@ window.MagicData = (() => {
   }
   list.addEventListener("click", openArrivalRoute);
   list.addEventListener("keydown", event => { if (event.key === "Enter") openArrivalRoute(event); });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  document.addEventListener("visibilitychange", refresh);
   setInterval(refresh, 15000);
 
-  return { read, statusLabel, render, refresh, stationChanged, routeChanged, profileChanging, profileChanged, addressChanged };
+  function routeReference(id) {
+    return String(id).toLowerCase().split("-").map(part => part.replace(/^0+(?=.)/, "")).join("-");
+  }
+
+  return { read, routeReference, statusLabel, render, refresh, stationChanged, routeChanged, profileChanging, profileChanged, addressChanged };
 })();

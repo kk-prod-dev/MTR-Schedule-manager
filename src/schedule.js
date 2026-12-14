@@ -1,6 +1,7 @@
 const store = require("./store");
 const drafts = require("./drafts");
 const { formatTimeOfDay, formatTimeOfDayShort, normalizeTimeOfDay } = require("./time");
+const LocalSchedule = require("../public/localSchedule");
 
 /**
  * Названия маршрутов могут быть многоязычными/составными через "||",
@@ -100,21 +101,22 @@ function getMergedRoutesAndDepartures(topology, departuresCache) {
 /**
  * Карта обратных маршрутов: routeId → reverseRouteId. Пара = станции идут
  * строго в обратном порядке + совпадает цвет (защита от случайных совпадений).
- * Расчёт O(n²) по маршрутам, поэтому кешируется по (fetchedAt топологии +
- * число маршрутов) — раньше этот цикл выполнялся на каждый buildStationSchedule.
+ * Кеш принадлежит снимку топологии и учитывает изменения геометрии черновиков.
  */
-let _revMapCache = null;
-let _revMapCacheKey = "";
-function getReverseRouteMap(allRoutes, topologyFetchedAt) {
-  const key = (topologyFetchedAt || 0) + ":" + allRoutes.length;
-  if (_revMapCache && _revMapCacheKey === key) return _revMapCache;
+const reverseMaps = new WeakMap();
+function getReverseRouteMap(allRoutes, topology) {
+  const key = JSON.stringify(allRoutes.filter(route => route.isDraft).map(route =>
+    [route.id, route.color, route.stations.map(stop => stop.id)]));
+  if (!reverseMaps.has(topology)) reverseMaps.set(topology, new Map());
+  const cache = reverseMaps.get(topology);
+  if (cache.has(key)) return cache.get(key);
   const reverseRouteMap = new Map();
   for (const route of allRoutes) {
     if (reverseRouteMap.has(route.id)) continue;
     const myStops = (route.stations || []).map((s) => s.id);
     if (myStops.length < 2) continue;
     for (const other of allRoutes) {
-      if (other.id === route.id || reverseRouteMap.has(other.id)) continue;
+      if (other.id === route.id || reverseRouteMap.has(other.id) || Boolean(route.isDraft) !== Boolean(other.isDraft)) continue;
       const otherStops = (other.stations || []).map((s) => s.id);
       if (otherStops.length !== myStops.length) continue;
       const isReverse = myStops.every((id, i) => otherStops[myStops.length - 1 - i] === id);
@@ -125,8 +127,8 @@ function getReverseRouteMap(allRoutes, topologyFetchedAt) {
       break;
     }
   }
-  _revMapCache = reverseRouteMap;
-  _revMapCacheKey = key;
+  cache.set(key, reverseRouteMap);
+  if (cache.size > 2) cache.delete(cache.keys().next().value);
   return reverseRouteMap;
 }
 
@@ -258,7 +260,7 @@ function buildStationSchedule(stationId) {
   // Условия пары: одинаковое депо + станции B = reverse(A) + платформа совпадает
   // + время отправления A ≈ время прибытия B (в пределах dwellTime конечной).
   // Карта обратных маршрутов — общая кешируемая (см. getReverseRouteMap)
-  const reverseRouteMap = getReverseRouteMap(allRoutes, topology.fetchedAt);
+  const reverseRouteMap = getReverseRouteMap(allRoutes, topology);
 
   // Находим пары прямой/обратный и скрываем прямой (тот у которого есть departureMs).
   // Обратный (конечная, departureMs === null) показываем — он содержит время прибытия
@@ -271,12 +273,14 @@ function buildStationSchedule(stationId) {
     const revId = reverseRouteMap.get(entry.routeId);
     if (!revId) continue;
     const depMs = entry.departureMs ?? entry.arrivalMs;
-    const partner = entries.find(e =>
-      e.routeId === revId &&
-      e.platformName === entry.platformName &&
-      !pairedEntries.has(e) &&
-      Math.abs(e.arrivalMs - depMs) <= PAIR_TOLERANCE_MS
-    );
+    if (!entry.isTerminus) continue;
+    let partner, best = PAIR_TOLERANCE_MS + 1;
+    for (const e of entries) {
+      if (e.routeId !== revId || e.platformName !== entry.platformName || !e.isOrigin ||
+        e.isDraft !== entry.isDraft || pairedEntries.has(e)) continue;
+      const gap = LocalSchedule.distance(e.arrivalMs, depMs);
+      if (gap < best) { partner = e; best = gap; }
+    }
     if (!partner) continue;
     pairedEntries.add(entry);
     pairedEntries.add(partner);
@@ -390,7 +394,7 @@ function getTurnaroundChain(routeId, tripOriginMs) {
   if (!route) return { notFound: true };
 
   const { allRoutes } = getMergedRoutesAndDepartures(topology, departuresCache);
-  const reverseRouteId = getReverseRouteMap(allRoutes, topology.fetchedAt).get(routeId) || null;
+  const reverseRouteId = getReverseRouteMap(allRoutes, topology).get(routeId) || null;
   const self = { routeId, tripOriginMs };
   if (!reverseRouteId) return { chain: [self], reverseRouteId: null };
 
@@ -437,7 +441,7 @@ function getTurnaroundChain(routeId, tripOriginMs) {
 function listRoutes() {
   const topology = store.getTopology();
   if (!topology) return [];
-  const revMap = getReverseRouteMap(topology.routes, topology.fetchedAt);
+  const revMap = getReverseRouteMap(topology.routes, topology);
   const real = topology.routes
     .filter((r) => !r.hidden)
     .map((r) => {
@@ -523,7 +527,7 @@ function getRouteDetail(routeId) {
     isDraft: !!route.isDraft,
     // Обратный маршрут (станции в обратном порядке + тот же цвет) — фронт
     // использует для кнопки «Обратный маршрут» вместо клиентского скоринга
-    reverseRouteId: getReverseRouteMap(allRoutes, topology.fetchedAt).get(routeId) || null,
+    reverseRouteId: getReverseRouteMap(allRoutes, topology).get(routeId) || null,
     depots: route.depots || [],
     stops,
     durationsMs: route.durations || [],
@@ -553,6 +557,17 @@ function distance3D(a, b) {
  * так наклон линии действительно соответствует скорости поезда.
  */
 function buildRouteGraph(fromStationId, toStationId) {
+  const graphStations = new Map();
+  const graphPlatforms = {};
+  function stationEntries(id) {
+    if (!graphStations.has(id)) {
+      const sched = buildStationScheduleCached(id);
+      graphPlatforms[id] = sched?.platforms ?? [];
+      graphStations.set(id, new Map((sched?.entries ?? []).map(row =>
+        [LocalSchedule.tripKey(row.routeId, row.tripOriginMs), row])));
+    }
+    return graphStations.get(id);
+  }
   const topology = store.getTopology();
   const departuresCache = store.getDepartures();
   if (!topology || !departuresCache) return null;
@@ -762,12 +777,16 @@ function buildRouteGraph(fromStationId, toStationId) {
             const arrivalMs = t0 + arrivalOffsets[sIdx] + _draftShift2 + group.deviation;
             const dep = departureOffsets[sIdx];
             const departureMs = dep === null ? null : t0 + dep + _draftShift2 + group.deviation;
+            const stationEntry = stationEntries(st.id).get(LocalSchedule.tripKey(route.id, t0));
             // stationId/platformName нужны фронту для соединителей оборота
             // и маркеров конфликтов прямо на графике движения
             rawPoints.push({
               distance: dist, arrivalMs, departureMs,
               stationId: st.id,
-              platformName: normalizePlatformName(st.name, `#${sIdx + 1}`),
+              platformName: stationEntry?.platformName ?? normalizePlatformName(st.name, `#${sIdx + 1}`),
+              dwellTimeMs: st.dwellTime ?? 0,
+              reverseRouteId: stationEntry?.reverseRouteId,
+              reverseTripOriginMs: stationEntry?.reverseTripOriginMs,
             });
           }
           // У соседа после отбрасывания «чужих» станций может остаться <2
@@ -800,7 +819,7 @@ function buildRouteGraph(fromStationId, toStationId) {
       isDraft: !!route.isDraft,
       hasActiveService: !!departureInfo,
       // Для соединителей оборота прямой↔обратный на графике движения
-      reverseRouteId: getReverseRouteMap(allRoutes, topology.fetchedAt).get(route.id) || null,
+      reverseRouteId: getReverseRouteMap(allRoutes, topology).get(route.id) || null,
       totalDistance: totalSegmentDistance, // в мс времени пути
       tripCount: trips.length,
       trips,
@@ -815,6 +834,7 @@ function buildRouteGraph(fromStationId, toStationId) {
     toStationId,
     toStationName: toStation.name,
     stations: sortedStationLabels,
+    platforms: graphPlatforms,
     routes: routesOut,
   };
 }
@@ -1027,49 +1047,28 @@ module.exports = {
  */
 function getRouteConflictedTrips(routeId, minIntervalMs) {
   const timetable = buildRouteTimetable(routeId);
-  if (!timetable || !timetable.trips.length) return [];
-  const interval = minIntervalMs || 3 * 60000;
-  // Возвращаем пары {tripOriginMs, stationId} для точного указания конфликтных ячеек
-  const conflicted = new Map(); // "tripOriginMs:stationId" -> {tripOriginMs, stationId, conflictingRoutes}
-
-  for (const station of timetable.stations) {
-    const sched = buildStationSchedule(station.stationId);
-    if (!sched || !sched.entries.length) continue;
-
-    const mine = sched.entries.filter((e) => e.routeId === routeId);
-    const others = sched.entries.filter((e) => e.routeId !== routeId);
-
-    for (const me of mine) {
-      for (const other of others) {
-        if (me.platformName !== other.platformName) continue;
-        // Платформа me занята от me.effArrival до me.curEnd (с учётом стоянки)
-        const meDwellEnd = me.effArrival + (me.dwellTimeMs || 0);
-        const meCurEnd = Math.max(me.effDeparture ?? me.effArrival, meDwellEnd);
-        // Конфликт = физическое перекрытие (other приезжает пока me стоит)
-        // ИЛИ слишком маленький интервал между освобождением и прибытием
-        const isOverlap = other.effArrival < meCurEnd || me.effArrival < (other.effDeparture ?? other.effArrival + (other.dwellTimeMs || 0));
-        const isTooClose = Math.abs(me.effArrival - other.effArrival) < interval;
-        if (isOverlap || isTooClose) {
-          const key = `${me.tripOriginMs}:${station.stationId}`;
-          if (!conflicted.has(key)) {
-            conflicted.set(key, {
-              tripOriginMs: me.tripOriginMs,
-              stationId: station.stationId,
-              conflictingRoutes: [],
-            });
-          }
-          conflicted.get(key).conflictingRoutes.push({
-            routeId: other.routeId,
-            routeName: other.routeName,
-            routeNumber: other.routeNumber,
-          });
-        }
-      }
+  if (!timetable?.trips?.length || timetable.isDraft) return [];
+  const edits = LocalSchedule.empty();
+  const results = [];
+  for (const { stationId } of timetable.stations) {
+    const sched = buildStationScheduleCached(stationId);
+    if (!sched?.entries?.length) continue;
+    const rows = sched.entries.filter(row => !row.isDraft).map(row => LocalSchedule.project(row, stationId, edits));
+    const conflicts = new Map();
+    const add = (me, other) => {
+      if (me.routeId !== routeId) return;
+      if (!conflicts.has(me.tripOriginMs)) conflicts.set(me.tripOriginMs, new Map());
+      const { routeId: id, routeName, routeNumber } = other;
+      conflicts.get(me.tripOriginMs).set(id, { routeId: id, routeName, routeNumber });
+    };
+    for (const { a, b } of LocalSchedule.conflictPairs(rows, minIntervalMs ?? 3 * 60000)) {
+      add(a, b);
+      add(b, a);
     }
+    for (const [tripOriginMs, routes] of conflicts) results.push({ tripOriginMs, stationId, conflictingRoutes: [...routes.values()] });
   }
-  return Array.from(conflicted.values());
+  return results;
 }
-
 module.exports = {
   ...module.exports,
   getRouteConflictedTrips,
@@ -1099,72 +1098,43 @@ function conflictCandidateIds() {
 /**
  * Проверяет одну станцию на конфликты платформ. Возвращает
  * { stationId, stationName, conflictCount, routeIds } либо null.
- * Планируем по arrivalMs/departureMs (реальное расписание сервера);
- * ручные правки пользователя существуют только на клиенте и здесь не видны.
+ * Использует исходные времена MTR и переданный снимок локальных правок.
  */
-function stationConflictInfo(stationId, intervalMs) {
-  const sched = buildStationSchedule(stationId);
-  if (!sched || !sched.entries || !sched.entries.length) return null;
-
-  const byPlatform = new Map();
-  for (const e of sched.entries) {
-    if (e.hiddenByReverse) continue; // оборотную половину пары не считаем
-    const pk = e.platformName || "—";
-    if (!byPlatform.has(pk)) byPlatform.set(pk, []);
-    byPlatform.get(pk).push(e);
-  }
-
-  const conflictRouteIds = new Set();
-  const routePairs = new Map();
-  // Считаем ЧИСЛО КОНФЛИКТНЫХ РЕЙСОВ (блоков), а не число задействованных
-  // маршрутов — так же, как клиент на вкладке станции (conflictKeys.size).
-  // Иначе при «слипании» рейсов одного маршрута сервер схлопывал бы счётчик
-  // до 1, и на «Проблемных местах» показывалось неверное число, которое
-  // «исправлялось» только после открытия самой станции.
-  const conflictEntries = new Set();
-  for (const list of byPlatform.values()) {
-    const sorted = list.slice().sort((a, b) => a.arrivalMs - b.arrivalMs);
-    for (let i = 0; i < sorted.length - 1; i++) {
-      const cur = sorted[i], nxt = sorted[i + 1];
-      const isTurn = (cur.isTerminus && nxt.isOrigin) || (nxt.isTerminus && cur.isOrigin);
-      if (isTurn) continue;
-      const dwellEnd = cur.arrivalMs + (cur.dwellTimeMs || 0);
-      const curEnd = Math.max(cur.departureMs ?? cur.arrivalMs, dwellEnd);
-      const isPhysicalOverlap = nxt.arrivalMs < curEnd;
-      const isTooClose = nxt.arrivalMs < curEnd + intervalMs;
-      if (isPhysicalOverlap || isTooClose) {
-        conflictEntries.add(cur);
-        conflictEntries.add(nxt);
-        conflictRouteIds.add(cur.routeId);
-        conflictRouteIds.add(nxt.routeId);
-        if (cur.routeId !== nxt.routeId) {
-          const pair = [cur.routeId, nxt.routeId].sort();
-          routePairs.set(JSON.stringify(pair), pair);
-        }
-      }
+function stationConflictInfo(stationId, intervalMs, edits, includeDrafts, serverOffsetMin) {
+  const sched = buildStationScheduleCached(stationId);
+  if (!sched?.entries?.length) return null;
+  const bound = LocalSchedule.bindTrips(edits, sched.entries);
+  const rows = sched.entries.filter(row => includeDrafts || !row.isDraft).map(row => {
+    const shift = LocalSchedule.draftClockOffset(row.isDraft, serverOffsetMin);
+    return LocalSchedule.project({ ...row, arrivalMs: row.arrivalMs + shift,
+      departureMs: row.departureMs == null ? null : row.departureMs + shift }, stationId, bound, sched.platforms);
+  });
+  const byTrip = new Map(rows.map(row => [row.entryKey, row]));
+  const routes = new Set(), trips = new Set(), routePairs = new Map();
+  for (const { a, b } of LocalSchedule.conflictPairs(rows, intervalMs)) {
+    for (const row of [a, b]) {
+      routes.add(row.routeId);
+      trips.add(LocalSchedule.displayTrip(row, byTrip).entryKey);
+    }
+    if (a.routeId !== b.routeId) {
+      const pair = [a.routeId, b.routeId].sort();
+      routePairs.set(JSON.stringify(pair), pair);
     }
   }
-  if (!conflictEntries.size) return null;
-  return {
-    stationId,
-    stationName: sched.stationName,
-    conflictCount: conflictEntries.size,
-    routeIds: Array.from(conflictRouteIds),
-    routePairs: [...routePairs.values()],
-  };
+  return trips.size ? { stationId, stationName: sched.stationName, conflictCount: trips.size,
+    routeIds: [...routes], routePairs: [...routePairs.values()] } : null;
 }
 
-/** Сканирует заданный список станций (чанк) и возвращает конфликтные. */
-function scanStationsForConflicts(stationIds, minIntervalMs) {
-  const interval = minIntervalMs || 3 * 60000;
+function scanStationsForConflicts(stationIds, minIntervalMs, options = {}) {
+  const { edits = LocalSchedule.empty(), includeDrafts = false, serverOffsetMin = 0 } = options;
+  const interval = minIntervalMs ?? 3 * 60000;
   const result = [];
   for (const stationId of stationIds || []) {
-    const info = stationConflictInfo(stationId, interval);
+    const info = stationConflictInfo(stationId, interval, edits, includeDrafts, serverOffsetMin);
     if (info) result.push(info);
   }
   return result;
 }
-
 /** Полный обход всей сети (для обратной совместимости/фоновых уведомлений). */
 function getAllConflictingStations(minIntervalMs) {
   return scanStationsForConflicts(conflictCandidateIds(), minIntervalMs)
@@ -1214,7 +1184,7 @@ const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 function getSchemeData() {
   const topology = store.getTopology();
   if (!topology) return null;
-  const revMap = getReverseRouteMap(topology.routes, topology.fetchedAt);
+  const revMap = getReverseRouteMap(topology.routes, topology);
   const visible = topology.routes
     .filter((r) => !r.hidden && SAFE_ID.test(r.id) && (r.stations || []).length >= 2)
     .map((r) => ({ ...r, stations: r.stations.filter((s) => SAFE_ID.test(s.id)) }));

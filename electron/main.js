@@ -16,6 +16,7 @@ const magicGerman = require("./magic-map-de.json");
 // кодом — внутри установленного приложения исходники доступны только на чтение.
 const dataDir = path.join(app.getPath("userData"), "data");
 process.env.MTR_DATA_DIR = dataDir;
+process.env.MTR_BIND_HOST = "127.0.0.1";
 
 // PORT=0 → ОС сама выберет свободный порт, конфликтов с чужими процессами нет.
 if (process.env.PORT === undefined) {
@@ -158,6 +159,7 @@ function onReady() {
   applyBackgroundMode(backgroundEnabled);
   hiddenAtLogin = backgroundEnabled && loginLaunch && Boolean(tray);
   createWindow(hiddenAtLogin);
+  stageReleaseNotes();
   startServer();
   if (hiddenAtLogin) mainWindow.webContents.once("did-finish-load", () => { hiddenAtLogin = false; });
   if (!isDev) {
@@ -225,7 +227,10 @@ function createWindow(startHidden = false) {
   // сработал бы её beforeunload (сохранение prefs при выходе). Сначала
   // закрываем страницу приложения, потом окно.
   let appClosed = false;
+  let closing = false;
+  let closeTimer;
   const finishClose = () => {
+    clearTimeout(closeTimer);
     appClosed = true;
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
   };
@@ -237,9 +242,17 @@ function createWindow(startHidden = false) {
     }
     if (appClosed || !appView || appView.webContents.isDestroyed()) return;
     e.preventDefault();
-    appView.webContents.once("destroyed", finishClose);
-    setTimeout(finishClose, 3000); // страница зависла — не держим окно
-    appView.webContents.close({ waitForBeforeUnload: true });
+    if (closing) return;
+    closing = true;
+    const contents = appView.webContents;
+    contents.once("destroyed", finishClose);
+    closeTimer = setTimeout(finishClose, 3000);
+    const save = isAppPage(contents.getURL())
+      ? contents.executeJavaScript("typeof savePrefsOnExit === 'function' && savePrefsOnExit()").catch(() => {})
+      : Promise.resolve();
+    void save.finally(() => {
+      if (!contents.isDestroyed()) contents.close({ waitForBeforeUnload: true });
+    });
   });
 
   if (process.platform === "win32") {
@@ -381,19 +394,19 @@ function focusMainWindow() {
 }
 ipcMain.on("focus-window", focusMainWindow);
 
+function isAppPage(url) {
+  return Boolean(serverPort && url?.split("#", 1)[0] === `http://127.0.0.1:${serverPort}/`);
+}
+
 // IPC: renderer запрашивает сохранение prefs при закрытии
 ipcMain.on("save-prefs-sync", (event, prefsJson) => {
-  if (!serverPort) return;
-  const req = http.request({
-    hostname: "127.0.0.1",
-    port: serverPort,
-    path: "/api/prefs",
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(prefsJson) },
-  });
-  req.on("error", () => {}); // игнорируем ошибки (сервер может уже закрываться)
-  req.write(prefsJson);
-  req.end();
+  let saved = false;
+  if (event.sender === appView?.webContents && event.senderFrame === event.sender.mainFrame &&
+    isAppPage(event.sender.getURL()) && typeof prefsJson === "string") {
+    try { saved = require("../server").saveRendererPrefs(JSON.parse(prefsJson)); }
+    catch { /* Leave the existing preferences intact. */ }
+  }
+  event.returnValue = saved;
 });
 
 // IPC: сохранение диагностического отчёта через нативный диалог «Сохранить как».
@@ -496,32 +509,29 @@ function initAutoUpdate() {
     console.warn("[updater] check failed:", err.message);
   });
 
-  // Показываем changelog если только что обновились
-  const fs = require("fs");
-  const path = require("path");
-  const { app: electronApp } = require("electron");
-  const versionFile = path.join(electronApp.getPath("userData"), "last-version.txt");
-  const currentVersion = electronApp.getVersion();
+}
+
+function stageReleaseNotes() {
+  const profile = app.getPath("userData");
+  const versionFile = path.join(profile, "last-version.txt");
+  const currentVersion = app.getVersion();
   let lastSeenVersion = null;
-  try { lastSeenVersion = fs.readFileSync(versionFile, "utf8").trim(); } catch {}
+  try { lastSeenVersion = readFileSync(versionFile, "utf8").trim(); } catch {}
   if (lastSeenVersion && lastSeenVersion !== currentVersion) {
-    let pendingNotes = null;
-    try {
-      const pendingFile = path.join(electronApp.getPath("userData"), "pending-changelog.json");
-      const pending = JSON.parse(fs.readFileSync(pendingFile, "utf8"));
-      if (pending.version === currentVersion) pendingNotes = pending.notes;
-      fs.unlinkSync(pendingFile);
-    } catch {}
-    if (pendingNotes) {
-      mainWindow.once("ready-to-show", () => {
-        setTimeout(() => {
-          // Отправляем в renderer для показа in-app модального окна
-          if (appView) appView.webContents.send("show-changelog", { version: currentVersion, notes: pendingNotes });
-        }, 2000);
-      });
+    const downloaded = path.join(profile, "pending-changelog.json");
+    const bundled = path.join(__dirname, "..", "pending-changelog.json");
+    for (const file of [bundled, downloaded]) {
+      try {
+        const notes = JSON.parse(readFileSync(file, "utf8"));
+        if (notes.version !== currentVersion || !(notes.translations || notes.notes)) continue;
+        mkdirSync(dataDir, { recursive: true });
+        writeFileSync(path.join(dataDir, "pending-changelog.json"), JSON.stringify(notes), "utf8");
+        rmSync(downloaded, { force: true });
+        break;
+      } catch {}
     }
   }
-  try { fs.writeFileSync(versionFile, currentVersion, "utf8"); } catch {}
+  try { writeFileSync(versionFile, currentVersion, "utf8"); } catch {}
 }
 
 // ---------------------------------------------------------------------------
@@ -565,8 +575,8 @@ function buildMenu() {
             dialog.showMessageBox(mainWindow, {
               type: "info",
               title: "О приложении",
-              message: "GeoRail — управление расписанием",
-              detail: `Версия ${app.getVersion()}\nElectron ${process.versions.electron}\nNode ${process.versions.node}`,
+              message: app.getName(),
+              detail: `Разработчик — ${require("../package.json").author}\nВерсия ${app.getVersion()}\nElectron ${process.versions.electron}\nNode ${process.versions.node}`,
             }),
         },
       ],

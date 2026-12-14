@@ -3,9 +3,19 @@ const mtrApi = require("./mtrApi");
 const store = require("./store");
 
 let generation = 0;
+const pending = new Map();
 
-async function pollTopology() {
+function oncePerProfile(poll) {
   const started = generation;
+  if (pending.get(poll)?.generation === started) return pending.get(poll).promise;
+  const promise = poll(started).finally(() => {
+    if (pending.get(poll)?.promise === promise) pending.delete(poll);
+  });
+  pending.set(poll, { generation: started, promise });
+  return promise;
+}
+
+async function pollTopology(started) {
   try {
     const data = await mtrApi.fetchStationsAndRoutes();
     if (started !== generation) return;
@@ -20,8 +30,7 @@ async function pollTopology() {
   }
 }
 
-async function pollDepartures() {
-  const started = generation;
+async function pollDepartures(started) {
   try {
     const data = await mtrApi.fetchDepartures();
     if (started !== generation) return;
@@ -59,11 +68,16 @@ function start() {
   store.loadFromDisk();
 
   // Первый опрос — сразу при старте, не дожидаясь интервала.
-  pollTopology();
-  pollDepartures();
+  oncePerProfile(pollTopology);
+  oncePerProfile(pollDepartures);
 
-  setInterval(pollTopology, config.TOPOLOGY_POLL_MS);
-  setInterval(pollDepartures, config.DEPARTURES_POLL_MS);
+  setInterval(() => oncePerProfile(pollTopology), config.TOPOLOGY_POLL_MS);
+  setInterval(() => oncePerProfile(pollDepartures), config.DEPARTURES_POLL_MS);
+  setInterval(() => {
+    const { topology, departures } = store.getStatus();
+    if (topology.lastError) oncePerProfile(pollTopology);
+    if (departures.lastError) oncePerProfile(pollDepartures);
+  }, 15000);
 
   // Раз в час подчищаем старую историю отклонений.
   setInterval(() => store.pruneDelayHistory(), 60 * 60 * 1000);
@@ -78,7 +92,7 @@ async function restart() {
   console.log("[poller] Перезапуск после смены URL сервера...");
   generation++;
   store.clearData();
-  await Promise.all([pollTopology(), pollDepartures()]);
+  await Promise.all([oncePerProfile(pollTopology), oncePerProfile(pollDepartures)]);
 }
 
 module.exports = { start, restart };

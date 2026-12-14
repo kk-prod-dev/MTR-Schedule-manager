@@ -55,9 +55,21 @@ macOS builds are unsigned — on first launch, right-click the app and choose **
 
 ### MAGIC MTR
 
-Select an MTR server and scroll past the regular arrivals in **Upcoming arrivals** to reach **Next 24 hours**. Open a route card to see **Depots and trains · MAGIC** and copy depot coordinates when the server provides them. These views use the public API. The **MAGIC MTR** settings accept a dashboard address per MTR server and default to port `8088` on the same host.
+The standard MTR web map API powers station schedules, the train graph, conflict analysis and route cards. Drafts, favourites, the timetable editor and the schematic network map also work with a standard MTR connection.
 
-The integration was checked against the MAGIC 1.6.0 source and a simulated server. The following differences matter when checking a live installation.
+If your server runs MAGIC MTR, set its dashboard address under **Settings → MAGIC MTR**. The app defaults to port `8088` on the MTR host with the same HTTP or HTTPS scheme. If your server uses different schemes for MTR and MAGIC, enter the full MAGIC dashboard origin supplied by the administrator.
+
+Public MAGIC data is available without signing in:
+
+- **Next 24 hours** appears below the regular station arrivals. Times use the display time zone and the board marks the date when it crosses midnight.
+- **Depots and trains · MAGIC** appears in a route card. The card shows the depots, sidings, active trains and next stops the server can identify, with coordinates available to copy where supplied.
+- **Geographic map** opens the server's Livemap. If it blocks embedding, use **Open in browser**. **Network scheme** opens the separate schematic editor and its exports.
+
+If a public endpoint fails after a successful fetch, the app marks its last snapshot as stale and shows its update time. The ordinary MTR views remain available.
+
+To link your Minecraft identity, run `/magic auth` in-game on the selected server and enter the six-digit one-time code under **Settings → MAGIC MTR**. The status shows whether the linked account has map-editing permission. The same panel can unlink the account. The link is scoped to the selected server and dashboard and lasts until the session expires or the app exits. The geographic tab opens the public viewer. Train controls are planned for a separate phase.
+
+MAGIC 1.6.0 is the API reference version used for development and fixtures. Live public API checks and outstanding compatibility tests are recorded in the [2.0 release verification](docs/release-2.0-verification.md).
 
 - **IDs.** The MTR map uses padded hex strings such as `00000000000000AB`. MAGIC arrivals use unpadded lowercase hex such as `ab`. The two match. Compound IDs such as `0001-0002-0000-0004-0000-0006` keep their segment boundaries. The examples of compound route IDs in the endpoint reference do not establish an alias for the single-part MTR route ID.
 - **Speed and platforms.** The reference labels `speed` as blocks per tick. MAGIC 1.6.0 reads the MTR speed field directly and its own Livemap multiplies by 3600, so `0.02` is displayed as 72 km/h. MAGIC supplies a platform ID such as `000000000000004C` on the train. If the name is absent, Schedule Manager asks MTR for arrivals at that exact platform ID and uses the name only if the answer agrees.

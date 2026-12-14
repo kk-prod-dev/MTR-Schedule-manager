@@ -20,6 +20,7 @@ test("MAGIC times use the server's 24-hour window and preserve delayed epochs ac
   const arrival = Date.parse("2026-12-09T00:02:00Z");
   const board = arrivalBoard({ now, arrivals: [
     { arrival: now + 86400001, departure: now + 86400001 },
+    { arrival: now + 86400000, departure: now + 86400001 },
     { arrival: now - 60000, departure: now - 1 },
     { arrival, departure: arrival + 60000, deviation: 180000, routeId: "00000000000000AB",
       platformName: "4B", realtime: true, cars: 5 },
@@ -39,6 +40,7 @@ test("public MAGIC snapshots survive separate endpoint failures and are isolated
   context.mock.method(Date, "now", () => now);
   let arrivalsMode = "ok";
   let trainsMode = "ok";
+  let layoutDown = false;
   let holdNextArrival;
   const mock = express();
   mock.use((req, res, next) => {
@@ -70,10 +72,12 @@ test("public MAGIC snapshots survive separate endpoint failures and are isolated
     if (trainsMode === "broken") return res.sendStatus(503);
     res.json({ trains: trainsMode === "empty" ? [] : [
       { id: "f00000000000000a", routeId: "00000000000000ab", isOnRoute: true, speed: 0.02, platformId: "0004c" },
+      { id: "f00000000000000b", routeId: "ab", isOnRoute: true, platformId: "4d" },
     ] });
   });
   mock.get("/api/livemap/lines", (req, res) => {
     assert.equal(req.query.paths, "0");
+    if (layoutDown) return res.sendStatus(503);
     res.json({
       stations: [
         { id: "F123456789ABCDE0", name: "Central", x: 100, z: 200 },
@@ -101,8 +105,7 @@ test("public MAGIC snapshots survive separate endpoint failures and are isolated
     getTopology: () => topology,
     lookupPlatform: (profile, id) => {
       assert.equal(profile.dimensionIndex, 1);
-      assert.equal(id, "4c");
-      return "4B";
+      return id === "4c" ? "4B" : "5";
     },
   }));
   const origin = await listen(app, context);
@@ -122,14 +125,16 @@ test("public MAGIC snapshots survive separate endpoint failures and are isolated
   assert.deepEqual(fleet.depots[0].position, { x: -120, y: 0, z: 345 });
   assert.equal(fleet.depots[1].position, null);
   assert.equal(fleet.depots[0].sidings[0].trainLength, 4);
-  assert.equal(fleet.activeCount, 1);
+  assert.equal(fleet.activeCount, 2);
+  assert.deepEqual(fleet.active.map(row => row.platformName), ["4B", "5"]);
   assert.equal(fleet.active[0].speedKmh, 72);
   assert.equal(fleet.active[0].platformName, "4B");
   assert.deepEqual(fleet.active[0].nextStop, { name: "Central", position: { x: 105, y: 65, z: 202 } });
 
-  now += 6000;
+  now += 61000;
   arrivalsMode = "broken";
   trainsMode = "broken";
+  layoutDown = true;
   const stale = await (await send(stationPath)).json();
   assert.equal(stale.status, "stale");
   assert.equal(stale.lastUpdated, first.lastUpdated);
@@ -137,6 +142,8 @@ test("public MAGIC snapshots survive separate endpoint failures and are isolated
   assert.equal(partial.sources.trains.status, "stale");
   assert.equal(partial.sources.depots.status, "ok");
   assert.equal(partial.activeCount, 1);
+  assert.equal(partial.sources.layout.status, "stale");
+  assert.deepEqual(partial.active[0].nextStop, fleet.active[0].nextStop);
 
   now += 6000;
   arrivalsMode = "unsupported";
@@ -170,8 +177,19 @@ test("public MAGIC snapshots survive separate endpoint failures and are isolated
   assert.equal(fresh.status, "ok");
   assert.equal(fresh.lastUpdated, now);
 
+  now += 6000;
+  const enteredDimension = new Promise(resolve => { entered = resolve; });
+  holdNextArrival = () => {
+    entered();
+    return new Promise(resolve => { release = resolve; });
+  };
+  const oldDimension = send(stationPath);
+  await enteredDimension;
   arrivalsMode = "broken";
   dimension = 2;
+  holdNextArrival = null;
+  release();
+  assert.equal((await oldDimension).status, 409);
   assert.equal((await (await send(stationPath)).json()).status, "unavailable");
 
   const withoutMagic = express();
@@ -183,4 +201,65 @@ test("public MAGIC snapshots survive separate endpoint failures and are isolated
   now += 6000;
   upstreamStatus = 503;
   assert.deepEqual(await (await fetch(capabilities)).json(), { status: "unavailable" });
+
+  const closed = express().listen(0, "127.0.0.1");
+  await once(closed, "listening");
+  const closedAddress = `http://127.0.0.1:${closed.address().port}`;
+  await new Promise(resolve => closed.close(resolve));
+  const closedQuery = new URLSearchParams({ server, address: closedAddress });
+  assert.deepEqual(await (await fetch(`${origin}/api/magic/capabilities?${closedQuery}`)).json(),
+    { status: "unavailable" });
+});
+
+test("track requests discard a delayed A snapshot after switching A → B → A", async context => {
+  const first = "http://127.0.0.1:8888";
+  let server = first;
+  let revision = 0;
+  let enter, release;
+  const started = new Promise(resolve => { enter = resolve; });
+  const pending = new Promise(resolve => { release = resolve; });
+  let old = true;
+  const point = x => ({ x, y: 55, z: 0 });
+  const dashboardApp = express();
+  dashboardApp.get("/api/rails", async (req, res) => {
+    if (req.query.mode === "rails") return res.json({
+      stations: [{ id: 7, position1: { x: -20, y: 50, z: -30 }, position2: { x: 20, y: 60, z: 30 } }],
+      platforms: [], rails: [{ position1: point(-10), position2: point(10) }],
+    });
+    const delayed = old;
+    old = false;
+    if (delayed) {
+      enter();
+      await pending;
+    }
+    return res.json({ cachedResponseTime: Date.now(), vehicles: [
+      { id: delayed ? "11" : "22", position: point(0) },
+    ] });
+  });
+  dashboardApp.get("/api/trains", (_req, res) =>
+    res.json({ trains: [{ id: "00022", routeId: "000AB-00C", isOnRoute: true }] }));
+  const dashboard = await listen(dashboardApp, context);
+  const app = express();
+  app.use("/api/magic", createMagicAuthRouter(() => server, {
+    getProfile: () => ({ revision, dimension: 0 }),
+    getTopology: () => ({ stations: [{ id: "7" }], routes: [{ id: "AB-0C" }, { id: "AB" }] }),
+  }));
+  const origin = await listen(app, context);
+  const read = train => fetch(`${origin}/api/magic/stations/7/track-time?` + new URLSearchParams({ server, address: dashboard, train }));
+  const previous = read("11");
+  await started;
+  try {
+    server = "http://127.0.0.1:8889";
+    revision++;
+    assert.deepEqual((await (await read("22")).json()).frame.trains.map(row => row[0]), ["22"]);
+    server = first;
+    revision++;
+    const current = await (await read("22")).json();
+    assert.deepEqual(current.frame.trains.map(row => row[0]), ["22"]);
+    assert.equal(current.routeId, "AB-0C");
+  } finally {
+    release();
+  }
+  assert.equal((await previous).status, 409);
+  assert.deepEqual((await (await read("11")).json()).routeId, null);
 });

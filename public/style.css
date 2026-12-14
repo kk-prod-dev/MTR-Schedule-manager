@@ -542,7 +542,7 @@ td.tt-has-conflict { background: rgba(245,158,11,0.1) !important; white-space: n
 
 /* ===== Настройки ===== */
 .settings-cards { display: flex; flex-direction: column; flex: 1 0 auto; gap: 12px; min-width: 0; container-type: inline-size; }
-.settings-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.settings-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(19rem, 1fr) minmax(36rem, 1fr); gap: 12px; }
 .settings-column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .settings-pair { display: grid; gap: 5px; }
 .settings-block {
@@ -838,6 +838,7 @@ td.tt-has-conflict { background: rgba(245,158,11,0.1) !important; white-space: n
 .magic-train-label small { color: var(--muted); font-size: 11px; }
 :is(.nxc-depots, .magic-train-card) button { flex-shrink: 0; }
 .magic-fleet-sidings { margin-top: 7px; }
+.magic-fleet .magic-depot-list { display: grid; gap: 8px; margin-top: 8px; }
 .magic-fleet-label { margin: 0 0 3px; color: var(--muted); font-size: 11px; }
 .magic-fleet-sidings li, .magic-fleet-config > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 7px; }
 .magic-fleet-config { display: flex; flex-wrap: wrap; gap: 2px 9px; margin: 3px 0 0; color: var(--muted); font-size: 11px; }
@@ -1390,21 +1391,35 @@ td.tt-has-conflict { background: rgba(245,158,11,0.1) !important; white-space: n
 .nb-row .rmk, .problem-card-name .rmk, .checkbox-list label .rmk { margin-right: 6px; }
 .modal h2 .rmk { margin-right: 10px; }
 /* Настройки: строки «тип — форма — внутри — превью» */
-#routeMarkersList { flex: 1; display: grid; align-content: start; min-width: 0; }
+#routeMarkersBlock { container-type: inline-size; }
+#routeMarkersList {
+  flex: 1; display: grid; align-content: start; min-width: 0;
+  grid-template-columns: minmax(6rem, 1fr) max-content max-content minmax(36px, max-content);
+  column-gap: 5px;
+}
 #routeMarkersList:has(.rm-row:nth-child(6)) {
   grid-template-rows: auto;
   grid-auto-rows: minmax(min-content, 1fr);
 }
 .rm-row {
-  display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(60px, .42fr);
-  gap: 5px; align-items: center; padding: 3px 0; border-top: 1px solid var(--border);
+  grid-column: 1 / -1; display: grid; grid-template-columns: subgrid;
+  align-items: center; padding: 3px 0; border-top: 1px solid var(--border);
 }
-.rm-row-header { color: var(--muted); font-size: 13px; border-top: 0; overflow-wrap: anywhere; }
+.rm-row-header { color: var(--muted); font-size: 13px; border-top: 0; }
 .rm-row-header :last-child { text-align: center; }
-.rm-row .rm-name { overflow-wrap: anywhere; }
-.rm-row select { width: 100%; text-overflow: ellipsis; }
+.rm-row .rm-name { hyphens: auto; overflow-wrap: break-word; }
 .rm-row .rm-preview { display: flex; justify-content: center; min-width: 0; overflow: hidden; }
 .rm-row .rm-preview .rmk { max-width: 100%; min-width: 0; }
+@container (max-width: 33rem) {
+  #routeMarkersList { grid-template-columns: minmax(0, 1fr); }
+  .rm-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px; padding: 6px 0;
+  }
+  .rm-row-header { display: none; }
+  .rm-row select { grid-column: 1 / -1; }
+  .rm-row .rm-preview { grid-row: 1; grid-column: 2; }
+}
 
 /* Предпросмотр пересборки схемы из MTR */
 
@@ -1456,3 +1471,31 @@ td.tt-has-conflict { background: rgba(245,158,11,0.1) !important; white-space: n
 .scheme-route-choices small { display: block; color: var(--muted); }
 #schemeTypesPanel > :is(select,input[type="search"]) { width: 100%; }
 .scheme-lists textarea, .scheme-field textarea { min-width: 0; resize: vertical; font: inherit; }
+#localScheduleControls:not([hidden]), .schedule-edits-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#localScheduleControls { flex-basis: 100%; }
+@media (max-width: 1150px) {
+  #scheduleLocalStatus { flex-basis: 100%; }
+}
+#localScheduleControls, #scheduleEditsRows li > span, #scheduleEditsProfile { min-width: 0; overflow-wrap: anywhere; }
+#localScheduleControls button, #scheduleEditsDialog button { white-space: normal; }
+#localScheduleControls button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+#scheduleLocalStatus, #scheduleEditsCount { color: var(--muted); font-size: .86em; }
+#scheduleEditsDialog {
+  width: min(660px, 92vw);
+  max-height: 85vh;
+  overflow: auto;
+  padding: 18px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+#scheduleEditsDialog::backdrop { background: #0008; }
+#scheduleEditsRows { padding: 0; list-style: none; }
+#scheduleEditsRows li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--border); }
+body[data-schedule-source="server"] :is([data-nx-shift], [data-nx-tshift], .problem-fix-btn, #nextResolveAll) { display: none; }

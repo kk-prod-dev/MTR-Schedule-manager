@@ -27,7 +27,7 @@ window.MagicMap = (() => {
     if (!viewer?.framed) return;
 
     const existing = frameSlot.firstChild;
-    if (existing) {
+    if (existing?.src === viewer.url) {
       syncLanguage(existing);
       return;
     }
@@ -38,15 +38,15 @@ window.MagicMap = (() => {
     frame.title = t("geoMagicView");
     frame.addEventListener("load", () => syncLanguage(frame));
     frame.src = viewer.url;
-    frameSlot.append(frame);
+    frameSlot.replaceChildren(frame);
   }
 
   async function activate() {
     render();
-    if (switching || pending || !panel.classList.contains("active")) return;
+    if (switching || pending?.loading || !panel.classList.contains("active")) return;
     const server = currentServerKey();
     const address = window.MagicSettings.getAddress(server);
-    const request = { abort: new AbortController() };
+    const request = { abort: new AbortController(), loading: true, viewer: pending?.viewer };
     pending = request;
     try {
       const result = await window.MagicData.read("map/viewer", { server, address }, request.abort.signal);
@@ -61,8 +61,14 @@ window.MagicMap = (() => {
       };
     } catch {
       request.failed = true;
+      request.viewer = null;
+    } finally {
+      request.loading = false;
     }
-    if (pending === request) render();
+    if (pending === request) {
+      if (!request.viewer?.framed) frameSlot.replaceChildren();
+      render();
+    }
   }
 
   function deactivate() {
@@ -89,5 +95,6 @@ window.MagicMap = (() => {
     activate();
     document.getElementById("nextPageTitle").focus();
   });
+  setInterval(() => { if (!document.hidden) activate(); }, 30000);
   return { activate, deactivate, render, profileChanging, profileChanged };
 })();

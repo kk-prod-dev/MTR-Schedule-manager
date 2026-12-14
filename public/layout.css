@@ -452,6 +452,8 @@
 :root .next-head-tools { display: flex !important; align-items: center; gap: 12px; margin-left: auto; min-width: 0; flex: 0 1 auto; }
 :root .next-head-tools:not(:has(> :not([hidden]))) { display: none !important; }
 :root .topbar { flex-wrap: wrap; row-gap: 8px; }
+:root .nx-seg.next-view-seg { max-width: 100%; flex-wrap: wrap; }
+:root .next-view-seg > button { white-space: normal; }
 :root .next-head-tools > .controls {
   display: flex !important;
   flex-wrap: wrap;
@@ -511,7 +513,6 @@
 :root .nx-chip.warn { background: rgba(255, 200, 107, 0.13); color: var(--nx-warn-text); }
 :root .nx-chip.live { color: var(--nx-mint); }
 :root .nx-ph .nx-chip { height: 22px; font-size: 11px; }
-:root .nx-board-bar .nx-chip { height: 26px; font-size: 12px; }
 :root .nx-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 :root .nx-dot.bad { background: var(--red); }
 :root .nx-dot.warn { background: var(--amber); }
@@ -770,9 +771,19 @@ button:hover { opacity: 1; background: var(--nx-raised-hover); }
 
 :root #tab-schedule .main-area { flex: 1; min-width: 0; display: flex; gap: 8px; }
 :root .board-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
-:root .nx-board-bar { font-weight: 500; gap: 10px; }
+:root .nx-board-bar {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 46px;
+  padding-block: 6px;
+  font-weight: 500;
+  gap: 6px 10px;
+}
+:root .nx-board-bar .nx-seg { flex-wrap: wrap; max-width: 100%; box-sizing: border-box; }
+:root .nx-board-bar .nx-chip { height: auto; min-height: 26px; max-width: 100%; box-sizing: border-box; font-size: 12px; white-space: normal; }
+:root .nx-board-bar .nx-reset-slot { min-width: 0; max-width: 100%; margin-inline-start: auto; }
 :root .nx-board-bar .nx-reset-slot:empty { display: none; }
-:root #resetDashOverridesBtn { width: auto; background: transparent; color: var(--nx-soft); }
+:root #resetDashOverridesBtn { width: auto; max-width: 100%; background: transparent; color: var(--nx-soft); }
 :root #resetDashOverridesBtn:hover { background: #1E1D24; color: var(--text); }
 :root .nx-zoom-seg button,
 :root .nx-zoom-seg span { height: 28px; min-width: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--nx-soft); font-size: 12.5px; display: inline-flex; align-items: center; justify-content: center; }
@@ -964,18 +975,17 @@ button:hover { opacity: 1; background: var(--nx-raised-hover); }
 :root .nx-legend {
   display: flex !important;
   align-items: center;
-  gap: 18px;
-  height: 34px;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  min-height: 34px;
+  box-sizing: border-box;
   flex-shrink: 0;
-  padding: 0 16px;
+  padding: 7px 16px;
   border-top: 1px solid var(--nx-line);
   font-size: 11.5px;
   color: var(--muted);
-  white-space: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
-:root .nx-legend::-webkit-scrollbar { display: none; }
+:root #nextBoardTz { margin-inline-start: auto; }
 :root .nx-legend > span,
 :root .nx-scheme-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 :root .nx-legend i { display: inline-block; flex-shrink: 0; }
@@ -993,7 +1003,7 @@ button:hover { opacity: 1; background: var(--nx-raised-hover); }
 :root .lg-draft { width: 18px; height: 12px; clip-path: var(--nx-cut); background: repeating-linear-gradient(135deg, #D6FFF6 0 2px, transparent 2px 5px); }
 
 /* Правая колонка: ближайшие прибытия + конфликты */
-:root .board-side { width: 348px; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+:root .board-side { width: clamp(208px, 24.5vw, 348px); flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 :root #nearestTrainSection:not([hidden]) { flex: 1; min-height: 0; margin: 0; display: flex; flex-direction: column; overflow: hidden; }
 :root .nearest-board-title {
   display: flex;
@@ -1750,6 +1760,7 @@ button:hover { opacity: 1; background: var(--nx-raised-hover); }
 :root .settings-block :is(select, input:not([type="checkbox"])) {
   min-height: 38px; height: auto; padding: 0 10px; font-size: 15px;
 }
+:root #routeMarkersList select { padding-inline: 6px; font-size: 14px; }
 :root .settings-block button:not(.nx-help-btn) { min-height: 38px; font-size: 15px; }
 :root .settings-block > .nx-help-abs { top: 14px; right: 16px; }
 :root .settings-block.settings-footer { column-gap: 10px; }
@@ -1931,6 +1942,7 @@ button:hover { opacity: 1; background: var(--nx-raised-hover); }
   :root .nxc-pane[data-pane="tt"] { min-height: 420px; }
 }
 @media (max-width: 1100px) and (min-width: 901px) {
+  :root #dashboardSidebar:not(.nx-collapsed) { width: 188px; }
   :root #problemsContent,
   :root .nx-pkpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
